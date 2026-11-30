@@ -16,6 +16,7 @@ import { escapeHtml } from '../ui/escape';
 import { showReconnectOverlay, hideReconnectOverlay } from '../ui/reconnectOverlay';
 import { icon } from '../ui/icons';
 import { showGameHelp } from '../ui/helpDialog';
+import { visibleChoices } from '../ui/gamePicker';
 import { showConfirm } from '../ui/confirm';
 
 /** 관전자 전용 비밀 패널을 실어나르는 내부 메시지 타입. 게임 모듈은 못 보고 지나간다. */
@@ -81,6 +82,9 @@ function buildOptionSummary(gameId: string, roomOptions: Record<string, string>)
   const game = getGameById(gameId);
   if (!game) return '';
   return game.meta.roomOptions
+    // 상위 옵션 때문에 지금 해당 없는 옵션은 빼고 쓴다.
+    // (라면가게 영업시간 모드에 "목표 금액: 5만원" 이 같이 떠서 뭐가 적용된 건지 헷갈렸다)
+    .filter((opt) => visibleChoices(opt, game.meta.roomOptions, roomOptions).length > 0)
     .map((opt) => {
       const val = roomOptions[opt.key] ?? opt.defaultValue;
       const choice = opt.choices.find((c) => c.value === val);

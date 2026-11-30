@@ -6,36 +6,54 @@
  *   게임 중 트래픽은 호스트 시계 broadcast(rs:clock)뿐. 종료 시 각자 최종 매출(rs:score) →
  *   호스트가 랭킹 집계(rs:end).
  *
- * 플레이:
- *   손님이 와서 특정 토핑 조합의 라면을 주문. 빈 냄비→물→면(끓기)→ready→주문 토핑 올리기→
- *   완성 냄비 클릭 시 "주문이 맞는" 손님에게 자동 배달(매출+팁). ready 방치 시 불음→클릭 폐기.
- *   손님 인내심(숨김 아님, 링)이 0 되면 화내며 떠남(매출 0). 빨리 줄수록 팁↑.
+ * 조작(2026-11-30 전면 교체):
+ *   **고르는 대상이 토핑이 아니라 냄비다.** 예전엔 토핑을 집고 냄비를 눌러야 해서 토핑 하나마다
+ *   손이 왕복했고, 뭘 집고 있는지 화면에 안 보였다. 지금은
+ *     빈 냄비 클릭 → 바로 끓기 시작 (물/면 2단계 삭제)
+ *     냄비 클릭 → 그 냄비가 계속 골라져 있음
+ *     토핑 연타 → 고른 냄비에 담김(다시 누르면 뺌)
+ *     손님 클릭 → 고른 냄비를 그 손님에게
+ *   다 끓은 직후 열리는 **황금 구간**에 내야 제값이고, 놓치면 퍼져서 깎이고 더 두면 탄다.
  *
- * 시간 기준: gameTime = now - startedAt. 냄비 끓기·손님 인내심 모두 gameTime 상대값이라
- *   일시정지/시계정렬은 startedAt 한 곳(+진행 냄비 보정)만 다루면 된다.
+ * 승리 조건 2종(방 옵션 mode):
+ *   time — 영업시간 끝나고 매출 1등.  goal — 목표액을 먼저 찍은 사람.
+ *
+ * 시간 기준: gameTime = now - startedAt. 냄비·손님 모두 gameTime 상대값이라
+ *   일시정지/시계정렬은 startedAt 한 곳만 다루면 된다(냄비는 startedGt 만 같이 민다).
  */
 
-import type { GameContext, GameMessage, GameModule, GameResult } from '../types';
+import type { GameContext, GameMessage, GameModule } from '../types';
 import { sound } from '../../core/sound';
 import { type ToppingId } from './defs';
 import {
   boilTimeMs, bowlMatchesOrder, servePayment,
   randomOrder, randomPatienceMs, randomSpawnGapMs,
-  initialPots, initialUpgrades, nextUpgradeCost,
-  MAX_POTS, MAX_SEATS, OVERCOOK_MS, FIREPOWER_MULT,
-  type Pot, type Customer, type Upgrades, type UpgradeKind,
+  initialPots, initialUpgrades, nextUpgradeCost, emptyPot,
+  potPhase, canServePhase, canTopPhase,
+  MAX_POTS, MAX_SEATS, FIREPOWER_MULT,
+  type Pot, type Customer, type Upgrades, type UpgradeKind, type ShopMode,
 } from './rules';
 import { RamenRenderer, potLayout, seatLayout, type MoneyPopup } from './render';
 import { decodeEnd, decodeScore, decodeClock, encodeEnd, encodeScore, encodeClock } from './netSync';
 import { encodeLive, decodeLive, encodeBoard, decodeBoard, type BoardRow } from './netSync';
 
-const FINISH_GRACE_MS = 1000;
+const FINISH_GRACE_MS = 1200;
 const CLOCK_INTERVAL_MS = 1000;
+/**
+ * 목표액 모드엔 제한시간이 없지만 시계 동기(공정한 동시 개시)는 그대로 필요하다.
+ * 그래서 넉넉한 가짜 총시간을 두고 같은 rs:clock 산식을 쓴다 — 자연히 0 이 되는 일은 없고,
+ * 0 은 호스트가 "끝났다"고 알릴 때만 보낸다.
+ */
+const GOAL_CLOCK_SPAN_MS = 3_600_000;
+/** 한 냄비에 올릴 수 있는 토핑 최대 개수 */
+const MAX_POT_TOPPINGS = 3;
 
 interface PlayerRecord {
   peerId: string;
   nickname: string;
   score: number;
+  /** 목표액을 찍은 시각(ms). 못 찍었으면 null */
+  reachedMs: number | null;
 }
 
 class RamenShopGame implements GameModule {
@@ -52,7 +70,8 @@ class RamenShopGame implements GameModule {
   private earnings = 0;
   private servedCount = 0;
   private missedCount = 0;
-  private armedTopping: ToppingId | null = null;
+  /** 지금 골라둔 냄비 index. 조작의 중심 — 토핑/서빙이 전부 이걸 본다 */
+  private selectedPot: number | null = null;
   private popups: MoneyPopup[] = [];
 
   // 손님 (로컬 랜덤)
@@ -63,6 +82,11 @@ class RamenShopGame implements GameModule {
 
   /** 나 제외 플레이어 최종 매출 (호스트 집계용) */
   private otherScores = new Map<string, PlayerRecord>();
+
+  private mode: ShopMode = 'time';
+  private targetMoney = 0;
+  /** 내가 목표액을 찍은 gameTime. 아직이면 null */
+  private myReachedMs: number | null = null;
 
   private durationMs = 180_000;
   private startedAt = 0;
@@ -97,8 +121,15 @@ class RamenShopGame implements GameModule {
     this.isHost = ctx.role === 'host';
     this.isSpectator = ctx.isSpectator === true;
 
-    const dur = Number(ctx.roomOptions['duration']);
-    this.durationMs = (Number.isFinite(dur) && dur > 0 ? dur : 180) * 1000;
+    this.mode = ctx.roomOptions['mode'] === 'goal' ? 'goal' : 'time';
+    if (this.mode === 'goal') {
+      const t = Number(ctx.roomOptions['target']);
+      this.targetMoney = Number.isFinite(t) && t > 0 ? t : 30_000;
+      this.durationMs = GOAL_CLOCK_SPAN_MS;
+    } else {
+      const dur = Number(ctx.roomOptions['duration']);
+      this.durationMs = (Number.isFinite(dur) && dur > 0 ? dur : 180) * 1000;
+    }
 
     this.clockSynced = this.isHost; // 호스트는 시계 기준이라 즉시 개시. 게스트는 첫 clock 대기.
     this.upgrades = initialUpgrades();
@@ -106,7 +137,7 @@ class RamenShopGame implements GameModule {
 
     for (const p of ctx.players) {
       if (p.peerId === this.myPeerId || p.role !== 'player') continue;
-      this.otherScores.set(p.peerId, { peerId: p.peerId, nickname: p.nickname, score: 0 });
+      this.otherScores.set(p.peerId, { peerId: p.peerId, nickname: p.nickname, score: 0, reachedMs: null });
     }
 
     this.renderer = new RamenRenderer({ canvas: ctx.canvas });
@@ -127,19 +158,7 @@ class RamenShopGame implements GameModule {
 
     const clk = decodeClock(msg);
     if (clk) {
-      if (!this.isHost && !this.paused && !this.gameFinished) {
-        const newStart = performance.now() - (this.durationMs - clk.remainMs);
-        const d = this.startedAt - newStart;
-        if (d !== 0) {
-          for (const pot of this.pots) {
-            if (pot.cookStartGt > 0) pot.cookStartGt += d;
-            if (pot.readyGt > 0) pot.readyGt += d;
-          }
-          for (const c of this.customers) c.seatedGt += d;
-        }
-        this.startedAt = newStart;
-        this.clockSynced = true; // 호스트 첫 신호 도착 → 영업 개시
-      }
+      this.onClock(clk.remainMs);
       return;
     }
 
@@ -160,7 +179,12 @@ class RamenShopGame implements GameModule {
     if (scoreMsg) {
       if (scoreMsg.peerId === this.myPeerId) return;
       const rec = this.otherScores.get(scoreMsg.peerId);
-      if (rec) rec.score = scoreMsg.score;
+      if (rec) {
+        rec.score = scoreMsg.score;
+        rec.reachedMs = scoreMsg.reachedMs;
+      }
+      // 목표액 모드: 남이 먼저 찍었으면 호스트가 전체에 종료를 알린다
+      if (this.isHost && this.mode === 'goal' && scoreMsg.reachedMs !== null) this.declareGoalOver();
       return;
     }
 
@@ -187,7 +211,7 @@ class RamenShopGame implements GameModule {
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
   }
 
-  /** 플레이어 이탈 — 매출 랭킹 집계에서 제외. 라면도 타이머 자동 종료라 stall 없음(유령 방지용). */
+  /** 플레이어 이탈 — 매출 랭킹 집계에서 제외. 타이머 자동 종료라 stall 없음(유령 방지용). */
   onPeerLeft(peerId: string): void {
     this.otherScores.delete(peerId);
   }
@@ -204,6 +228,29 @@ class RamenShopGame implements GameModule {
   }
 
   // ============================================
+  // 시계
+  // ============================================
+
+  private onClock(remainMs: number): void {
+    if (this.isHost) return;
+    // 0 은 "끝났다"는 신호 전용 — 이걸로 startedAt 을 다시 맞추면 gameTime 이 통째로 튄다
+    if (remainMs <= 0) {
+      if (this.mode === 'goal' && !this.gameFinished) this.endMyShop();
+      return;
+    }
+    if (this.paused || this.gameFinished) return;
+    const newStart = performance.now() - (this.durationMs - remainMs);
+    const d = this.startedAt - newStart;
+    if (d !== 0) {
+      for (const pot of this.pots) if (pot.startedGt > 0) pot.startedGt += d;
+      for (const c of this.customers) c.seatedGt += d;
+      this.nextSpawnGt += d;
+    }
+    this.startedAt = newStart;
+    this.clockSynced = true; // 호스트 첫 신호 도착 → 영업 개시
+  }
+
+  // ============================================
   // 루프
   // ============================================
 
@@ -211,15 +258,15 @@ class RamenShopGame implements GameModule {
     this.rafId = requestAnimationFrame(this.loop);
     if (this.destroyed) return;
     const now = performance.now();
-    // 정지 중엔 gameTime 을 pauseStart 기준으로 얼려 타이머/링 표시가 안 흐르게(모달 뒤 타이머 진행 방지)
+    // 정지 중엔 gameTime 을 pauseStart 기준으로 얼려 타이머/링 표시가 안 흐르게(모달 뒤 진행 방지)
     const clock = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
     const gameTime = clock - this.startedAt;
     // 아직 개시 전(게스트가 호스트 clock 대기)이면 타이머는 full 로 표시(카운트 안 함)
     const remainingMs = this.clockSynced ? Math.max(0, this.durationMs - gameTime) : this.durationMs;
 
     if (!this.gameFinished && !this.paused && !this.isSpectator && this.clockSynced) {
-      this.stepPots(gameTime);
       this.stepCustomers(gameTime);
+      this.checkGoal(gameTime);
     }
 
     if (this.isHost && !this.paused && !this.gameFinished && now - this.lastClockAt > CLOCK_INTERVAL_MS) {
@@ -227,29 +274,11 @@ class RamenShopGame implements GameModule {
       this.ctx.sendToPeer(encodeClock(remainingMs));
     }
 
-    // 관전자에게만 실시간 순위를 보여주기 위한 중계.
-    // 각자 제 가게만 보는 게임이라 관전자가 볼 판이 없었다 — 숫자라도 따라가게.
-    if (!this.gameFinished && !this.paused && now - this.lastLiveAt > 1000) {
-      this.lastLiveAt = now;
-      const spectators = this.ctx.players.filter((p) => p.role === 'spectator');
-      if (!this.isSpectator && !this.isHost && spectators.length > 0) {
-        const host = this.ctx.players.find((p) => p.isHost);
-        if (host) this.ctx.sendToPeer(encodeLive(this.myPeerId, this.earnings), { target: host.peerId });
-      }
-      if (this.isHost && spectators.length > 0) {
-        this.liveScores.set(this.myPeerId, this.earnings);
-        const rows: BoardRow[] = this.ctx.players
-          .filter((p) => p.role !== 'spectator')
-          .map((p) => ({ peerId: p.peerId, nickname: p.nickname, score: this.liveScores.get(p.peerId) ?? 0 }));
-        for (const sp of spectators) this.ctx.sendToPeer(encodeBoard(rows), { target: sp.peerId });
-      }
-    }
+    this.relayLiveScores(now);
 
-    if (!this.gameFinished && this.clockSynced && remainingMs <= 0) {
-      this.gameFinished = true;
-      sound.play('tetris_topout');
-      if (!this.isSpectator) this.ctx.sendToPeer(encodeScore(this.myPeerId, this.earnings));
-      if (this.isHost) this.finishTimer = window.setTimeout(() => this.finishGame(), FINISH_GRACE_MS);
+    // 영업시간 모드만 시간으로 끝난다. 목표액 모드는 호스트의 종료 선언으로만 끝난다.
+    if (this.mode === 'time' && !this.gameFinished && this.clockSynced && remainingMs <= 0) {
+      this.endMyShop();
     }
 
     if (this.popups.length) this.popups = this.popups.filter((p) => now - p.start < 900);
@@ -259,10 +288,14 @@ class RamenShopGame implements GameModule {
       customers: this.customers,
       seats: this.upgrades.seats,
       earnings: this.earnings,
+      mode: this.mode,
+      targetMoney: this.targetMoney,
       remainMs: remainingMs,
       totalMs: this.durationMs,
+      elapsedMs: this.clockSynced ? Math.max(0, gameTime) : 0,
       boilMs: boilTimeMs(this.upgrades),
-      armedTopping: this.armedTopping,
+      selectedPot: this.selectedPot,
+      hint: this.computeHint(gameTime),
       isSpectator: this.isSpectator,
       board: this.board,
       gameTime,
@@ -272,22 +305,8 @@ class RamenShopGame implements GameModule {
     });
   };
 
-  /** 냄비 진행 — cooking→ready, ready 방치→overcooked */
-  private stepPots(gameTime: number): void {
-    const boil = boilTimeMs(this.upgrades);
-    for (const pot of this.pots) {
-      if (pot.state === 'cooking' && gameTime - pot.cookStartGt >= boil) {
-        pot.state = 'ready';
-        pot.readyGt = gameTime;
-      } else if (pot.state === 'ready' && gameTime - pot.readyGt >= OVERCOOK_MS) {
-        pot.state = 'overcooked';
-      }
-    }
-  }
-
   /** 손님 입장(빈 좌석 채움) + 인내심 만료 처리 */
   private stepCustomers(gameTime: number): void {
-    // 인내심 만료 → 떠남 (매출 0)
     for (const c of this.customers) {
       if (c.state === 'waiting' && gameTime - c.seatedGt >= c.patienceMs) {
         c.state = 'left';
@@ -300,7 +319,6 @@ class RamenShopGame implements GameModule {
     // 떠났거나 서빙 완료한 손님 제거 (좌석 즉시 반납)
     this.customers = this.customers.filter((c) => c.state === 'waiting');
 
-    // 빈 좌석 있고 스폰 시각 지났으면 새 손님 착석
     if (this.customers.length < this.upgrades.seats && gameTime >= this.nextSpawnGt) {
       const used = new Set(this.customers.map((c) => c.seatIndex));
       let seat = -1;
@@ -319,91 +337,256 @@ class RamenShopGame implements GameModule {
     }
   }
 
-  // ============================================
-  // 입력
-  // ============================================
+  /** 목표액 모드 — 목표를 찍은 순간을 기록하고 호스트면 바로 종료를 알린다 */
+  private checkGoal(gameTime: number): void {
+    if (this.mode !== 'goal' || this.myReachedMs !== null) return;
+    if (this.earnings < this.targetMoney) return;
+    this.myReachedMs = gameTime;
+    sound.play('goal');
+    if (this.isHost) this.declareGoalOver();
+    else this.endMyShop(); // 게스트는 자기 매출+달성시각을 바로 쏜다 → 호스트가 종료 선언
+  }
 
-  private onDown = (e: MouseEvent): void => {
-    if (this.gameFinished || this.paused || this.isSpectator) return;
-    const rect = this.ctx.canvas.getBoundingClientRect();
-    const { x, y } = this.renderer.screenToLogical(e.clientX - rect.left, e.clientY - rect.top);
-    const hit = this.renderer.hitTest(x, y, this.pots.length);
-    if (!hit) return;
-    if (hit.kind === 'topping') {
-      this.armedTopping = this.armedTopping === hit.id ? null : hit.id;
-      sound.play('button_click');
-      return;
+  /** 관전자에게만 실시간 순위를 중계 — 각자 제 가게만 보는 게임이라 볼 판이 없어서 */
+  private relayLiveScores(now: number): void {
+    if (this.gameFinished || this.paused || now - this.lastLiveAt <= 1000) return;
+    this.lastLiveAt = now;
+    const spectators = this.ctx.players.filter((p) => p.role === 'spectator');
+    if (spectators.length === 0) return;
+    if (!this.isSpectator && !this.isHost) {
+      const host = this.ctx.players.find((p) => p.isHost);
+      if (host) this.ctx.sendToPeer(encodeLive(this.myPeerId, this.earnings), { target: host.peerId });
     }
-    this.handlePotClick(this.pots[hit.id]!);
-  };
-
-  private handlePotClick(pot: Pot): void {
-    const gameTime = performance.now() - this.startedAt;
-    switch (pot.state) {
-      case 'empty':
-        pot.state = 'water';
-        sound.play('button_click');
-        break;
-      case 'water':
-        pot.state = 'cooking';
-        pot.cookStartGt = gameTime;
-        sound.play('button_click');
-        break;
-      case 'cooking':
-        break;
-      case 'ready':
-        if (this.armedTopping) {
-          if (!pot.toppings.includes(this.armedTopping)) pot.toppings.push(this.armedTopping);
-          this.armedTopping = null;
-          sound.play('pop');
-        } else {
-          this.serve(pot, gameTime);
-        }
-        break;
-      case 'overcooked':
-        this.pushPotPopup(pot, '불음!', false);
-        this.missedCount++;
-        this.resetPot(pot);
-        sound.play('button_click');
-        break;
+    if (this.isHost) {
+      this.liveScores.set(this.myPeerId, this.earnings);
+      const rows: BoardRow[] = this.ctx.players
+        .filter((p) => p.role !== 'spectator')
+        .map((p) => ({ peerId: p.peerId, nickname: p.nickname, score: this.liveScores.get(p.peerId) ?? 0 }));
+      for (const sp of spectators) this.ctx.sendToPeer(encodeBoard(rows), { target: sp.peerId });
     }
   }
 
-  /** 완성 냄비 → 주문이 맞는 대기 손님에게 배달. 없으면 거절 안내. */
-  private serve(pot: Pot, gameTime: number): void {
-    // 주문 일치 손님 중 인내심 가장 급한(적게 남은) 사람 우선
-    let target: Customer | null = null;
-    let bestRemain = Infinity;
-    for (const c of this.customers) {
-      if (c.state !== 'waiting' || !bowlMatchesOrder(pot, c.order)) continue;
-      const remain = c.patienceMs - (gameTime - c.seatedGt);
-      if (remain < bestRemain) { bestRemain = remain; target = c; }
+  // ============================================
+  // 종료
+  // ============================================
+
+  /** 내 영업을 닫고 최종 매출을 broadcast. 호스트면 집계 타이머도 건다 */
+  private endMyShop(): void {
+    if (this.gameFinished) return;
+    this.gameFinished = true;
+    this.selectedPot = null;
+    sound.play('tetris_topout');
+    if (!this.isSpectator) {
+      this.ctx.sendToPeer(encodeScore(this.myPeerId, this.earnings, this.myReachedMs));
     }
-    if (!target) {
-      this.pushPotPopup(pot, '주문 안 맞아요', false);
+    if (this.isHost && this.finishTimer === null) {
+      this.finishTimer = window.setTimeout(() => this.finishGame(), FINISH_GRACE_MS);
+    }
+  }
+
+  /** 목표액 모드에서 누군가 목표를 찍음 — 전체에 종료를 알리고 집계 (호스트 전용) */
+  private declareGoalOver(): void {
+    if (!this.isHost || this.gameFinished) return;
+    this.ctx.sendToPeer(encodeClock(0)); // 0 = 종료 신호
+    this.endMyShop();
+  }
+
+  private finishGame(): void {
+    if (!this.isHost || this.destroyed) return;
+    this.finishTimer = null;
+    this.gameFinished = true;
+
+    const records: PlayerRecord[] = [
+      { peerId: this.myPeerId, nickname: this.myNickname, score: this.earnings, reachedMs: this.myReachedMs },
+    ];
+    for (const s of this.otherScores.values()) records.push({ ...s });
+
+    // 목표를 찍은 사람이 먼저(빠른 순), 못 찍은 사람끼리는 매출 순.
+    // 영업시간 모드는 reachedMs 가 전부 null 이라 자연히 매출 순이 된다.
+    records.sort((a, b) => {
+      const ar = a.reachedMs ?? Infinity;
+      const br = b.reachedMs ?? Infinity;
+      if (ar !== br) return ar - br;
+      return b.score - a.score;
+    });
+    const rankings = records.map((r, idx) => ({
+      peerId: r.peerId, nickname: r.nickname, rank: idx + 1, score: r.score,
+    }));
+    const totalPlayers = rankings.length;
+    const winnerPeerId = rankings[0]?.peerId ?? null;
+
+    const summaryFor = (peerId: string, score: number): Record<string, unknown> => ({
+      gameId: 'ramen-shop',
+      myPeerId: peerId,
+      rank: rankings.find((r) => r.peerId === peerId)?.rank ?? totalPlayers,
+      totalPlayers,
+      rankings,
+      myScore: score,
+      mode: this.mode,
+    });
+
+    for (const r of records) {
+      if (r.peerId === this.myPeerId) continue;
+      this.ctx.sendToPeer(
+        encodeEnd({
+          winner: winnerPeerId === null ? null : winnerPeerId === r.peerId ? 'me' : 'opponent',
+          summary: summaryFor(r.peerId, r.score),
+        }),
+        { target: r.peerId },
+      );
+    }
+
+    this.ctx.endGame({
+      winner: winnerPeerId === null ? null : winnerPeerId === this.myPeerId ? 'me' : 'opponent',
+      summary: summaryFor(this.myPeerId, this.earnings),
+    });
+  }
+
+  // ============================================
+  // 입력 — 냄비를 고르고, 토핑을 연타하고, 손님을 누른다
+  // ============================================
+
+  private onDown = (e: MouseEvent): void => {
+    if (this.gameFinished || this.paused || this.isSpectator || !this.clockSynced) return;
+    const rect = this.ctx.canvas.getBoundingClientRect();
+    const { x, y } = this.renderer.screenToLogical(e.clientX - rect.left, e.clientY - rect.top);
+    const hit = this.renderer.hitTest(x, y, this.pots.length, this.upgrades.seats);
+    if (!hit) return;
+    const gameTime = this.nowGameTime();
+    if (hit.kind === 'pot') this.clickPot(hit.id, gameTime);
+    else if (hit.kind === 'topping') this.clickTopping(hit.id, gameTime);
+    else this.clickSeat(hit.id, gameTime);
+  };
+
+  private clickPot(idx: number, gameTime: number): void {
+    const pot = this.pots[idx];
+    if (!pot) return;
+    const phase = potPhase(pot, gameTime, boilTimeMs(this.upgrades));
+
+    if (phase === 'empty') {
+      pot.startedGt = gameTime;
+      pot.toppings = [];
+      this.selectedPot = idx; // 끓이기 시작한 냄비를 바로 골라준다 — 한 번 덜 누르게
       sound.play('button_click');
       return;
     }
-    const remainRatio = bestRemain / target.patienceMs;
-    const price = servePayment(target.order, remainRatio);
+    if (phase === 'burnt') {
+      this.resetPot(pot);
+      if (this.selectedPot === idx) this.selectedPot = null;
+      this.missedCount++;
+      this.pushPotPopup(idx, '버렸어요', false);
+      sound.play('button_click');
+      return;
+    }
+    // 끓는 중/황금/퍼짐 — 고르기 토글
+    this.selectedPot = this.selectedPot === idx ? null : idx;
+    sound.play('button_click');
+  }
+
+  private clickTopping(id: ToppingId, gameTime: number): void {
+    if (this.selectedPot === null) {
+      this.toast('먼저 냄비를 고르세요');
+      return;
+    }
+    const pot = this.pots[this.selectedPot];
+    if (!pot) return;
+    const phase = potPhase(pot, gameTime, boilTimeMs(this.upgrades));
+    if (!canTopPhase(phase)) {
+      this.toast(phase === 'boiling' ? '아직 안 끓었어요' : '지금은 못 올려요');
+      return;
+    }
+    const at = pot.toppings.indexOf(id);
+    if (at >= 0) {
+      pot.toppings.splice(at, 1);
+    } else {
+      if (pot.toppings.length >= MAX_POT_TOPPINGS) {
+        this.toast('더는 안 들어가요');
+        return;
+      }
+      pot.toppings.push(id);
+    }
+    sound.play('pop');
+  }
+
+  private clickSeat(seatIndex: number, gameTime: number): void {
+    const cust = this.customers.find((c) => c.state === 'waiting' && c.seatIndex === seatIndex);
+    if (!cust) return;
+    if (this.selectedPot === null) {
+      this.toast('먼저 낼 냄비를 고르세요');
+      return;
+    }
+    const potIdx = this.selectedPot;
+    const pot = this.pots[potIdx];
+    if (!pot) return;
+    const phase = potPhase(pot, gameTime, boilTimeMs(this.upgrades));
+    if (!canServePhase(phase)) {
+      this.toast(phase === 'burnt' ? '탄 라면은 못 팔아요' : '아직 안 됐어요');
+      return;
+    }
+    if (!bowlMatchesOrder(pot, cust.order)) {
+      this.toast('주문과 달라요');
+      return;
+    }
+
+    const remain = Math.max(0, cust.patienceMs - (gameTime - cust.seatedGt));
+    const price = servePayment(cust.order, remain / cust.patienceMs, phase);
     this.earnings += price;
     this.servedCount++;
-    target.state = 'served';
-    this.pushPotPopup(pot, `+${price.toLocaleString()}`, true);
+    cust.state = 'served';
     this.resetPot(pot);
+    this.selectedPot = null; // 다 냈으니 손을 놓는다 — 토핑 바가 흐려져서 "끝"이 보인다
+    this.pushPotPopup(potIdx, `+${price.toLocaleString()}`, true);
+    if (phase === 'soggy') {
+      const s = seatLayout(this.upgrades.seats)[seatIndex];
+      if (s) this.popups.push({ x: s.x, y: s.y - 56, text: '퍼진 면...', good: false, start: performance.now() });
+    }
     sound.play('goal');
     this.refreshUpgradeBar();
   }
 
-  private resetPot(pot: Pot): void {
-    pot.state = 'empty';
-    pot.toppings = [];
-    pot.cookStartGt = 0;
-    pot.readyGt = 0;
+  /** 화면 위 안내 한 줄을 잠깐 바꿔 쓰는 가벼운 토스트 (플랫폼 토스트는 판을 가린다) */
+  private toast(text: string): void {
+    this.toastText = text;
+    this.toastUntil = performance.now() + 1400;
+    sound.play('button_click');
+  }
+  private toastText = '';
+  private toastUntil = 0;
+
+  /** 지금 뭘 해야 하는지 한 줄 — 도움말 안 열고도 손이 가도록 */
+  private computeHint(gameTime: number): string {
+    if (this.gameFinished) return '';
+    if (!this.clockSynced) return '영업 준비 중...';
+    if (performance.now() < this.toastUntil) return this.toastText;
+
+    const boil = boilTimeMs(this.upgrades);
+    const sel = this.selectedPot !== null ? this.pots[this.selectedPot] : undefined;
+    if (!sel) {
+      const hasCooked = this.pots.some((p) => canServePhase(potPhase(p, gameTime, boil)));
+      if (hasCooked) return '다 된 냄비를 눌러 고르세요';
+      const hasEmpty = this.pots.some((p) => potPhase(p, gameTime, boil) === 'empty');
+      if (hasEmpty) return '빈 냄비를 눌러 라면을 끓이세요';
+      return '끓는 중이에요';
+    }
+    const phase = potPhase(sel, gameTime, boil);
+    if (phase === 'boiling') return '끓는 중 — 다 되면 재료를 올리세요';
+    if (phase === 'burnt') return '탄 냄비를 눌러 비우세요';
+    if (phase === 'empty') return '눌러서 라면을 끓이세요';
+    const match = this.customers.some((c) => c.state === 'waiting' && bowlMatchesOrder(sel, c.order));
+    return match ? '초록 테두리 손님을 눌러 내주세요' : '주문대로 재료를 올리세요';
   }
 
-  private pushPotPopup(pot: Pot, text: string, good: boolean): void {
-    const idx = this.pots.indexOf(pot);
+  private nowGameTime(): number {
+    const clock = this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
+    return clock - this.startedAt;
+  }
+
+  private resetPot(pot: Pot): void {
+    pot.startedGt = 0;
+    pot.toppings = [];
+  }
+
+  private pushPotPopup(idx: number, text: string, good: boolean): void {
     const p = potLayout(this.pots.length)[idx];
     if (p) this.popups.push({ x: p.x, y: p.y - 40, text, good, start: performance.now() });
   }
@@ -469,7 +652,7 @@ class RamenShopGame implements GameModule {
     this.earnings -= cost;
     if (kind === 'pots') {
       this.upgrades.pots = Math.min(MAX_POTS, this.upgrades.pots + 1);
-      this.pots.push({ id: this.pots.length, state: 'empty', toppings: [], cookStartGt: 0, readyGt: 0 });
+      this.pots.push(emptyPot(this.pots.length));
     } else if (kind === 'seats') {
       this.upgrades.seats = Math.min(MAX_SEATS, this.upgrades.seats + 1);
     } else {
@@ -477,53 +660,6 @@ class RamenShopGame implements GameModule {
     }
     sound.play('pop');
     this.refreshUpgradeBar();
-  }
-
-  // ============================================
-  // 종료 랭킹 (호스트 전용)
-  // ============================================
-
-  private finishGame(): void {
-    if (!this.isHost || this.destroyed) return;
-    this.finishTimer = null;
-    this.gameFinished = true;
-
-    const records: PlayerRecord[] = [
-      { peerId: this.myPeerId, nickname: this.myNickname, score: this.earnings },
-    ];
-    for (const s of this.otherScores.values()) records.push({ ...s });
-
-    records.sort((a, b) => b.score - a.score);
-    const rankings = records.map((r, idx) => ({
-      peerId: r.peerId, nickname: r.nickname, rank: idx + 1, score: r.score,
-    }));
-    const totalPlayers = rankings.length;
-    const winnerPeerId = rankings[0]?.peerId ?? null;
-
-    const summaryFor = (peerId: string, score: number): Record<string, unknown> => ({
-      gameId: 'ramen-shop',
-      myPeerId: peerId,
-      rank: rankings.find((r) => r.peerId === peerId)?.rank ?? totalPlayers,
-      totalPlayers,
-      rankings,
-      myScore: score,
-    });
-
-    for (const r of records) {
-      if (r.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(
-        encodeEnd({
-          winner: winnerPeerId === null ? null : winnerPeerId === r.peerId ? 'me' : 'opponent',
-          summary: summaryFor(r.peerId, r.score),
-        }),
-        { target: r.peerId },
-      );
-    }
-
-    this.ctx.endGame({
-      winner: winnerPeerId === null ? null : winnerPeerId === this.myPeerId ? 'me' : 'opponent',
-      summary: summaryFor(this.myPeerId, this.earnings),
-    });
   }
 }
 

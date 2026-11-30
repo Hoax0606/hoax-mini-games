@@ -3,7 +3,7 @@
  *
  * 랜덤·주문이 없어 모두 동일한 빈 가게에서 시작 → seed 동기화 불필요.
  * 블라인드 경쟁이라 게임 중엔 트래픽 0. 메시지 2종뿐:
- *   rs:score — 각자 영업 종료 시점에 자기 최종 매출 1회 broadcast.
+ *   rs:score — 각자 영업 종료 시점에 자기 최종 매출 1회 broadcast(목표액 모드면 달성 시각도).
  *   rs:end   — 호스트가 매출 수집 후 각 피어에 per-peer 랭킹 결과 전송.
  *
  * 매출은 각자 로컬 권위(authoritative). 호스트는 종료 시 숫자만 모아 랭킹을 낸다.
@@ -39,17 +39,27 @@ export function decodeClock(msg: GameMessage): { remainMs: number } | null {
 export interface ScorePayload {
   peerId: string;
   score: number;
+  /**
+   * 목표액 모드에서 **목표를 찍은 시각**(영업 시작 후 ms). 못 찍었으면 null.
+   * 목표액 모드의 순위는 이 값이 작은 순이고, 못 찍은 사람끼리는 매출 순이다.
+   * 영업시간 모드에선 항상 null.
+   */
+  reachedMs: number | null;
 }
 
-export function encodeScore(peerId: string, score: number): GameMessage {
-  return { type: T_SCORE, payload: { peerId, score } };
+export function encodeScore(peerId: string, score: number, reachedMs: number | null): GameMessage {
+  return { type: T_SCORE, payload: { peerId, score, reachedMs } };
 }
 
 export function decodeScore(msg: GameMessage): ScorePayload | null {
   if (msg.type !== T_SCORE) return null;
   const p = msg.payload as Partial<ScorePayload> | null;
   if (!p || typeof p.peerId !== 'string' || typeof p.score !== 'number') return null;
-  return { peerId: p.peerId, score: Math.max(0, Math.floor(p.score)) };
+  return {
+    peerId: p.peerId,
+    score: Math.max(0, Math.floor(p.score)),
+    reachedMs: typeof p.reachedMs === 'number' ? Math.max(0, p.reachedMs) : null,
+  };
 }
 
 // ============================================

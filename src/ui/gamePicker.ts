@@ -303,6 +303,11 @@ function buildOverlayHTML(o: GamePickerOptions, filter: PlayerFilter): string {
 /**
  * 지금 보여줄 선택지만. 상위 옵션(dependsOn) 값에 맞는 것만 남긴다.
  * (지하철 타자: 국가를 한국으로 두면 한국 노선만)
+ *
+ * **하나도 안 남으면 빈 배열** — 그 옵션은 지금 아예 해당이 없다는 뜻이라 줄째로 안 그린다.
+ * (라면가게: 영업시간 모드면 "목표 금액" 은 물어볼 필요가 없다)
+ * 예전엔 이럴 때 전체를 보여줬는데, 그러면 안 쓰는 옵션이 그대로 떠서 뭘 고르는 건지 헷갈렸다.
+ * `when` 이 안 달린 선택지는 항상 남으니, 빈 배열이 되는 건 모든 선택지가 조건부일 때뿐이다.
  */
 export function visibleChoices(
   opt: GameRoomOption,
@@ -312,8 +317,7 @@ export function visibleChoices(
   if (!opt.dependsOn) return opt.choices;
   const parent = all.find((o) => o.key === opt.dependsOn);
   const pv = current[opt.dependsOn] ?? parent?.defaultValue ?? '';
-  const shown = opt.choices.filter((c) => c.when === undefined || c.when === pv);
-  return shown.length > 0 ? shown : opt.choices;
+  return opt.choices.filter((c) => c.when === undefined || c.when === pv);
 }
 
 /**
@@ -342,6 +346,7 @@ function renderOption(
   current?: Record<string, string>,
 ): string {
   const choices = all && current ? visibleChoices(opt, all, current) : opt.choices;
+  if (choices.length === 0) return ''; // 지금 해당 없는 옵션 — 줄째로 안 그린다
   // 현재값 > 기본값 > 첫 선택지 순. 기본값을 건너뛰면 기본이 첫 항목이 아닌 게임
   // (꼬들 라운드 수 등)이 엉뚱한 값으로 보인다.
   const chosen = currentValue !== undefined && choices.some((c) => c.value === currentValue)

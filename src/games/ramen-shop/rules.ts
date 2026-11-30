@@ -1,12 +1,16 @@
 /**
- * 라면가게 순수 로직 — 타입/상수, 냄비 상태, 손님/주문/정산, 업그레이드.
+ * 라면가게 순수 로직 — 타입/상수, 냄비 단계, 손님/주문/정산, 업그레이드.
  *
  * DOM/캔버스/네트워크 의존 없음. 런타임 가변 상태(냄비·손님 현재값)는 index.ts 가 들고,
  * 이 파일은 "규칙"만 제공한다.
  *
- * 컨셉(확정): 손님이 와서 특정 토핑 조합의 라면을 주문. 물→면→끓이기로 만들고 주문에 맞는
- * 토핑을 올려 그 손님에게 서빙 → 매출. 인내심 다 되면 손님은 화내며 떠남(매출 0).
- * 손님 흐름은 각 가게 독립 랜덤(seed 동기화 없음). 종료 시 매출 많은 사람 승.
+ * 컨셉: 손님이 특정 토핑 조합의 라면을 주문. 냄비를 눌러 끓이고, 다 끓은 직후 잠깐 열리는
+ * **황금 구간**에 주문대로 토핑을 올려 그 손님에게 내준다. 구간을 놓치면 면이 퍼져 값이 깎이고,
+ * 더 두면 타서 못 판다. 손님 흐름은 각 가게 독립 랜덤(seed 동기화 없음).
+ *
+ * 냄비 상태를 필드로 들고 있지 않고 `startedGt` 하나에서 파생시킨다(potPhase).
+ * 예전엔 empty/water/cooking/ready/overcooked 를 직접 갈아끼웠는데, 상태 전이를 매 프레임
+ * 돌려야 했고 일시정지/시계보정 때 어긋날 구석이 많았다. 지금은 시각 하나만 밀면 끝.
  */
 
 import { RAMEN_PRICE, TOPPINGS, type ToppingId } from './defs';
@@ -15,20 +19,18 @@ import { RAMEN_PRICE, TOPPINGS, type ToppingId } from './defs';
 // 타입
 // ============================================
 
-export type PotState = 'empty' | 'water' | 'cooking' | 'ready' | 'overcooked';
+/** 냄비 단계 — startedGt 와 경과시간에서 파생된다 */
+export type PotPhase = 'empty' | 'boiling' | 'golden' | 'soggy' | 'burnt';
 
 export interface Pot {
   id: number;
-  state: PotState;
-  /** 완성 그릇에 올린 토핑 (ready 상태에서 추가) */
+  /** 끓이기 시작한 gameTime(ms). 0 이면 빈 냄비 */
+  startedGt: number;
+  /** 그릇에 올린 토핑 (끓은 뒤에만 올릴 수 있다) */
   toppings: ToppingId[];
-  /** cooking 진입 시각(gameTime, ms). 다른 상태에선 0 */
-  cookStartGt: number;
-  /** ready 진입 시각(gameTime, ms). overcook 판정용. 다른 상태에선 0 */
-  readyGt: number;
 }
 
-/** 손님 주문 — 올려야 할 토핑 집합(0~2개). 빈 배열이면 기본 라면. */
+/** 손님 주문 — 올려야 할 토핑 집합(0~3개). 빈 배열이면 기본 라면. */
 export interface Order {
   toppings: ToppingId[];
 }
@@ -58,23 +60,35 @@ export interface Upgrades {
 
 export type UpgradeKind = 'pots' | 'firepower' | 'seats';
 
+/** 승리 조건 — 방 옵션으로 고른다 */
+export type ShopMode = 'time' | 'goal';
+
 // ============================================
 // 상수 (타이밍/경제)
 // ============================================
 
 export const BOIL_MS = 4500;
-/** ready 후 방치 허용 창(ms). 넘기면 overcooked(불음 → 폐기, 매출 0) */
-export const OVERCOOK_MS = 6000;
+/**
+ * 다 끓은 직후 "지금이에요!" 구간(ms). 이 안에 토핑을 올려 내면 제값.
+ * 토핑 3개짜리 주문이면 클릭 4번이 필요해서 3.5초는 돼야 숨이 쉬어진다.
+ */
+export const GOLDEN_MS = 3500;
+/** 황금 구간이 끝난 뒤 면이 퍼진 채로 버틸 수 있는 시간(ms). 넘기면 탄다 */
+export const SOGGY_MS = 7000;
 export const FIREPOWER_MULT = [1.0, 0.78, 0.62];
 
-/** 주문 토핑 최대 개수 */
-export const MAX_ORDER_TOPPINGS = 2;
+/** 퍼진 면 값 배율 — 못 파는 건 아니고 깎인다 */
+export const SOGGY_QUALITY = 0.6;
+
+/** 주문 토핑 개수 가중치 — index 가 개수, 값이 상대 확률. 0~3개가 섞여 나온다 */
+const ORDER_SIZE_WEIGHT = [20, 35, 30, 15];
+
 /** 손님 입장 간격(ms) 범위 (좌석 나면 이 간격 뒤 다음 손님) */
 export const SPAWN_MIN_MS = 2200;
 export const SPAWN_MAX_MS = 4200;
 /** 인내심(ms) 범위 — 끓이는 시간 고려해 넉넉히 */
-export const PATIENCE_MIN_MS = 17000;
-export const PATIENCE_MAX_MS = 27000;
+export const PATIENCE_MIN_MS = 18000;
+export const PATIENCE_MAX_MS = 28000;
 
 export const START_POTS = 2;
 export const MAX_POTS = 4;
@@ -97,19 +111,76 @@ export function initialUpgrades(): Upgrades {
 
 export function initialPots(count: number): Pot[] {
   const pots: Pot[] = [];
-  for (let i = 0; i < count; i++) {
-    pots.push({ id: i, state: 'empty', toppings: [], cookStartGt: 0, readyGt: 0 });
-  }
+  for (let i = 0; i < count; i++) pots.push({ id: i, startedGt: 0, toppings: [] });
   return pots;
+}
+
+export function emptyPot(id: number): Pot {
+  return { id, startedGt: 0, toppings: [] };
+}
+
+// ============================================
+// 냄비 단계 (파생)
+// ============================================
+
+/** 냄비 끓는 시간(ms) — 화력 반영 */
+export function boilTimeMs(up: Upgrades): number {
+  return BOIL_MS * (FIREPOWER_MULT[up.firepower] ?? 1);
+}
+
+export function potPhase(pot: Pot, gameTime: number, boilMs: number): PotPhase {
+  if (pot.startedGt <= 0) return 'empty';
+  const d = gameTime - pot.startedGt;
+  if (d < boilMs) return 'boiling';
+  if (d < boilMs + GOLDEN_MS) return 'golden';
+  if (d < boilMs + GOLDEN_MS + SOGGY_MS) return 'soggy';
+  return 'burnt';
+}
+
+/** 단계별 진행 막대 비율(0~1). 끓는 중은 차오르고, 황금/퍼짐은 남은 양이 줄어든다 */
+export function potProgress(pot: Pot, gameTime: number, boilMs: number): number {
+  const phase = potPhase(pot, gameTime, boilMs);
+  const d = gameTime - pot.startedGt;
+  if (phase === 'boiling') return clamp01(d / Math.max(1, boilMs));
+  if (phase === 'golden') return clamp01(1 - (d - boilMs) / GOLDEN_MS);
+  if (phase === 'soggy') return clamp01(1 - (d - boilMs - GOLDEN_MS) / SOGGY_MS);
+  return 0;
+}
+
+/** 그 단계에서 낼 수 있는가 */
+export function canServePhase(phase: PotPhase): boolean {
+  return phase === 'golden' || phase === 'soggy';
+}
+
+/** 토핑을 올릴 수 있는 단계인가 — 다 끓은 뒤에만 */
+export function canTopPhase(phase: PotPhase): boolean {
+  return phase === 'golden' || phase === 'soggy';
+}
+
+/** 면 상태에 따른 값 배율 */
+export function qualityOf(phase: PotPhase): number {
+  if (phase === 'golden') return 1;
+  if (phase === 'soggy') return SOGGY_QUALITY;
+  return 0;
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
 }
 
 // ============================================
 // 손님 / 주문 (각 가게 로컬 랜덤)
 // ============================================
 
-/** 랜덤 주문 — 토핑 0~2개(중복 없음) */
+/** 랜덤 주문 — 토핑 0~3개(중복 없음). 1~2개가 흔하고 3개는 가끔 */
 export function randomOrder(): Order {
-  const count = Math.floor(Math.random() * (MAX_ORDER_TOPPINGS + 1));
+  const total = ORDER_SIZE_WEIGHT.reduce((a, b) => a + b, 0);
+  let roll = Math.random() * total;
+  let count = 0;
+  for (let i = 0; i < ORDER_SIZE_WEIGHT.length; i++) {
+    roll -= ORDER_SIZE_WEIGHT[i]!;
+    if (roll <= 0) { count = i; break; }
+  }
   const pool = TOPPINGS.map((t) => t.id);
   const toppings: ToppingId[] = [];
   for (let i = 0; i < count && pool.length > 0; i++) {
@@ -148,13 +219,13 @@ export function orderBasePrice(order: Order): number {
 }
 
 /**
- * 정상 서빙 매출 = 기본가 + 팁. 팁은 남은 인내심 비율에 비례(빨리 줄수록 후함).
+ * 서빙 매출 = 기본가 × 면 상태 × (1 + 팁). 팁은 남은 인내심에 비례(빨리 줄수록 후함).
  * @param remainRatio 0~1 (남은 인내심 / 총 인내심)
  */
-export function servePayment(order: Order, remainRatio: number): number {
-  const base = orderBasePrice(order);
-  const tip = Math.round(base * 0.5 * Math.max(0, Math.min(1, remainRatio)));
-  return base + tip;
+export function servePayment(order: Order, remainRatio: number, phase: PotPhase): number {
+  const base = orderBasePrice(order) * qualityOf(phase);
+  const tip = base * 0.5 * clamp01(remainRatio);
+  return Math.round(base + tip);
 }
 
 // ============================================
@@ -170,9 +241,4 @@ export function nextUpgradeCost(up: Upgrades, kind: UpgradeKind): number | null 
     return up.seats >= MAX_SEATS ? null : UPGRADE_COST.seats[up.seats - START_SEATS] ?? null;
   }
   return up.firepower >= FIREPOWER_MULT.length - 1 ? null : UPGRADE_COST.firepower[up.firepower] ?? null;
-}
-
-/** 냄비 끓는 시간(ms) — 화력 반영 */
-export function boilTimeMs(up: Upgrades): number {
-  return BOIL_MS * (FIREPOWER_MULT[up.firepower] ?? 1);
 }
