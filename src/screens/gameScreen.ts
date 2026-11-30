@@ -508,6 +508,20 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
     status: 'playing',
   });
 
+  /**
+   * 게임 모듈이 보는 명단(`ctx.players`)을 지금 상태로 맞춘다.
+   *
+   * 모듈은 start() 때 받은 **배열 참조**를 그대로 들고 있다. 새 배열로 바꿔 끼우면
+   * 모듈 쪽은 영영 낡은 목록을 보게 되니 내용만 갈아끼운다.
+   *
+   * 안 맞춰주면 게임 도중 들어온 관전자가 `ctx.players` 에 없다. 관전자에게만 따로
+   * 보내는 게임(양세찬·코드네임·크라켄 등)은 그 사람에게 아무것도 안 보내고,
+   * 관전자 화면은 빈 판으로 남는다.
+   */
+  const syncCtxPlayers = (): void => {
+    roomState.players.splice(0, roomState.players.length, ...activePlayers, ...spectators);
+  };
+
   /** 정원 = 활성 플레이어 + 관전(대기)자. 이 수가 maxPlayers 넘으면 입장 거부. */
   const roomMaxPlayers = getGameById(roomState.gameId)?.meta.maxPlayers ?? 2;
   const currentOccupancy = (): number => activePlayers.length + spectators.length;
@@ -755,6 +769,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           role: 'spectator',
         };
         spectators.push(newSpec);
+        syncCtxPlayers(); // 이걸 빼먹으면 관전자에게 보내는 게임이 이 사람을 못 찾는다
         // 도중 들어온 관전자도 비밀을 봐야 한다 (역할·제시어는 판에 안 그려져 있음)
         if (lastSpecLines.length > 0) {
           host.sendTo(newSpec.peerId, {
@@ -765,7 +780,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           });
         }
         // 기존 피어들(플레이어+기존 관전자)에게 새 관전자 알림. 게스트 gameScreen에서 이 메시지는
-        // 로그/토스트 용도. ctx.players 자동 업데이트는 하지 않는다(MVP 범위 밖).
+        // 로그/토스트 용도 (게스트 쪽 ctx.players 는 그대로 — 쓰는 데가 호스트뿐이다).
         host.send({ type: 'player_joined', player: newSpec });
         publishCount(); // 공개방 인원수(대기 포함) 갱신
       };
@@ -779,6 +794,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
         const specIdx = spectators.findIndex((s) => s.peerId === peerId);
         if (specIdx >= 0) {
           const [removed] = spectators.splice(specIdx, 1);
+          syncCtxPlayers();
           if (removed) {
             host.send({ type: 'player_left', peerId, nickname: removed.nickname });
           }
@@ -801,6 +817,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
         const remaining = activePlayers.filter((p) => p.peerId !== peerId);
         if (gameModule?.onPeerLeft && remaining.length >= 1) {
           activePlayers.splice(0, activePlayers.length, ...remaining);
+          syncCtxPlayers();
           gameModule.onPeerLeft(peerId); // 호스트 authoritative 로직이 턴/상태 갱신 후 게임 프로토콜로 sync
           host.send({ type: 'player_left', peerId, nickname: leaver?.nickname ?? '' });
           publishCount();

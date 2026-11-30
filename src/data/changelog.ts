@@ -41,6 +41,17 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-11-30-spectator-fix',
+    date: '2026-11-30',
+    kind: 'fix',
+    title: '게임 도중 들어온 관전자가 빈 화면만 보던 문제',
+    items: [
+      '게임이 시작된 뒤에 관전으로 들어오면 판이 아무것도 안 보였어요. 이제 제대로 보여요.',
+      '양세찬 게임, 코드네임, 노 터치 크라켄처럼 관전자에게 따로 보여주는 게임이 해당돼요.',
+      '누가 나간 뒤에도 그 사람이 명단에 남아 있던 것도 같이 고쳤어요.',
+    ],
+  },
+  {
     id: '2026-11-27-help',
     date: '2026-11-27',
     kind: 'feature',
