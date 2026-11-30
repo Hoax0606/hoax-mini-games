@@ -72,6 +72,9 @@ class CallMyNameModule implements GameModule {
   private nextRank = 1;
   private leftPeers = new Set<string>();
   private lastSayAt = new Map<string, number>();
+  /** 사람별로 몇 번째 질문까지 했나 (화면의 Q1·Q2 번호) */
+  private askCounts = new Map<string, number>();
+
   private ended = false;
 
   // ============================================
@@ -225,8 +228,12 @@ class CallMyNameModule implements GameModule {
     if (!asker) { this.finishAsHost(); return; }
     this.phase = 'ask';
     this.answerDeadline = 0;
+    // 사람별 질문 번호는 따로 센다. rounds 는 ROUND_KEEP 으로 잘려서 거기서 세면 번호가 밀린다
+    const askNo = (this.askCounts.get(asker.peerId) ?? 0) + 1;
+    this.askCounts.set(asker.peerId, askNo);
     this.rounds = [...this.rounds, {
       no: this.rounds.length + 1,
+      askNo,
       askerPeerId: asker.peerId,
       askerName: asker.nickname,
       question: '',

@@ -52,7 +52,6 @@ export class CallMyNameRenderer {
 
   private themeEl: HTMLSpanElement;
   private turnEl: HTMLDivElement;
-  private meEl: HTMLDivElement;
   private qEl: HTMLDivElement;
   private timerEl: HTMLSpanElement;
   private cardsEl: HTMLDivElement;
@@ -64,7 +63,6 @@ export class CallMyNameRenderer {
   private cardsKey = '';
   private actionKey = '';
   private qKey = '';
-  private meKey = '';
 
   constructor(canvas: HTMLCanvasElement, cb: CnCallbacks) {
     this.canvas = canvas;
@@ -82,7 +80,6 @@ export class CallMyNameRenderer {
         <span class="cn-pill" id="cn-theme"></span>
         <div class="cn-turn" id="cn-turn"></div>
       </div>
-      <div class="cn-me" id="cn-me"></div>
       <div class="cn-q" id="cn-q" hidden>
         <div class="cn-q-text" id="cn-q-text"></div>
         <div class="cn-q-meta"><span id="cn-q-count"></span><span class="cn-timer" id="cn-timer"></span></div>
@@ -100,7 +97,6 @@ export class CallMyNameRenderer {
     const q = <T extends HTMLElement>(id: string): T => this.root.querySelector<T>('#' + id)!;
     this.themeEl = q('cn-theme');
     this.turnEl = q('cn-turn');
-    this.meEl = q('cn-me');
     this.qEl = q('cn-q');
     this.timerEl = q('cn-timer');
     this.cardsEl = q('cn-cards');
@@ -127,16 +123,13 @@ export class CallMyNameRenderer {
       : myTurn ? '내가 물어볼 차례' : `${turn?.nickname ?? ''} 님 차례`;
     this.turnEl.classList.toggle('is-mine', myTurn);
 
-    // 내 이마
-    const meKey = `${me?.word ?? ''}|${me?.solved ?? false}|${me?.rank ?? 0}|${me?.tries ?? 0}|${s.isSpectator}`;
-    if (meKey !== this.meKey) { this.meKey = meKey; this.drawMe(s, me); }
 
     // 지금 질문 + 몇 명 답했나
     this.drawQuestion(s, round);
 
     // 사람별 카드 — 대답이 여기에 쌓인다
     const cardsKey = s.players.map((p) => `${p.peerId}:${p.word}:${p.solved}:${p.rank}:${p.tries}`).join('|')
-      + '#' + s.rounds.map((r) => `${r.no}:${r.question}:${r.answers.map((a) => a.peerId + '=' + a.text).join(',')}`).join(';')
+      + '#' + s.rounds.map((r) => `${r.askerPeerId}/${r.askNo}:${r.question}:${r.answers.map((a) => a.peerId + '=' + a.text).join(',')}`).join(';')
       + `#${s.turnPeerId}|${s.myPeerId}`;
     if (cardsKey !== this.cardsKey) { this.cardsKey = cardsKey; this.drawCards(s); }
 
@@ -156,17 +149,6 @@ export class CallMyNameRenderer {
   }
 
   // ------------------------------------------------
-
-  private drawMe(s: CnRenderState, me: PlayerState | null): void {
-    // 관전자는 맞힐 게 없다 — 정작 봐야 할 판을 아래로 밀어내지 않게 비운다
-    if (s.isSpectator || !me) { this.meEl.innerHTML = ''; return; }
-    this.meEl.innerHTML = `
-      <div class="cn-card cn-card-me${me.solved ? ' is-solved' : ''}">
-        <div class="cn-label">${escapeHtml(me.nickname)} (나)</div>
-        <div class="cn-word">${me.solved ? escapeHtml(me.word) : '???'}</div>
-        <div class="cn-sub">${me.solved ? `${me.rank}등으로 맞혔어요` : `시도 ${me.tries}회`}</div>
-      </div>`;
-  }
 
   /**
    * 지금 질문 배너. 남은 시간은 매 프레임 갱신하되(숫자만 갈아끼움),
@@ -202,42 +184,56 @@ export class CallMyNameRenderer {
   }
 
   /**
-   * 사람별 카드. 위에서부터 [이름 · 이마 단어] [이번 대답] [지난 대답들].
-   * 지난 대답은 최근 것이 위로 — 방금 뭐라 했는지가 제일 궁금하다.
+   * 사람 기둥. **그 사람이 물어본 질문**과 거기 달린 대답이 그 밑에만 쌓인다.
+   *
+   * 예전엔 "대답한 사람" 으로 묶었는데, 라운드마다 질문자가 달라서 한 카드 안에
+   * 서로 다른 사람의 단어 얘기가 섞여 쌓였다 — 추리에 쓸 수 없는 배열이었다.
+   * 질문자로 묶으면 내 차례에 내 기둥만 봐도 내 단서가 다 모여 있다.
    */
   private drawCards(s: CnRenderState): void {
-    const others = s.players.filter((p) => p.peerId !== s.myPeerId);
-    if (others.length === 0) {
+    if (s.players.length === 0) {
       this.cardsEl.innerHTML = '<div class="cn-empty">혼자서는 서로 물어볼 사람이 없어요</div>';
       return;
     }
-    const cur = s.rounds[s.rounds.length - 1] ?? null;
+    const nameOf = (peerId: string): string =>
+      s.players.find((p) => p.peerId === peerId)?.nickname ?? '';
 
-    this.cardsEl.innerHTML = others.map((p) => {
+    this.cardsEl.innerHTML = s.players.map((p) => {
+      const isMe = p.peerId === s.myPeerId;
       const isTurn = p.peerId === s.turnPeerId;
-      const curSlot = cur?.answers.find((a) => a.peerId === p.peerId) ?? null;
-      // 이번 질문에 대한 칸: 대답 대상이 아니면 아예 안 보여준다(맞혀서 빠졌거나 질문자 본인)
-      const now = curSlot === null
-        ? (isTurn ? '<div class="cn-now is-asking">질문하는 중</div>' : '')
-        : curSlot.text === ''
-          ? '<div class="cn-now is-wait">대답 기다리는 중…</div>'
-          : `<div class="cn-now${curSlot.text === NO_ANSWER ? ' is-none' : ''}">${escapeHtml(curSlot.text)}</div>`;
+      // 내 단어는 맞히기 전까지 나한테만 가린다. 관전자는 다 본다
+      const word = isMe && !p.solved && !s.isSpectator ? '???' : escapeHtml(p.word);
 
-      // 지난 대답 — 이번 바퀴를 뺀 나머지를 최근순으로
-      const past = s.rounds.slice(0, -1).reverse()
-        .map((r) => {
-          const slot = r.answers.find((a) => a.peerId === p.peerId);
-          if (!slot || !slot.text) return '';
-          return `<div class="cn-past"><span class="cn-past-q">${escapeHtml(r.question)}</span>
-            <span class="cn-past-a">${escapeHtml(slot.text)}</span></div>`;
-        }).filter(Boolean).join('');
+      // 이 사람이 물어본 질문들 — 최신이 위
+      const mine = s.rounds.filter((r) => r.askerPeerId === p.peerId && r.question !== '');
+      const qs = [...mine].reverse().map((r) => {
+        const rows = r.answers.map((a) => {
+          const who = escapeHtml(nameOf(a.peerId));
+          if (!a.text) return `<div class="cn-a is-wait"><i>${who}</i><b>대답 기다리는 중</b></div>`;
+          const none = a.text === NO_ANSWER;
+          return `<div class="cn-a${none ? ' is-none' : ''}"><i>${who}</i><b>${escapeHtml(a.text)}</b></div>`;
+        }).join('');
+        return `<div class="cn-q-item">
+            <div class="cn-q-head"><span class="cn-qno">Q${r.askNo}</span>${escapeHtml(r.question)}</div>
+            <div class="cn-a-list">${rows}</div>
+          </div>`;
+      }).join('');
+
+      const asking = isTurn && s.phase === 'ask'
+        ? '<div class="cn-col-wait">질문을 쓰는 중…</div>' : '';
 
       return `
-        <div class="cn-card${p.solved ? ' is-solved' : ''}${isTurn ? ' is-turn' : ''}">
-          <div class="cn-label">${escapeHtml(p.nickname)}${p.solved ? ` · ${p.rank}등` : ''}</div>
-          <div class="cn-word">${escapeHtml(p.word)}</div>
-          ${now}
-          ${past ? `<div class="cn-pastbox">${past}</div>` : ''}
+        <div class="cn-col${isMe ? ' is-me' : ''}${isTurn ? ' is-turn' : ''}${p.solved ? ' is-solved' : ''}">
+          <div class="cn-col-head">
+            <div class="cn-label">${escapeHtml(p.nickname)}${
+              isMe ? '<span class="cn-tag">나</span>' : ''}${
+              isTurn ? '<span class="cn-tag">차례</span>' : ''}${
+              p.solved ? `<span class="cn-tag is-ok">${p.rank}등</span>` : ''}</div>
+            <div class="cn-word${word === '???' ? ' is-hidden' : ''}">${word}</div>
+          </div>
+          ${asking}
+          ${qs ? `<div class="cn-qs">${qs}</div>`
+               : (asking ? '' : '<div class="cn-col-wait">아직 물어본 게 없어요</div>')}
         </div>`;
     }).join('');
   }
@@ -405,20 +401,41 @@ const CSS = `
 /* 사람별 카드 — 대답이 이 안에 쌓인다 */
 /* flex:0 1 auto — 내용만큼만 차지한다. 1 1 auto 로 두면 사람이 적을 때
    카드와 입력란 사이가 터무니처럼 비어버린다 */
-.cn-cards{flex:0 1 auto;min-height:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;
-  align-content:flex-start;width:100%;max-width:820px;max-height:46vh;overflow-y:auto;
-  scrollbar-width:thin;padding:2px;box-sizing:border-box;}
-.cn-cards .cn-card{width:150px;text-align:left;display:flex;flex-direction:column;gap:3px;}
-.cn-now{font-size:13px;font-weight:800;padding:4px 8px;border-radius:var(--radius-sm);
-  background:var(--bg-inset);word-break:break-word;}
-.cn-now.is-wait{color:var(--text-muted);font-weight:700;font-size:11.5px;background:none;padding:2px 0;}
-.cn-now.is-asking{color:var(--accent);font-weight:800;font-size:11.5px;background:none;padding:2px 0;}
-.cn-now.is-none{color:var(--text-muted);}
-.cn-pastbox{display:flex;flex-direction:column;gap:2px;max-height:104px;overflow-y:auto;
-  scrollbar-width:thin;border-top:1px dashed var(--border-soft);padding-top:3px;}
-.cn-past{font-size:10.5px;line-height:1.35;color:var(--text-muted);}
-.cn-past-q{display:block;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.cn-past-a{font-weight:800;color:var(--text-main);}
+/* 사람 기둥 — 그 사람이 물어본 질문이 밑에 쌓인다 */
+.cn-cards{flex:1 1 auto;min-height:0;display:grid;gap:8px;width:100%;max-width:980px;
+  grid-template-columns:repeat(auto-fit,minmax(176px,1fr));align-items:start;
+  overflow-y:auto;scrollbar-width:thin;padding:2px;box-sizing:border-box;}
+.cn-col{background:var(--bg-card);border:2px solid var(--border-soft);border-radius:var(--radius-md);
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;box-shadow:var(--shadow-sm);}
+.cn-col.is-me{border-color:var(--accent);}
+.cn-col.is-turn{border-color:var(--highlight);}
+.cn-col.is-solved{border-color:var(--mint-300);}
+.cn-col-head{padding:7px 10px 6px;border-bottom:1px solid var(--border-soft);}
+.cn-col.is-me .cn-col-head{background:var(--accent-soft);}
+.cn-col.is-turn .cn-col-head{background:var(--highlight-soft);}
+.cn-col.is-solved .cn-col-head{background:var(--mint-100);}
+.cn-col .cn-label{display:flex;gap:5px;align-items:baseline;flex-wrap:wrap;
+  font-size:11px;font-weight:700;color:var(--text-muted);}
+.cn-tag{font-size:9.5px;font-weight:900;padding:0 6px;border-radius:var(--radius-full);
+  background:var(--bg-card);border:1px solid var(--border-soft);color:var(--text-muted);}
+.cn-tag.is-ok{color:var(--mint-500);border-color:var(--mint-300);}
+.cn-col .cn-word{font-size:17px;font-weight:900;margin-top:1px;word-break:break-all;line-height:1.25;}
+.cn-col .cn-word.is-hidden{color:var(--text-muted);letter-spacing:2px;}
+.cn-col-wait{padding:9px 10px;font-size:11px;color:var(--text-muted);}
+
+.cn-qs{display:flex;flex-direction:column;max-height:30vh;overflow-y:auto;scrollbar-width:thin;}
+.cn-q-item{padding:7px 10px;border-bottom:1px solid var(--border-soft);}
+.cn-q-item:last-child{border-bottom:0;}
+.cn-q-head{display:flex;gap:5px;align-items:baseline;font-size:13px;font-weight:700;
+  word-break:break-word;line-height:1.35;}
+.cn-qno{flex:0 0 auto;font-size:10px;font-weight:900;color:var(--accent);}
+.cn-a-list{display:flex;flex-direction:column;gap:1px;margin-top:4px;}
+.cn-a{display:flex;gap:5px;align-items:baseline;font-size:12px;line-height:1.4;}
+.cn-a i{font-style:normal;flex:0 0 auto;min-width:3.2em;color:var(--text-muted);font-size:10.5px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cn-a b{font-weight:900;word-break:break-word;}
+.cn-a.is-wait b{font-weight:600;color:var(--text-muted);}
+.cn-a.is-none b{color:var(--text-muted);}
 .cn-empty{font-size:12.5px;color:var(--text-muted);}
 
 .cn-news{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--text-muted);text-align:center;}

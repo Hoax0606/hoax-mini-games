@@ -41,6 +41,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-11-30-call-my-name-board',
+    date: '2026-11-30',
+    kind: 'feature',
+    title: '양세찬 게임 판을 다시 짰어요',
+    gameId: 'call-my-name',
+    items: [
+      '사람마다 기둥이 하나씩 생겼어요. 그 사람이 물어본 질문과 거기 달린 대답이 그 밑에만 쌓여요.',
+      '전에는 대답한 사람 밑에 쌓여서, 한 칸에 서로 다른 사람의 단어 얘기가 섞여 있었어요.',
+      '질문 번호는 사람마다 따로 세요. 각자 Q1부터 시작해요.',
+      '내 차례에 내 기둥만 보면 내 단서가 다 모여 있어요.',
+    ],
+  },
+  {
     id: '2026-11-30-spectator-fix',
     date: '2026-11-30',
     kind: 'fix',

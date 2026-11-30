@@ -109,8 +109,16 @@ export interface AnswerSlot {
 export const NO_ANSWER = '—';
 
 export interface Round {
-  /** 1부터 */
+  /** 1부터. 판 전체를 통틀어 매긴 번호 (로그·키 용도) */
   no: number;
+  /**
+   * **그 사람 기준** 몇 번째 질문인가. 1부터.
+   *
+   * 화면이 질문을 질문자 기둥 밑에 쌓기 때문에, 전체 번호를 쓰면 한 사람 밑에
+   * Q1 Q4 Q7 처럼 띄엄띄엄 찍힌다. 각자 자기 Q1 부터 세는 게 읽기에 맞다.
+   * 오래된 라운드는 잘려 나가므로(ROUND_KEEP) 화면에서 세지 않고 호스트가 박아 보낸다.
+   */
+  askNo: number;
   askerPeerId: string;
   askerName: string;
   /** 질문자가 아직 안 물었으면 빈 문자열 */
