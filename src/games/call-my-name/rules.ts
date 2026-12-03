@@ -8,6 +8,7 @@
  * 진행(차례·정답 판정·순위)만 여기서 관리하고 대화는 채팅에 맡긴다.
  */
 
+import { t } from '../../core/i18n';
 import { CATEGORIES } from '../liar-game/words';
 
 /**
@@ -18,25 +19,25 @@ import { CATEGORIES } from '../liar-game/words';
  */
 export const THEMES: { key: string; label: string; cats: string[] }[] = [
   {
-    key: 'food', label: '음식',
-    cats: ['한식', '분식', '면요리', '패스트푸드', '세계요리', '디저트', '빵',
-      '아이스크림맛', '과일', '채소', '음료', '커피메뉴'],
+    key: 'food', label: t('음식'),
+    cats: [t('한식'), t('분식'), t('면요리'), t('패스트푸드'), t('세계요리'), t('디저트'), t('빵'),
+      t('아이스크림맛'), t('과일'), t('채소'), t('음료'), t('커피메뉴')],
   },
   {
-    key: 'animal', label: '동물',
-    cats: ['반려동물', '야생동물', '바다생물', '새', '곤충', '파충류양서류', '공룡'],
+    key: 'animal', label: t('동물'),
+    cats: [t('반려동물'), t('야생동물'), t('바다생물'), t('새'), t('곤충'), t('파충류양서류'), t('공룡')],
   },
   {
-    key: 'thing', label: '사물',
-    cats: ['옷', '학용품', '주방도구', '악기', '가전', '전자기기', '탈것', '공구'],
+    key: 'thing', label: t('사물'),
+    cats: [t('옷'), t('학용품'), t('주방도구'), t('악기'), t('가전'), t('전자기기'), t('탈것'), t('공구')],
   },
   {
-    key: 'place', label: '장소·나라',
-    cats: ['장소', '한국도시', '세계도시', '나라', '랜드마크'],
+    key: 'place', label: t('장소·나라'),
+    cats: [t('장소'), t('한국도시'), t('세계도시'), t('나라'), t('랜드마크')],
   },
   {
-    key: 'job', label: '직업·스포츠',
-    cats: ['직업', '운동선수종목', '구기종목', '겨울스포츠', '격투기', '놀이'],
+    key: 'job', label: t('직업·스포츠'),
+    cats: [t('직업'), t('운동선수종목'), t('구기종목'), t('겨울스포츠'), t('격투기'), t('놀이')],
   },
 ];
 
@@ -45,7 +46,7 @@ export const RANDOM_THEME = 'random';
 
 export function parseTheme(raw: string | undefined): string {
   if (raw === RANDOM_THEME) return RANDOM_THEME;
-  return THEMES.some((t) => t.key === raw) ? (raw as string) : RANDOM_THEME;
+  return THEMES.some((th) => th.key === raw) ? (raw as string) : RANDOM_THEME;
 }
 
 /**
@@ -54,15 +55,15 @@ export function parseTheme(raw: string | undefined): string {
  * 게스트가 따로 부르면 서로 다른 주제를 뽑아버린다 (확정된 주제는 sync 로 내려간다).
  */
 export function resolveTheme(themeKey: string): { key: string; label: string } {
-  const found = THEMES.find((t) => t.key === themeKey);
+  const found = THEMES.find((th) => th.key === themeKey);
   if (found) return { key: found.key, label: found.label };
-  const t = THEMES[Math.floor(Math.random() * THEMES.length)]!;
-  return { key: t.key, label: t.label };
+  const th = THEMES[Math.floor(Math.random() * THEMES.length)]!;
+  return { key: th.key, label: th.label };
 }
 
 /** 그 주제의 단어 풀 */
 export function wordPool(themeKey: string): string[] {
-  const theme = THEMES.find((t) => t.key === themeKey) ?? THEMES[0]!;
+  const theme = THEMES.find((th) => th.key === themeKey) ?? THEMES[0]!;
   const want = new Set(theme.cats);
   const out: string[] = [];
   for (const c of CATEGORIES) {

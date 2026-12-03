@@ -22,6 +22,7 @@
  *   일시정지/시계정렬은 startedAt 한 곳만 다루면 된다(냄비는 startedGt 만 같이 민다).
  */
 
+import { t } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule } from '../types';
 import { sound } from '../../core/sound';
 import { type ToppingId } from './defs';
@@ -123,8 +124,8 @@ class RamenShopGame implements GameModule {
 
     this.mode = ctx.roomOptions['mode'] === 'goal' ? 'goal' : 'time';
     if (this.mode === 'goal') {
-      const t = Number(ctx.roomOptions['target']);
-      this.targetMoney = Number.isFinite(t) && t > 0 ? t : 30_000;
+      const goal = Number(ctx.roomOptions['target']);
+      this.targetMoney = Number.isFinite(goal) && goal > 0 ? goal : 30_000;
       this.durationMs = GOAL_CLOCK_SPAN_MS;
     } else {
       const dur = Number(ctx.roomOptions['duration']);
@@ -312,7 +313,7 @@ class RamenShopGame implements GameModule {
         c.state = 'left';
         this.missedCount++;
         const s = seatLayout(this.upgrades.seats)[c.seatIndex];
-        if (s) this.popups.push({ x: s.x, y: s.y, text: '떠남 😡', good: false, start: performance.now() });
+        if (s) this.popups.push({ x: s.x, y: s.y, text: t('떠남 😡'), good: false, start: performance.now() });
         sound.play('button_click');
       }
     }
@@ -474,7 +475,7 @@ class RamenShopGame implements GameModule {
       this.resetPot(pot);
       if (this.selectedPot === idx) this.selectedPot = null;
       this.missedCount++;
-      this.pushPotPopup(idx, '버렸어요', false);
+      this.pushPotPopup(idx, t('버렸어요'), false);
       sound.play('button_click');
       return;
     }
@@ -492,7 +493,7 @@ class RamenShopGame implements GameModule {
     if (!pot) return;
     const phase = potPhase(pot, gameTime, boilTimeMs(this.upgrades));
     if (!canTopPhase(phase)) {
-      this.toast(phase === 'boiling' ? '아직 안 끓었어요' : '지금은 못 올려요');
+      this.toast(phase === 'boiling' ? t('아직 안 끓었어요') : t('지금은 못 올려요'));
       return;
     }
     const at = pot.toppings.indexOf(id);
@@ -520,7 +521,7 @@ class RamenShopGame implements GameModule {
     if (!pot) return;
     const phase = potPhase(pot, gameTime, boilTimeMs(this.upgrades));
     if (!canServePhase(phase)) {
-      this.toast(phase === 'burnt' ? '탄 라면은 못 팔아요' : '아직 안 됐어요');
+      this.toast(phase === 'burnt' ? t('탄 라면은 못 팔아요') : t('아직 안 됐어요'));
       return;
     }
     if (!bowlMatchesOrder(pot, cust.order)) {
@@ -538,7 +539,7 @@ class RamenShopGame implements GameModule {
     this.pushPotPopup(potIdx, `+${price.toLocaleString()}`, true);
     if (phase === 'soggy') {
       const s = seatLayout(this.upgrades.seats)[seatIndex];
-      if (s) this.popups.push({ x: s.x, y: s.y - 56, text: '퍼진 면...', good: false, start: performance.now() });
+      if (s) this.popups.push({ x: s.x, y: s.y - 56, text: t('퍼진 면...'), good: false, start: performance.now() });
     }
     sound.play('goal');
     this.refreshUpgradeBar();
@@ -556,24 +557,24 @@ class RamenShopGame implements GameModule {
   /** 지금 뭘 해야 하는지 한 줄 — 도움말 안 열고도 손이 가도록 */
   private computeHint(gameTime: number): string {
     if (this.gameFinished) return '';
-    if (!this.clockSynced) return '영업 준비 중...';
+    if (!this.clockSynced) return t('영업 준비 중...');
     if (performance.now() < this.toastUntil) return this.toastText;
 
     const boil = boilTimeMs(this.upgrades);
     const sel = this.selectedPot !== null ? this.pots[this.selectedPot] : undefined;
     if (!sel) {
       const hasCooked = this.pots.some((p) => canServePhase(potPhase(p, gameTime, boil)));
-      if (hasCooked) return '다 된 냄비를 눌러 고르세요';
+      if (hasCooked) return t('다 된 냄비를 눌러 고르세요');
       const hasEmpty = this.pots.some((p) => potPhase(p, gameTime, boil) === 'empty');
-      if (hasEmpty) return '빈 냄비를 눌러 라면을 끓이세요';
-      return '끓는 중이에요';
+      if (hasEmpty) return t('빈 냄비를 눌러 라면을 끓이세요');
+      return t('끓는 중이에요');
     }
     const phase = potPhase(sel, gameTime, boil);
-    if (phase === 'boiling') return '끓는 중 — 다 되면 재료를 올리세요';
-    if (phase === 'burnt') return '탄 냄비를 눌러 비우세요';
-    if (phase === 'empty') return '눌러서 라면을 끓이세요';
+    if (phase === 'boiling') return t('끓는 중 — 다 되면 재료를 올리세요');
+    if (phase === 'burnt') return t('탄 냄비를 눌러 비우세요');
+    if (phase === 'empty') return t('눌러서 라면을 끓이세요');
     const match = this.customers.some((c) => c.state === 'waiting' && bowlMatchesOrder(sel, c.order));
-    return match ? '초록 테두리 손님을 눌러 내주세요' : '주문대로 재료를 올리세요';
+    return match ? t('초록 테두리 손님을 눌러 내주세요') : t('주문대로 재료를 올리세요');
   }
 
   private nowGameTime(): number {
@@ -613,9 +614,9 @@ class RamenShopGame implements GameModule {
   private buildUpgradeButtons(): void {
     if (!this.upgradeBar) return;
     this.upgradeBar.innerHTML =
-      this.upgradeBtnHTML('pots', '냄비') +
-      this.upgradeBtnHTML('firepower', '화력') +
-      this.upgradeBtnHTML('seats', '좌석');
+      this.upgradeBtnHTML('pots', t('냄비')) +
+      this.upgradeBtnHTML('firepower', t('화력')) +
+      this.upgradeBtnHTML('seats', t('좌석'));
     this.refreshUpgradeBar();
   }
 

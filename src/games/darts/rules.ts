@@ -17,6 +17,7 @@
  *                  마크가 점수화. 7개 전부 close + 점수 ≥ 모든 상대 → 승.
  */
 
+import { t } from '../../core/i18n';
 import type { HitResult } from './board';
 import type { DartsMode, X01Variant, PlayerDisplay } from './render';
 
@@ -274,7 +275,7 @@ function applyCricket(game: DartsGame, p: DartsPlayer, hit: HitResult): ApplyRes
 }
 
 function checkCricketWin(game: DartsGame, p: DartsPlayer): boolean {
-  const allClosed = CRICKET_TARGETS.every((t) => (p.cricketMarks[t] ?? 0) >= 3);
+  const allClosed = CRICKET_TARGETS.every((n) => (p.cricketMarks[n] ?? 0) >= 3);
   if (!allClosed) return false;
   const maxOpp = game.players
     .filter((o) => o !== p)
@@ -404,19 +405,19 @@ export function toPlayerDisplays(game: DartsGame): PlayerDisplay[] {
       case '101':
       case '201':
       case '301':
-        primaryLabel = '남은 점수';
+        primaryLabel = t('남은 점수');
         primaryValue = p.x01Remaining;
         break;
       case 'countup':
-        primaryLabel = '총점';
+        primaryLabel = t('총점');
         primaryValue = p.countupTotal;
         break;
       case 'low-countup':
-        primaryLabel = '총점 (낮을수록 유리)';
+        primaryLabel = t('총점 (낮을수록 유리)');
         primaryValue = p.countupTotal;
         break;
       case 'cricket':
-        primaryLabel = '점수';
+        primaryLabel = t('점수');
         primaryValue = p.cricketScore;
         cricketMarks = p.cricketMarks;
         break;
@@ -449,9 +450,9 @@ export function modeLabel(mode: DartsMode, x01Variant: X01Variant): string {
 
 export function gameOverSubtitle(game: DartsGame): string {
   if (!game.finished) return '';
-  if (game.winnerPeerId === null) return '무승부';
+  if (game.winnerPeerId === null) return t('무승부');
   const w = game.players.find((p) => p.peerId === game.winnerPeerId);
-  if (!w) return '게임 종료';
+  if (!w) return t('게임 종료');
   switch (game.mode) {
     case '101':
     case '201':
@@ -500,7 +501,7 @@ export function buildRankings(game: DartsGame): DartsRankingEntry[] {
         nickname: p.nickname,
         rank: i + 1,
         score: p.x01Remaining,
-        scoreLabel: '남은 점수',
+        scoreLabel: t('남은 점수'),
       }));
     case 'countup':
       players.sort((a, b) => b.countupTotal - a.countupTotal);
@@ -509,7 +510,7 @@ export function buildRankings(game: DartsGame): DartsRankingEntry[] {
         nickname: p.nickname,
         rank: i + 1,
         score: p.countupTotal,
-        scoreLabel: '총점',
+        scoreLabel: t('총점'),
       }));
     case 'low-countup':
       players.sort((a, b) => a.countupTotal - b.countupTotal);
@@ -518,7 +519,7 @@ export function buildRankings(game: DartsGame): DartsRankingEntry[] {
         nickname: p.nickname,
         rank: i + 1,
         score: p.countupTotal,
-        scoreLabel: '총점',
+        scoreLabel: t('총점'),
       }));
     case 'cricket':
       players.sort((a, b) => b.cricketScore - a.cricketScore);
@@ -527,7 +528,7 @@ export function buildRankings(game: DartsGame): DartsRankingEntry[] {
         nickname: p.nickname,
         rank: i + 1,
         score: p.cricketScore,
-        scoreLabel: '점수',
+        scoreLabel: t('점수'),
       }));
   }
 }

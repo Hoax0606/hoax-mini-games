@@ -15,6 +15,7 @@
  * 남이 대답할 때마다 새로 그리면 내가 치던 글자가 날아간다.
  */
 
+import { t } from '../../core/i18n';
 import type { Round, PlayerState } from './rules';
 import { NO_ANSWER } from './rules';
 import type { CnPhase } from './netSync';
@@ -42,7 +43,7 @@ export interface CnCallbacks {
 }
 
 /** 대답 입력 옆에 붙는 빠른 버튼 — 자유 입력이 본체고 이건 거들기만 한다 */
-const QUICK = ['응', '아니', '글쎄'];
+const QUICK = [t('응'), t('아니'), t('글쎄')];
 
 export class CallMyNameRenderer {
   private canvas: HTMLCanvasElement;
@@ -119,8 +120,8 @@ export class CallMyNameRenderer {
 
     this.themeEl.textContent = `주제 · ${s.theme}`;
     this.turnEl.textContent = s.turnPeerId === null
-      ? '모두 맞혔어요!'
-      : myTurn ? '내가 물어볼 차례' : `${turn?.nickname ?? ''} 님 차례`;
+      ? t('모두 맞혔어요!')
+      : myTurn ? t('내가 물어볼 차례') : `${turn?.nickname ?? ''} 님 차례`;
     this.turnEl.classList.toggle('is-mine', myTurn);
 
 
@@ -167,7 +168,7 @@ export class CallMyNameRenderer {
       this.root.querySelector<HTMLDivElement>('#cn-q-text')!.textContent = `“${round.question}”`;
       const countEl = this.root.querySelector<HTMLSpanElement>('#cn-q-count')!;
       countEl.textContent = total === 0
-        ? '답할 사람이 없어요'
+        ? t('답할 사람이 없어요')
         : s.phase === 'answer' ? `${done} / ${total} 답함` : `${total}명 대답 완료`;
     }
 
@@ -192,7 +193,7 @@ export class CallMyNameRenderer {
    */
   private drawCards(s: CnRenderState): void {
     if (s.players.length === 0) {
-      this.cardsEl.innerHTML = '<div class="cn-empty">혼자서는 서로 물어볼 사람이 없어요</div>';
+      this.cardsEl.innerHTML = `<div class="cn-empty">${t('혼자서는 서로 물어볼 사람이 없어요')}</div>`;
       return;
     }
     const nameOf = (peerId: string): string =>
@@ -209,7 +210,7 @@ export class CallMyNameRenderer {
       const qs = [...mine].reverse().map((r) => {
         const rows = r.answers.map((a) => {
           const who = escapeHtml(nameOf(a.peerId));
-          if (!a.text) return `<div class="cn-a is-wait"><i>${who}</i><b>대답 기다리는 중</b></div>`;
+          if (!a.text) return `<div class="cn-a is-wait"><i>${who}</i><b>${t('대답 기다리는 중')}</b></div>`;
           const none = a.text === NO_ANSWER;
           return `<div class="cn-a${none ? ' is-none' : ''}"><i>${who}</i><b>${escapeHtml(a.text)}</b></div>`;
         }).join('');
@@ -220,20 +221,20 @@ export class CallMyNameRenderer {
       }).join('');
 
       const asking = isTurn && s.phase === 'ask'
-        ? '<div class="cn-col-wait">질문을 쓰는 중…</div>' : '';
+        ? `<div class="cn-col-wait">${t('질문을 쓰는 중…')}</div>` : '';
 
       return `
         <div class="cn-col${isMe ? ' is-me' : ''}${isTurn ? ' is-turn' : ''}${p.solved ? ' is-solved' : ''}">
           <div class="cn-col-head">
             <div class="cn-label">${escapeHtml(p.nickname)}${
-              isMe ? '<span class="cn-tag">나</span>' : ''}${
-              isTurn ? '<span class="cn-tag">차례</span>' : ''}${
+              isMe ? `<span class="cn-tag">${t('나')}</span>` : ''}${
+              isTurn ? `<span class="cn-tag">${t('차례')}</span>` : ''}${
               p.solved ? `<span class="cn-tag is-ok">${p.rank}등</span>` : ''}</div>
             <div class="cn-word${word === '???' ? ' is-hidden' : ''}">${word}</div>
           </div>
           ${asking}
           ${qs ? `<div class="cn-qs">${qs}</div>`
-               : (asking ? '' : '<div class="cn-col-wait">아직 물어본 게 없어요</div>')}
+               : (asking ? '' : `<div class="cn-col-wait">${t('아직 물어본 게 없어요')}</div>`)}
         </div>`;
     }).join('');
   }
@@ -243,11 +244,11 @@ export class CallMyNameRenderer {
     mine: { amAnswerer: boolean; answered: boolean },
   ): void {
     if (s.isSpectator) {
-      this.actionEl.innerHTML = '<p class="cn-hint">관전 중이에요 · 답을 알고 있으니 조용히!</p>';
+      this.actionEl.innerHTML = `<p class="cn-hint">${t('관전 중이에요 · 답을 알고 있으니 조용히!')}</p>`;
       return;
     }
     if (s.phase === 'over' || s.turnPeerId === null) {
-      this.actionEl.innerHTML = '<p class="cn-hint">곧 결과가 나와요…</p>';
+      this.actionEl.innerHTML = `<p class="cn-hint">${t('곧 결과가 나와요…')}</p>`;
       return;
     }
     const turnName = s.players.find((p) => p.peerId === s.turnPeerId)?.nickname ?? '';
@@ -255,7 +256,7 @@ export class CallMyNameRenderer {
     if (myTurn) {
       if (s.phase === 'ask') { this.drawAskForm(); return; }
       if (s.phase === 'answer') {
-        this.actionEl.innerHTML = '<p class="cn-hint">모두의 대답을 기다리는 중이에요</p>';
+        this.actionEl.innerHTML = `<p class="cn-hint">${t('모두의 대답을 기다리는 중이에요')}</p>`;
         return;
       }
       this.drawDecideForm(); // decide
@@ -273,12 +274,12 @@ export class CallMyNameRenderer {
     }
     // answer 단계
     if (!mine.amAnswerer) {
-      const why = me?.solved ? '맞혀서 이번 판은 쉬어요' : '이번 질문은 대답하지 않아도 돼요';
+      const why = me?.solved ? t('맞혀서 이번 판은 쉬어요') : t('이번 질문은 대답하지 않아도 돼요');
       this.actionEl.innerHTML = `<p class="cn-hint">${why}</p>`;
       return;
     }
     if (mine.answered) {
-      this.actionEl.innerHTML = '<p class="cn-hint">대답했어요 · 남은 사람을 기다리는 중</p>';
+      this.actionEl.innerHTML = `<p class="cn-hint">${t('대답했어요 · 남은 사람을 기다리는 중')}</p>`;
       return;
     }
     this.drawAnswerForm();
@@ -287,11 +288,11 @@ export class CallMyNameRenderer {
   /** 내 차례 1단계 — 질문 하나 */
   private drawAskForm(): void {
     this.actionEl.innerHTML = `
-      <p class="cn-hint">질문은 한 번 · 모두가 한 번씩 대답해요</p>
+      <p class="cn-hint">${t('질문은 한 번 · 모두가 한 번씩 대답해요')}</p>
       <form class="cn-form" id="cn-ask-form">
         <input class="cn-input" id="cn-ask-input" type="text" maxlength="60" autocomplete="off"
                placeholder="예: 나 먹을 수 있는 거야?" />
-        <button type="submit" class="cn-btn">물어보기</button>
+        <button type="submit" class="cn-btn">${t('물어보기')}</button>
       </form>`;
     this.wireForm('cn-ask-form', 'cn-ask-input', (v) => this.cb.onAsk(v));
     this.focusSoon('cn-ask-input');
@@ -300,12 +301,12 @@ export class CallMyNameRenderer {
   /** 내 차례 3단계 — 대답을 다 들었으니 정답을 말하거나 넘긴다 */
   private drawDecideForm(): void {
     this.actionEl.innerHTML = `
-      <p class="cn-hint">대답을 보고 정답을 말하거나, 다음 사람에게 넘겨요</p>
+      <p class="cn-hint">${t('대답을 보고 정답을 말하거나, 다음 사람에게 넘겨요')}</p>
       <form class="cn-form" id="cn-guess-form">
         <input class="cn-input" id="cn-guess-input" type="text" maxlength="20" autocomplete="off"
                placeholder="내 이마에 뭐가 붙어있을까?" />
-        <button type="submit" class="cn-btn cn-btn-hl">정답!</button>
-        <button type="button" class="cn-btn cn-btn-ghost" id="cn-pass">넘기기</button>
+        <button type="submit" class="cn-btn cn-btn-hl">${t('정답!')}</button>
+        <button type="button" class="cn-btn cn-btn-ghost" id="cn-pass">${t('넘기기')}</button>
       </form>`;
     this.wireForm('cn-guess-form', 'cn-guess-input', (v) => this.cb.onGuess(v));
     this.actionEl.querySelector<HTMLButtonElement>('#cn-pass')
@@ -316,11 +317,11 @@ export class CallMyNameRenderer {
   /** 남 차례 2단계 — 나도 한 번은 꼭 대답해야 한다 */
   private drawAnswerForm(): void {
     this.actionEl.innerHTML = `
-      <p class="cn-hint">거짓말은 금지 · 애매하게 답하는 건 OK</p>
+      <p class="cn-hint">${t('거짓말은 금지 · 애매하게 답하는 건 OK')}</p>
       <form class="cn-form" id="cn-ans-form">
         <input class="cn-input" id="cn-ans-input" type="text" maxlength="60" autocomplete="off"
                placeholder="그건 좀 애매한데…" />
-        <button type="submit" class="cn-btn">대답</button>
+        <button type="submit" class="cn-btn">${t('대답')}</button>
       </form>
       <div class="cn-quick">${QUICK.map((q) =>
         `<button type="button" class="cn-btn cn-btn-ghost cn-quick-btn" data-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`,

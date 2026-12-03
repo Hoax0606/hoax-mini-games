@@ -10,6 +10,7 @@
  * 조작하던 건 커밋을 안 했으니 애초에 테이블에 반영된 적이 없다.
  */
 
+import { t } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
@@ -107,7 +108,7 @@ class RummikubModule implements GameModule {
       // 선은 매판 무작위. 자리 순서는 그대로라 도는 방향은 같다
       this.turnIdx = randomStartIndex(this.seats.length);
       this.turnPeerId = this.seats[this.turnIdx]?.peerId ?? null;
-      this.news = '첫 등록은 30점 이상이어야 해요';
+      this.news = t('첫 등록은 30점 이상이어야 해요');
       this.armTurn();
       this.broadcast();
     } else {
@@ -239,7 +240,7 @@ class RummikubModule implements GameModule {
     const next: Placed[] = [];
     for (const raw of proposed) {
       const tile = raw && raw.tile ? known.get(raw.tile.id) : undefined;
-      if (!tile) { this.reject(from, '내 것이 아닌 타일이 올라갔어요'); return; }
+      if (!tile) { this.reject(from, t('내 것이 아닌 타일이 올라갔어요')); return; }
       next.push({ tile, row: raw.row, col: raw.col });
     }
     const placeErr = placementError(next);
@@ -344,7 +345,7 @@ class RummikubModule implements GameModule {
     this.ended = true;
     this.turnPeerId = null;
     this.turnDeadline = 0;
-    this.news = winnerId ? `${this.nameOf(winnerId)} 님이 손패를 다 냈어요!` : '더 낼 수 있는 사람이 없어요';
+    this.news = winnerId ? `${this.nameOf(winnerId)} 님이 손패를 다 냈어요!` : t('더 낼 수 있는 사람이 없어요');
     this.broadcast();
 
     // 순위 — 남은 타일 벌점이 적은 순. 다 낸 사람은 0점이라 자동으로 1등

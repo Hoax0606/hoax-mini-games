@@ -17,6 +17,8 @@
  *   - 모든 알 속도 < REST_SPEED 면 turn 종료
  */
 
+import { t } from '../../core/i18n';
+
 // ============================================
 // 보드 상수
 // ============================================
@@ -178,7 +180,7 @@ export function createInitialGame(
   // 솔로(AlphaTest) UI 미리보기 — 1인이면 더미 상대 1명을 붙여 2인 배치로 만든다(보드가 보이게).
   //  실제 대국은 시작 버튼에서 최소 2인이 강제되므로 여기 1인 케이스는 dev 프리뷰 전용.
   const seats = players.length === 1
-    ? [...players, { peerId: '__preview_dummy__', nickname: '연습 상대' }]
+    ? [...players, { peerId: '__preview_dummy__', nickname: t('연습 상대') }]
     : players;
   const playerCount = seats.length;
   if (playerCount < 2 || playerCount > 4) {

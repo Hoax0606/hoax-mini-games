@@ -8,6 +8,7 @@
  * 그림은 공유 — 호스트가 authoritative 로 strokes 에 쌓고 fa:sync 로 전파(턴제라 스트로크당 sync 로 충분).
  */
 
+import { t } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
@@ -105,7 +106,7 @@ class FakeArtistModule implements GameModule {
 
     const players = orderPlayersHostFirst(ctx.players.filter((p) => p.role === 'player'))
       .map((p) => ({ peerId: p.peerId, nickname: p.nickname }));
-    this.game = createInitialGame(players.length ? players : [{ peerId: this.myPeerId, nickname: ctx.myNickname ?? '나' }], this.laps);
+    this.game = createInitialGame(players.length ? players : [{ peerId: this.myPeerId, nickname: ctx.myNickname ?? t('나') }], this.laps);
 
     if (this.isHost) {
       this.startRoundAsHost();
@@ -380,9 +381,9 @@ class FakeArtistModule implements GameModule {
     // 관전자는 신 시점 — 제시어와 가짜 화가를 알고 본다.
     // 모르고 보면 그림만 늘어나는 화면이라 구경할 게 없다.
     this.ctx.publishSpectatorInfo([
-      { label: '주제', value: category },
-      { label: '제시어', value: keyword },
-      { label: '가짜 화가', value: this.game.players.find((p) => p.peerId === this.fakePeerId)?.nickname ?? '', hot: true },
+      { label: t('주제'), value: category },
+      { label: t('제시어'), value: keyword },
+      { label: t('가짜 화가'), value: this.game.players.find((p) => p.peerId === this.fakePeerId)?.nickname ?? '', hot: true },
     ]);
 
     for (const p of this.game.players) {

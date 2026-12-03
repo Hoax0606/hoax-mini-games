@@ -5,6 +5,7 @@
  * 여기서는 높이맵을 인자로 받아 포대 y·데미지만 계산한다.
  */
 
+import { t } from '../../core/i18n';
 import { terrainTopAt, mapWidthForForts } from './terrain';
 
 export type FortIndex = number; // 소유자(플레이어) 인덱스 0..N-1 (최대 10인)
@@ -87,12 +88,12 @@ export interface WeaponSpec {
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   // 데미지는 HP 100 기준 "직격 ~3방에 처치" 밸런스. 반경/크레이터는 유지.
   // 데미지 상향 + 폭발반경≈크레이터 비례해서 "보이는 만큼 맞는" 타격범위. 폭격탄은 airstrike.
-  normal:  { id: 'normal',  name: '일반탄', icon: '💣', blastRadius: 54, maxDamage: 50, craterRadius: 21 },
-  big:     { id: 'big',     name: '대형탄', icon: '💥', blastRadius: 80, maxDamage: 68, craterRadius: 32 },
-  guided:  { id: 'guided',  name: '유도탄', icon: '🛰️', blastRadius: 54, maxDamage: 50, craterRadius: 21, ignoreWind: true },
-  bombard: { id: 'bombard', name: '폭격탄', icon: '☄️', blastRadius: 46, maxDamage: 40, craterRadius: 24 },
-  split:   { id: 'split',   name: '분열탄', icon: '✴️', blastRadius: 40, maxDamage: 34, craterRadius: 17, split: true },
-  grenade: { id: 'grenade', name: '수류탄', icon: '🧨', blastRadius: 54, maxDamage: 48, craterRadius: 21, fuseMs: 3000 },
+  normal:  { id: 'normal',  name: t('일반탄'), icon: '💣', blastRadius: 54, maxDamage: 50, craterRadius: 21 },
+  big:     { id: 'big',     name: t('대형탄'), icon: '💥', blastRadius: 80, maxDamage: 68, craterRadius: 32 },
+  guided:  { id: 'guided',  name: t('유도탄'), icon: '🛰️', blastRadius: 54, maxDamage: 50, craterRadius: 21, ignoreWind: true },
+  bombard: { id: 'bombard', name: t('폭격탄'), icon: '☄️', blastRadius: 46, maxDamage: 40, craterRadius: 24 },
+  split:   { id: 'split',   name: t('분열탄'), icon: '✴️', blastRadius: 40, maxDamage: 34, craterRadius: 17, split: true },
+  grenade: { id: 'grenade', name: t('수류탄'), icon: '🧨', blastRadius: 54, maxDamage: 48, craterRadius: 21, fuseMs: 3000 },
 };
 
 /** 랜덤 배분 대상 특수 무기 풀 (5종 중 각 플레이어 SPECIALS_PER_PLAYER 종). */
@@ -168,7 +169,7 @@ export function createInitialGame(
 ): FortressGame {
   // 솔로(AlphaTest) UI 미리보기 — 1인이면 더미 상대를 붙여 최소 인원을 채운다(실제 대국은 시작 버튼에서 강제).
   if (players.length === 1) {
-    players = [...players, { peerId: '__preview_dummy__', nickname: '연습 상대' }];
+    players = [...players, { peerId: '__preview_dummy__', nickname: t('연습 상대') }];
   }
   if (players.length < 2 || players.length > 10) {
     throw new Error(`포트리스는 2~10인만 지원해요 (현재 ${players.length}인)`);

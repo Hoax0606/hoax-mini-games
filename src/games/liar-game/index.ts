@@ -8,6 +8,7 @@
  * 흐름: 역할배정 → 힌트 2바퀴(타이핑) → 비밀투표 → (지목=라이어면)추측 → 결과 → 다음 라운드.
  */
 
+import { t } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
@@ -273,7 +274,7 @@ class LiarGameModule implements GameModule {
       case 'hint': {
         // 현재 차례가 시간 초과 → 빈 힌트로 넘김
         const cur = currentHinter(this.game);
-        if (cur) this.acceptHint(cur, '(시간 초과)');
+        if (cur) this.acceptHint(cur, t('(시간 초과)'));
         break;
       }
       case 'vote':
@@ -332,12 +333,12 @@ class LiarGameModule implements GameModule {
 
     // 관전자는 신 시점 — 제시어와 라이어를 알고 본다 (판에는 안 그려지는 정보라 패널로)
     this.ctx.publishSpectatorInfo([
-      { label: '주제', value: picked.category },
-      { label: '제시어', value: picked.keyword },
-      { label: '라이어', value: players.find((p) => p.peerId === this.liarPeerId)?.nickname ?? '', hot: true },
+      { label: t('주제'), value: picked.category },
+      { label: t('제시어'), value: picked.keyword },
+      { label: t('라이어'), value: players.find((p) => p.peerId === this.liarPeerId)?.nickname ?? '', hot: true },
       // 바보 모드면 라이어는 자기가 시민인 줄 안다 — 그게 이 모드의 구경포인트라 같이 보여준다
       ...(this.mode === 'fool'
-        ? [{ label: '라이어가 본 말', value: picked.fakeKeyword }]
+        ? [{ label: t('라이어가 본 말'), value: picked.fakeKeyword }]
         : []),
     ]);
 
@@ -541,12 +542,12 @@ class LiarGameModule implements GameModule {
       <div class="lg-msg" id="lg-msg"></div>
       <form class="lg-input-form" id="lg-hint-form" autocomplete="off" style="display:none">
         <input type="text" class="lg-input" id="lg-hint-input" maxlength="${HINT_MAXLEN}" placeholder="제시어를 설명하세요 (직접 언급 금지)" />
-        <button type="submit" class="lg-submit">설명</button>
+        <button type="submit" class="lg-submit">${t('설명')}</button>
       </form>
       <div class="lg-vote" id="lg-vote" style="display:none"></div>
       <form class="lg-input-form" id="lg-guess-form" autocomplete="off" style="display:none">
         <input type="text" class="lg-input" id="lg-guess-input" maxlength="12" placeholder="제시어가 뭐였을까요? 추측!" />
-        <button type="submit" class="lg-submit">추측</button>
+        <button type="submit" class="lg-submit">${t('추측')}</button>
       </form>
     `;
     parent.appendChild(el);
@@ -610,7 +611,7 @@ class LiarGameModule implements GameModule {
     guessForm.style.display = 'none';
     this.showMessage('');
 
-    if (this.isSpectator) { this.showMessage('관전 중'); return; }
+    if (this.isSpectator) { this.showMessage(t('관전 중')); return; }
 
     if (g.phase === 'hint') this.votedThisRound = false; // 새 라운드 힌트 단계 = 투표 초기화
 
@@ -620,7 +621,7 @@ class LiarGameModule implements GameModule {
         this.setHintEnabled(true);
         focusSoon(this.panel?.querySelector<HTMLInputElement>('#lg-hint-input'));
       } else {
-        this.showMessage('다른 사람이 설명 중이에요');
+        this.showMessage(t('다른 사람이 설명 중이에요'));
       }
     } else if (g.phase === 'vote') {
       voteBox.style.display = '';
@@ -631,14 +632,14 @@ class LiarGameModule implements GameModule {
         guessForm.style.display = '';
         focusSoon(this.panel?.querySelector<HTMLInputElement>('#lg-guess-input'));
       } else {
-        this.showMessage('라이어가 제시어를 추측하는 중');
+        this.showMessage(t('라이어가 제시어를 추측하는 중'));
       }
     }
   }
 
   private buildVoteButtons(box: HTMLDivElement, disabled: boolean): void {
     const g = this.game;
-    box.innerHTML = `<div class="lg-vote-title">라이어는 누구?</div>`;
+    box.innerHTML = `<div class="lg-vote-title">${t('라이어는 누구?')}</div>`;
     const row = document.createElement('div');
     row.className = 'lg-vote-row';
     for (const p of g.players) {
@@ -652,7 +653,7 @@ class LiarGameModule implements GameModule {
         box.querySelectorAll<HTMLButtonElement>('.lg-vote-btn').forEach((x) => { x.disabled = true; });
         b.classList.add('voted');
         this.submitVote(p.peerId);
-        this.showMessage('투표 완료! 결과를 기다려요');
+        this.showMessage(t('투표 완료! 결과를 기다려요'));
       });
       row.appendChild(b);
     }

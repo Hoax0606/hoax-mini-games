@@ -8,6 +8,7 @@
  *   똥 실루엣은 Fluent Emoji Flat 의 몸통 패스를 그대로 사용(얼굴 제거) → "진짜 똥 모양" 보장.
  */
 
+import { t } from '../../core/i18n';
 import { FIELD_W, FIELD_H, PLAYER_W, PLAYER_H, PLAYER_Y, fallerY, type Faller } from './rules';
 import type { StandingEntry } from './netSync';
 
@@ -147,7 +148,7 @@ export class DodgeRenderer {
     if (!s.isSpectator) this.drawHud(s);
 
     // 오버레이
-    if (s.isSpectator) this.drawCenterCard('spectate', '다들 피하는 중');
+    if (s.isSpectator) this.drawCenterCard('spectate', t('다들 피하는 중'));
     else if (s.phase === 'dead') {
       this.drawCenterCard('dead', `생존 ${(s.myAliveMs / 1000).toFixed(1)}초`);
     }
@@ -436,7 +437,7 @@ export class DodgeRenderer {
       ctx.textAlign = 'left';
       ctx.font = `${isMe ? 800 : 600} ${fs}px ${FONT}`;
       ctx.fillStyle = e.dead ? COLORS.textMuted : COLORS.textMain;
-      ctx.fillText(this.ellipsize(e.nickname + (isMe ? ' (나)' : ''), nameMax), nameX, cy);
+      ctx.fillText(this.ellipsize(e.nickname + (isMe ? t(' (나)') : ''), nameMax), nameX, cy);
     });
   }
 

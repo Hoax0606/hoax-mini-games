@@ -8,6 +8,7 @@
  * 엔터를 안 치게 한 건 실제 타자 게임들이 그렇고, 한 글자라도 덜 누르는 게 빠르기 때문.
  */
 
+import { t } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
   buildCourse, buildKana, parseRoute, destLabel, type Region,
@@ -47,7 +48,7 @@ class SubwayTypingModule implements GameModule {
   private rafId: number | null = null;
 
   private region: Region = 'kr';
-  private lineName = '2호선';
+  private lineName = t('2호선');
   private dir: Direction = 'down';
   private course: string[] = [];
   /** 일본 노선일 때만 채워진다 — 한자 위에 띄울 후리가나 */

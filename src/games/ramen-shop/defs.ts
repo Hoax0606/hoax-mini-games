@@ -6,6 +6,8 @@
  * 새 토핑은 이 배열에만 추가하면 주문 생성·정산·UI 가 자동 반영.
  */
 
+import { t } from '../../core/i18n';
+
 export type ToppingId = 'egg' | 'green' | 'dumpling' | 'cheese' | 'kimchi' | 'sprout' | 'shrimp';
 
 export interface ToppingDef {
@@ -23,13 +25,13 @@ export const RAMEN_PRICE = 3000;
 
 /** 토핑 7종 — 주문에 0~2개 섞여 나온다. */
 export const TOPPINGS: ToppingDef[] = [
-  { id: 'egg',      name: '계란',   price: 700,  color: '#ffe08a', icon: '🥚' },
-  { id: 'green',    name: '파',     price: 400,  color: '#86e8c4', icon: '🌿' },
-  { id: 'dumpling', name: '만두',   price: 900,  color: '#f0d9a8', icon: '🥟' },
-  { id: 'cheese',   name: '치즈',   price: 800,  color: '#ffb845', icon: '🧀' },
-  { id: 'kimchi',   name: '김치',   price: 600,  color: '#e5624d', icon: '🌶️' },
-  { id: 'sprout',   name: '콩나물', price: 500,  color: '#b6e06a', icon: '🌱' },
-  { id: 'shrimp',   name: '새우',   price: 1000, color: '#ff9e88', icon: '🦐' },
+  { id: 'egg',      name: t('계란'),   price: 700,  color: '#ffe08a', icon: '🥚' },
+  { id: 'green',    name: t('파'),     price: 400,  color: '#86e8c4', icon: '🌿' },
+  { id: 'dumpling', name: t('만두'),   price: 900,  color: '#f0d9a8', icon: '🥟' },
+  { id: 'cheese',   name: t('치즈'),   price: 800,  color: '#ffb845', icon: '🧀' },
+  { id: 'kimchi',   name: t('김치'),   price: 600,  color: '#e5624d', icon: '🌶️' },
+  { id: 'sprout',   name: t('콩나물'), price: 500,  color: '#b6e06a', icon: '🌱' },
+  { id: 'shrimp',   name: t('새우'),   price: 1000, color: '#ff9e88', icon: '🦐' },
 ];
 
 export const TOPPING_BY_ID: Record<ToppingId, ToppingDef> =

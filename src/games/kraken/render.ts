@@ -11,6 +11,7 @@
  * `counts` 가 들어 있는 자리 = 내 자리이거나 내가 관전자라는 뜻.
  */
 
+import { t } from '../../core/i18n';
 import type { SyncSeat, KrPhase } from './netSync';
 import { ROLE_LABEL, ROUNDS, type CardKind, type Role } from './rules';
 import { escapeHtml } from '../../ui/escape';
@@ -111,11 +112,11 @@ export class KrakenRenderer {
     const head = s.winner
       ? `${ROLE_LABEL[s.winner]} 승리!`
       : s.turn === s.myPeerId
-        ? '내 차례 — 남의 카드를 한 장 뒤집어요'
+        ? t('내 차례 — 남의 카드를 한 장 뒤집어요')
         : `${escapeHtml(turnName)} 님 차례`;
 
     const mine = me?.counts
-      ? `내 패 ${me.hidden}장 · 보물 ${me.counts.treasure}${me.counts.kraken > 0 ? ' · 크라켄 있음' : ''}`
+      ? `내 패 ${me.hidden}장 · 보물 ${me.counts.treasure}${me.counts.kraken > 0 ? t(' · 크라켄 있음') : ''}`
       : '';
 
     this.topEl.innerHTML = `
@@ -127,7 +128,7 @@ export class KrakenRenderer {
         ${s.phase === 'play' ? `<span class="kr-chip">이 라운드 ${s.actionsLeft}번 남음</span>` : ''}
         <span class="kr-chip c-treasure">보물 ${s.found.treasure}/${s.totalTreasure}</span>
         ${s.isSpectator
-          ? '<span class="kr-chip c-spec">관전 · 전부 보여요</span>'
+          ? `<span class="kr-chip c-spec">${t('관전 · 전부 보여요')}</span>`
           : me?.role
             ? `<span class="kr-chip r-${me.role}">${ROLE_LABEL[me.role]}</span>` : ''}
         ${mine ? `<span class="kr-chip c-mine">${mine}</span>` : ''}
@@ -154,12 +155,12 @@ export class KrakenRenderer {
       // 화면에 두 군데 뜨면 옆 사람한테 들킬 면만 넓어진다.
       const hideMine = isMe && s.phase === 'play';
       const tag = p.counts && !hideMine
-        ? `<em class="kr-cnt">보물 ${p.counts.treasure}${p.counts.kraken > 0 ? ' · 크라켄' : ''}</em>`
+        ? `<em class="kr-cnt">보물 ${p.counts.treasure}${p.counts.kraken > 0 ? t(' · 크라켄') : ''}</em>`
         : '';
       const role = p.role && !hideMine ? `<em class="kr-role r-${p.role}">${ROLE_LABEL[p.role]}</em>` : '';
 
       return `<div class="${cls.join(' ')}">
-        <div class="kr-name"><b>${escapeHtml(p.nickname)}</b>${role}${tag}${p.gone ? '<em class="kr-out">나감</em>' : ''}</div>
+        <div class="kr-name"><b>${escapeHtml(p.nickname)}</b>${role}${tag}${p.gone ? `<em class="kr-out">${t('나감')}</em>` : ''}</div>
         <div class="kr-cards">${backs}${opened ? `<span class="kr-sep"></span>${opened}` : ''}</div>
       </div>`;
     }).join('');

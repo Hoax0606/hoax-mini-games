@@ -7,6 +7,8 @@
  *   revealedLiarPeerId/liarWon/liarGuess 는 라운드 결과 공개(reveal) 이후에만 채워짐.
  */
 
+import { t } from '../../core/i18n';
+
 export type Phase = 'hint' | 'vote' | 'guess' | 'result' | 'ended';
 
 export interface Hint {
@@ -66,8 +68,8 @@ export function createInitialGame(players: PlayerMeta[]): LiarGame {
   if (players.length === 1) {
     players = [
       ...players,
-      { peerId: '__preview_dummy_1__', nickname: '연습 상대 1' },
-      { peerId: '__preview_dummy_2__', nickname: '연습 상대 2' },
+      { peerId: '__preview_dummy_1__', nickname: t('연습 상대 1') },
+      { peerId: '__preview_dummy_2__', nickname: t('연습 상대 2') },
     ];
   }
   if (players.length < 3 || players.length > 10) {
@@ -133,13 +135,13 @@ export type HintCheck = { ok: true } | { ok: false; message: string };
 
 /** 힌트 검증 (호스트). 빈칸/길이/진짜 제시어 직접언급 금지. */
 export function validateHint(text: string, realKeyword: string): HintCheck {
-  const t = text.trim();
-  if (!t) return { ok: false, message: '설명을 입력해주세요' };
-  if (t.length > HINT_MAXLEN) return { ok: false, message: `${HINT_MAXLEN}자 이하로 입력해주세요` };
+  const hint = text.trim();
+  if (!hint) return { ok: false, message: t('설명을 입력해주세요') };
+  if (hint.length > HINT_MAXLEN) return { ok: false, message: t('{0}자 이하로 입력해주세요', HINT_MAXLEN) };
   // 제시어를 그대로 포함하면 게임이 무의미 → 거절 (공백 제거 후 비교)
-  const norm = t.replace(/\s/g, '');
+  const norm = hint.replace(/\s/g, '');
   if (realKeyword && norm.includes(realKeyword)) {
-    return { ok: false, message: '제시어를 직접 말하면 안 돼요' };
+    return { ok: false, message: t('제시어를 직접 말하면 안 돼요') };
   }
   return { ok: true };
 }

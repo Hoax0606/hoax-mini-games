@@ -6,6 +6,8 @@
  * "실패 조건"이라, 연결 없이도 그대로 불러볼 수 있게 떼어놨다.
  */
 
+import { t } from '../../core/i18n';
+
 /** 색 4종 + 로켓(트럼프) */
 export type Suit = 'pink' | 'blue' | 'green' | 'yellow' | 'rocket';
 
@@ -219,9 +221,9 @@ export function nextTaskPicker(
 
 /** 화면에 쓸 색 이름 */
 export const SUIT_LABEL: Record<Suit, string> = {
-  pink: '분홍',
-  blue: '파랑',
-  green: '초록',
-  yellow: '노랑',
-  rocket: '로켓',
+  pink: t('분홍'),
+  blue: t('파랑'),
+  green: t('초록'),
+  yellow: t('노랑'),
+  rocket: t('로켓'),
 };

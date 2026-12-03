@@ -16,6 +16,7 @@
  * 드래그 중: 발사 방향 화살표 (드래그 반대) + 세기 시각화
  */
 
+import { t } from '../../core/i18n';
 import { fitContain, fitScreenToLogical, fitView } from '../_shared/canvasFit';
 import {
   BOARD_HALF,
@@ -273,9 +274,9 @@ export class AlgagiRenderer {
       let scale = 1;
       let alpha = 1;
       if (outDist > 0) {
-        const t = Math.min(1, outDist / 46);
-        scale = 1 - t * 0.75;
-        alpha = 1 - t;
+        const ratio = Math.min(1, outDist / 46);
+        scale = 1 - ratio * 0.75;
+        alpha = 1 - ratio;
       }
       if (alpha <= 0.02) continue; // 거의 다 떨어진 알은 생략
 
@@ -487,7 +488,7 @@ export class AlgagiRenderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const nickShown = p.nickname.length > 8 ? p.nickname.slice(0, 7) + '…' : p.nickname;
-    ctx.fillText(nickShown + (isMe ? ' (나)' : ''), x + 38, y + 18);
+    ctx.fillText(nickShown + (isMe ? t(' (나)') : ''), x + 38, y + 18);
 
     ctx.fillStyle = isDead ? COLORS.textMuted : COLORS.accentLavender;
     ctx.font = `900 18px ${FONT}`;
@@ -522,7 +523,7 @@ export class AlgagiRenderer {
 
     ctx.font = `900 28px ${FONT}`;
     ctx.fillStyle = iWon ? COLORS.accent : isDraw ? '#fff' : '#fff';
-    const title = isDraw ? '무승부' : iWon ? '승리!' : `${winner?.nickname ?? '?'} 승리`;
+    const title = isDraw ? t('무승부') : iWon ? t('승리!') : `${winner?.nickname ?? '?'} 승리`;
     ctx.fillText(title, BOARD_CX, BOARD_CY + 24);
   }
 
@@ -565,15 +566,15 @@ export class AlgagiRenderer {
 // 색 유틸 — drag 세기 표시용 hex 보간
 // ============================================
 
-function lerpHex(a: string, b: string, t: number): string {
+function lerpHex(a: string, b: string, ratio: number): string {
   const ar = parseInt(a.slice(1, 3), 16);
   const ag = parseInt(a.slice(3, 5), 16);
   const ab = parseInt(a.slice(5, 7), 16);
   const br = parseInt(b.slice(1, 3), 16);
   const bg = parseInt(b.slice(3, 5), 16);
   const bb = parseInt(b.slice(5, 7), 16);
-  const r = Math.round(ar + (br - ar) * t);
-  const g = Math.round(ag + (bg - ag) * t);
-  const bch = Math.round(ab + (bb - ab) * t);
+  const r = Math.round(ar + (br - ar) * ratio);
+  const g = Math.round(ag + (bg - ag) * ratio);
+  const bch = Math.round(ab + (bb - ab) * ratio);
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${bch.toString(16).padStart(2, '0')}`;
 }

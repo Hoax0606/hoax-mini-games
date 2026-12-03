@@ -19,6 +19,7 @@
  *   - Bull: 민트 테두리 + 핑크 중심
  */
 
+import { t } from '../../core/i18n';
 import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
 import {
   hitScore,
@@ -934,7 +935,7 @@ export class DartsRenderer {
       ctx.fillStyle = isMe ? '#2a9488' : COLORS.textMain;
       ctx.font = `700 11px ${FONT}`;
       ctx.textAlign = 'left';
-      ctx.fillText(`▶ ${truncate(cur.nickname, 12)}${isMe ? ' (나)' : ''} 차례`, x + 12, y + 40);
+      ctx.fillText(`▶ ${truncate(cur.nickname, 12)}${isMe ? t(' (나)') : ''} 차례`, x + 12, y + 40);
     }
   }
 
@@ -981,8 +982,8 @@ export class DartsRenderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     const labelText = bust
-      ? '💥 BUST! · 턴 무효'
-      : isMyTurn ? '▶ 지금 내 차례' : '📊 내 점수';
+      ? t('💥 BUST! · 턴 무효')
+      : isMyTurn ? t('▶ 지금 내 차례') : t('📊 내 점수');
     ctx.fillText(labelText, x + 10, cardY + 18);
 
     // 닉네임 (우측 상단)
@@ -1363,7 +1364,7 @@ export class DartsRenderer {
     ctx.font = `900 36px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(go.winnerNickname ? `${truncate(go.winnerNickname, 10)} 승!` : '종료', cx, cy - 10);
+    ctx.fillText(go.winnerNickname ? `${truncate(go.winnerNickname, 10)} 승!` : t('종료'), cx, cy - 10);
 
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `600 14px ${FONT}`;

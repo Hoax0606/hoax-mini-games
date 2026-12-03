@@ -18,6 +18,7 @@
  * (serverBoardIds) 기억해두고 내 판으로 돌아가는 건 내 타일만 허용한다.
  */
 
+import { t } from '../../core/i18n';
 import type { Placed, Tile } from './rules';
 import {
   sortByColor, sortByNumber, validateSet, setScore, deriveGroups, cellKey,
@@ -277,27 +278,27 @@ export class RummikubRenderer {
     const left = s.turnDeadline > 0 ? Math.max(0, Math.ceil((s.turnDeadline - Date.now()) / 1000)) : null;
     this.topEl.innerHTML = `
       <div class="rk-turn${myTurn ? ' is-mine' : ''}">${
-        s.turnPeerId === null ? '게임 끝' : myTurn ? '내 차례' : `${escapeHtml(turn?.nickname ?? '')} 님 차례`
+        s.turnPeerId === null ? t('게임 끝') : myTurn ? t('내 차례') : `${escapeHtml(turn?.nickname ?? '')} 님 차례`
       }${left !== null ? ` <span class="rk-timer${left <= 10 ? ' is-hot' : ''}">${left}초</span>` : ''}</div>
       <div class="rk-players">${s.players.map((p) => `
         <span class="rk-pchip${p.peerId === s.turnPeerId ? ' is-turn' : ''}${p.gone ? ' is-gone' : ''}">
           ${escapeHtml(p.nickname)}
-          <b>${p.handCount}</b>${p.melded ? '' : '<i class="rk-nomeld">미등록</i>'}
+          <b>${p.handCount}</b>${p.melded ? '' : `<i class="rk-nomeld">${t('미등록')}</i>`}
         </span>`).join('')}
         <span class="rk-pool">더미 ${s.poolLeft}</span>
       </div>`;
   }
 
   private tileHTML(p: Placed, movable: boolean, bad: boolean): string {
-    const t = p.tile;
-    const cls = ['rk-tile', `c-${t.color}`, t.joker ? 'is-joker' : '',
+    const item = p.tile;
+    const cls = ['rk-tile', `c-${item.color}`, item.joker ? 'is-joker' : '',
       movable ? 'is-movable' : '', bad ? 'is-bad' : '',
-      this.picked.includes(t.id) ? 'is-picked' : '',
-      this.dragIds?.includes(t.id) ? 'is-lifted' : ''].filter(Boolean).join(' ');
+      this.picked.includes(item.id) ? 'is-picked' : '',
+      this.dragIds?.includes(item.id) ? 'is-lifted' : ''].filter(Boolean).join(' ');
     const style = `left:${p.col * this.cw + 1}px;top:${p.row * this.ch + 1}px;`
       + `width:${this.cw - 2}px;height:${this.ch - 2}px;font-size:${Math.round(this.cw * 0.47)}px`;
-    return `<div class="${cls}" data-tile="${t.id}" style="${style}">${
-      t.joker ? JOKER_FACE : t.num}</div>`;
+    return `<div class="${cls}" data-tile="${item.id}" style="${style}">${
+      item.joker ? JOKER_FACE : item.num}</div>`;
   }
 
   /**
@@ -326,24 +327,24 @@ export class RummikubRenderer {
 
   private drawRack(s: RkRenderState): void {
     if (s.isSpectator) {
-      this.rackEl.innerHTML = '<div class="rk-empty">관전 중이에요</div>';
+      this.rackEl.innerHTML = `<div class="rk-empty">${t('관전 중이에요')}</div>`;
       return;
     }
     // 내 판 타일은 **내 차례가 아니어도** 끌 수 있다. 기다리는 동안 뭘 낼지
     // 미리 맞춰보는 게 이 게임에서 기다리는 시간의 전부다.
     this.rackEl.innerHTML = this.rack.length === 0
-      ? '<div class="rk-empty">손패를 다 냈어요!</div>'
+      ? `<div class="rk-empty">${t('손패를 다 냈어요!')}</div>`
       : this.rack.map((p) => this.tileHTML(p, true, false)).join('');
   }
 
   private drawActions(s: RkRenderState, myTurn: boolean): void {
     if (s.isSpectator) {
-      this.actionEl.innerHTML = '<span class="rk-hint">관전 중이에요</span>';
+      this.actionEl.innerHTML = `<span class="rk-hint">${t('관전 중이에요')}</span>`;
       return;
     }
     if (!myTurn) {
       this.actionEl.innerHTML =
-        '<span class="rk-hint">내 차례를 기다리는 중… 내 판은 지금도 맞춰볼 수 있어요</span>'
+        `<span class="rk-hint">${t('내 차례를 기다리는 중… 내 판은 지금도 맞춰볼 수 있어요')}</span>`
         + SORT_BTN(this.sortMode);
       this.wireButtons(false);
       return;
@@ -358,7 +359,7 @@ export class RummikubRenderer {
       ? `<span class="rk-pickinfo is-bad">조합이 안 된 묶음 ${bad}개 — 완성하거나 되돌려야 턴을 끝낼 수 있어요</span>`
       : this.picked.length > 0
         ? `<span class="rk-pickinfo">${this.picked.length}장 고름 · 놓을 칸을 누르세요</span>`
-        : '<span class="rk-hint">꾹 누른 채 옆으로 쓸면 여러 장이 골라져요</span>';
+        : `<span class="rk-hint">${t('꾹 누른 채 옆으로 쓸면 여러 장이 골라져요')}</span>`;
 
     // 첫 등록 전에만 — 지금 깐 내 타일의 점수를 숫자로 보여준다.
     // 30점을 암산으로 세고 있으면 재미가 아니라 귀찮다. 등록 후엔 안 보여준다.
@@ -373,9 +374,9 @@ export class RummikubRenderer {
     }
 
     this.actionEl.innerHTML = info + meldInfo + SORT_BTN(this.sortMode) + `
-      <button class="rk-btn ghost" id="rk-undo"${dirty ? '' : ' disabled'}>되돌리기</button>
-      <button class="rk-btn" id="rk-commit"${played && bad === 0 ? '' : ' disabled'}>턴 끝내기</button>
-      <button class="rk-btn warn" id="rk-draw">한 장 가져오기</button>`;
+      <button class="rk-btn ghost" id="rk-undo"${dirty ? '' : ' disabled'}>${t('되돌리기')}</button>
+      <button class="rk-btn" id="rk-commit"${played && bad === 0 ? '' : ' disabled'}>${t('턴 끝내기')}</button>
+      <button class="rk-btn warn" id="rk-draw">${t('한 장 가져오기')}</button>`;
     this.wireButtons(true);
   }
 
@@ -432,19 +433,19 @@ export class RummikubRenderer {
    */
   private syncRack(hand: Tile[]): void {
     const onBoard = new Set(this.board.map((p) => p.tile.id));
-    const want = new Map(hand.filter((t) => !onBoard.has(t.id)).map((t) => [t.id, t]));
+    const want = new Map(hand.filter((item) => !onBoard.has(item.id)).map((item) => [item.id, item]));
     const kept: Placed[] = [];
     const taken = new Set<number>();
     for (const p of this.rack) {
-      const t = want.get(p.tile.id);
-      if (!t) continue;
-      want.delete(t.id);
-      kept.push({ tile: t, row: p.row, col: p.col });
+      const item = want.get(p.tile.id);
+      if (!item) continue;
+      want.delete(item.id);
+      kept.push({ tile: item, row: p.row, col: p.col });
       taken.add(cellKey(p.row, p.col));
     }
-    for (const t of want.values()) {
+    for (const tile of want.values()) {
       const spot = this.freeRackSpot(taken);
-      kept.push({ tile: t, row: spot.row, col: spot.col });
+      kept.push({ tile: tile, row: spot.row, col: spot.col });
       taken.add(cellKey(spot.row, spot.col));
     }
     this.rack = kept;
@@ -514,7 +515,7 @@ export class RummikubRenderer {
       .sort((a, b) => (a.at.row - b.at.row) || (a.at.col - b.at.col));
     if (picks.length === 0) return;
     const moving = picks.map((x) => x.at.tile);
-    const movingIds = new Set(moving.map((t) => t.id));
+    const movingIds = new Set(moving.map((item) => item.id));
     this.board = this.board.filter((p) => !movingIds.has(p.tile.id));
     this.rack = this.rack.filter((p) => !movingIds.has(p.tile.id));
 
@@ -787,13 +788,13 @@ function saveSortMode(mode: 'color' | 'number'): void {
 }
 
 const SORT_BTN = (mode: 'color' | 'number'): string =>
-  `<button class="rk-btn ghost" id="rk-sort">${mode === 'color' ? '숫자순' : '색깔순'}</button>`;
+  `<button class="rk-btn ghost" id="rk-sort">${mode === 'color' ? t('숫자순') : t('색깔순')}</button>`;
 
 function boardKey(board: Placed[]): string {
   return board.map((p) => `${p.tile.id}@${p.row},${p.col}`).sort().join('|');
 }
 function handKey(hand: Tile[]): string {
-  return hand.map((t) => t.id).sort((a, b) => a - b).join('.');
+  return hand.map((item) => item.id).sort((a, b) => a - b).join('.');
 }
 
 /* 색은 theme.css 변수를 쓰되, 타일 4색은 루미큐브 고유색이라 여기서 정한다 */

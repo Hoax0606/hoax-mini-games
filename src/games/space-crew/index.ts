@@ -13,6 +13,7 @@
  * 게임 안에서 다음 미션으로 넘어간다. 진행도는 호스트 브라우저에 저장한다.
  */
 
+import { t } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
   buildDeck, shuffle, dealCounts, trickCount, sortHand, commanderOf,
@@ -140,7 +141,7 @@ export function createSpaceCrew(): GameModule {
     phase = 'pick';
     pickCount = 0;
     turnPeerId = commanderId;
-    news = '임무를 고르세요';
+    news = t('임무를 고르세요');
     broadcast();
   }
 
@@ -209,7 +210,7 @@ export function createSpaceCrew(): GameModule {
       for (const t of outcome.completed) t.done = true;
       news = outcome.failed === 'wrong-winner'
         ? `${nickOf(winner)} 님이 남의 임무 카드를 가져갔어요`
-        : '임무 순서가 틀렸어요';
+        : t('임무 순서가 틀렸어요');
       finishMission(false, news);
       return;
     }
@@ -222,8 +223,8 @@ export function createSpaceCrew(): GameModule {
     // 카드를 바로 걷으면 뭐가 나왔는지 볼 틈이 없다
     holdTimer = window.setTimeout(() => {
       if (destroyed) return;
-      if (outcome.allDone) { finishMission(true, '임무를 모두 끝냈어요!'); return; }
-      if (trickNo >= trickTotal) { finishMission(false, '트릭이 다 끝났는데 임무가 남았어요'); return; }
+      if (outcome.allDone) { finishMission(true, t('임무를 모두 끝냈어요!')); return; }
+      if (trickNo >= trickTotal) { finishMission(false, t('트릭이 다 끝났는데 임무가 남았어요')); return; }
       trick = [];
       led = null;
       trickNo += 1;
@@ -417,7 +418,7 @@ export function createSpaceCrew(): GameModule {
       seats.splice(i, 1);
       if (seats.length < 3) { endCampaign(); return; }
       if (holdTimer !== undefined) window.clearTimeout(holdTimer);
-      news = '한 명이 나가서 미션을 다시 시작해요';
+      news = t('한 명이 나가서 미션을 다시 시작해요');
       setupMission();
     },
 

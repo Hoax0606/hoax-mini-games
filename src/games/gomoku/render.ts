@@ -16,6 +16,7 @@
  * 15×15 와 19×19 모두 지원 — getLayout(size) 가 cell 크기/여백을 계산.
  */
 
+import { t } from '../../core/i18n';
 import type { Board, BoardSize, Stone, WinInfo } from './board';
 import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
 
@@ -94,11 +95,11 @@ const OVERLAY_MS = 260;
 const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /** easeOutBack — 착수 momentum 느낌의 살짝 오버슈트(스프링 팝). apple-design: 제스처가 momentum 을 실었을 때만 바운스 */
-function easeOutBack(t: number): number {
-  if (t >= 1) return 1;
+function easeOutBack(x0: number): number {
+  if (x0 >= 1) return 1;
   const c1 = 1.70158;
   const c3 = c1 + 1;
-  const x = t - 1;
+  const x = x0 - 1;
   return 1 + c3 * x * x * x + c1 * x * x;
 }
 
@@ -542,7 +543,7 @@ export class GomokuRenderer {
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(stone === 'B' ? '흑 (선공)' : '백 (후공)', stoneCx, cardY + 86);
+    ctx.fillText(stone === 'B' ? t('흑 (선공)') : t('백 (후공)'), stoneCx, cardY + 86);
 
     // 닉네임 (+ "나" 표시)
     ctx.fillStyle = COLORS.textMain;
@@ -592,7 +593,7 @@ export class GomokuRenderer {
     ctx.font = `700 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(isActive ? (isMe ? '내 차례' : '상대 차례') : '대기', stoneCx, cardY + 238);
+    ctx.fillText(isActive ? (isMe ? t('내 차례') : t('상대 차례')) : t('대기'), stoneCx, cardY + 238);
   }
 
   // ============================================
@@ -604,12 +605,12 @@ export class GomokuRenderer {
 
     // materialize: 유리가 도착하듯 배경 페이드 + 텍스트 살짝 확대(0.92→1)
     const raw = this.gameOverShownAt > 0 ? clamp01((now - this.gameOverShownAt) / OVERLAY_MS) : 1;
-    const t = prefersReducedMotion ? 1 : 1 - (1 - raw) * (1 - raw); // easeOut
+    const ease = prefersReducedMotion ? 1 : 1 - (1 - raw) * (1 - raw); // easeOut
     const cx = FRAME_X + FRAME_SIZE / 2;
     const cy = FRAME_Y + FRAME_SIZE / 2;
 
     // 배경 딤 (알파를 진행도에 비례)
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * t})`;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * ease})`;
     roundRectPath(ctx, FRAME_X, FRAME_Y, FRAME_SIZE, FRAME_SIZE, 14);
     ctx.fill();
 
@@ -617,23 +618,23 @@ export class GomokuRenderer {
     let sub = '';
     const go = state.gameOver!;
     if (go.winner === null) {
-      title = '무승부';
-      sub = '보드가 가득 찼어요';
+      title = t('무승부');
+      sub = t('보드가 가득 찼어요');
     } else {
       const winnerNick = go.winner === 'B' ? state.hostNickname : state.guestNickname;
       title = `${truncate(winnerNick, 8)} 승!`;
       switch (go.reason) {
-        case 'five': sub = '5목 완성'; break;
-        case 'timeout': sub = '상대 시간 초과'; break;
-        case 'resign': sub = '상대 기권'; break;
+        case 'five': sub = t('5목 완성'); break;
+        case 'timeout': sub = t('상대 시간 초과'); break;
+        case 'resign': sub = t('상대 기권'); break;
         case 'draw': sub = ''; break;
       }
     }
 
     // 텍스트 그룹 스케일 + 페이드
-    const scale = prefersReducedMotion ? 1 : 0.92 + 0.08 * t;
+    const scale = prefersReducedMotion ? 1 : 0.92 + 0.08 * ease;
     ctx.save();
-    ctx.globalAlpha = t;
+    ctx.globalAlpha = ease;
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
     ctx.translate(-cx, -cy);

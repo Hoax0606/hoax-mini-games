@@ -9,6 +9,7 @@
  *     renderThumbnail() 로 이미지화해서 보여준다.
  */
 
+import { t } from '../../core/i18n';
 import type { StrokeData } from './rules';
 
 export const CANVAS_W = 760;
@@ -193,14 +194,14 @@ export class StoryDrawRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = COLORS.accent;
     ctx.font = `700 28px ${FONT}`;
-    ctx.fillText(state.spectator ? '관전 중' : '제출 완료!', CANVAS_W / 2, CANVAS_H / 2 - 16);
+    ctx.fillText(state.spectator ? t('관전 중') : t('제출 완료!'), CANVAS_W / 2, CANVAS_H / 2 - 16);
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `500 16px ${FONT}`;
     // 제출 수는 호스트만 정확히 알아서 그때만 (게스트는 숫자 없이 안내만)
     const countTxt = state.totalPlayers
       ? `  (${state.submittedCount ?? 0}/${state.totalPlayers})`
       : '';
-    const base = state.spectator ? '모두 그리는 중이에요' : '다른 친구들을 기다리는 중';
+    const base = state.spectator ? t('모두 그리는 중이에요') : t('다른 친구들을 기다리는 중');
     ctx.fillText(base + countTxt, CANVAS_W / 2, CANVAS_H / 2 + 18);
   }
 

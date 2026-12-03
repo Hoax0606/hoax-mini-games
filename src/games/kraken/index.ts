@@ -8,6 +8,7 @@
  * 거짓말과 추궁이 이 게임의 전부라, 버튼으로 정형화하면 오히려 재미가 줄어든다.
  */
 
+import { t } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
   buildDeck, dealRoles, handSizeForRound, shuffle, setupFor,
@@ -145,7 +146,7 @@ class KrakenModule implements GameModule {
     this.phase = 'play';
     this.found = { treasure: 0, futile: 0, kraken: 0 };
     this.turn = this.seats[randomStartIndex(n)]!.peerId;
-    this.news = '1라운드 — 각자 채팅으로 내 패 구성을 말해요 (거짓말해도 됩니다)';
+    this.news = t('1라운드 — 각자 채팅으로 내 패 구성을 말해요 (거짓말해도 됩니다)');
 
     // 역할은 화면에 안 그려지니 관전자용 통로로 따로 넘긴다. 손패 구성은 sync 로 전부 간다.
     this.ctx.publishSpectatorInfo(
@@ -211,7 +212,7 @@ class KrakenModule implements GameModule {
     else sound.play('tetris_lock');
 
     if (this.found.treasure >= this.totalTreasure) {
-      this.news = '보물을 전부 찾았어요! 탐험대 승리';
+      this.news = t('보물을 전부 찾았어요! 탐험대 승리');
       this.finish('crew');
       return;
     }
@@ -231,9 +232,9 @@ class KrakenModule implements GameModule {
     if (!this.seatOf(this.turn)) { this.deadline = 0; return; }
     const targets = this.active().filter((s) => s.peerId !== this.turn && s.hand.length > 0);
     if (targets.length === 0) { this.nextRound(); return; }
-    const t = targets[Math.floor(Math.random() * targets.length)]!;
-    const i = Math.floor(Math.random() * t.hand.length);
-    this.handleFlip(this.turn, t.peerId, i, true);
+    const victim = targets[Math.floor(Math.random() * targets.length)]!;
+    const i = Math.floor(Math.random() * victim.hand.length);
+    this.handleFlip(this.turn, victim.peerId, i, true);
   }
 
   private nextRound(lead = ''): void {
@@ -409,13 +410,13 @@ class KrakenModule implements GameModule {
       return;
     }
     if (this.found.treasure >= this.totalTreasure) {
-      this.news = '보물을 전부 찾았어요! 탐험대 승리';
+      this.news = t('보물을 전부 찾았어요! 탐험대 승리');
       this.finish('crew');
       return;
     }
 
     const alive = this.active();
-    if (alive.length < 2) { this.news = '사람이 너무 많이 나갔어요'; this.finish(null); return; }
+    if (alive.length < 2) { this.news = t('사람이 너무 많이 나갔어요'); this.finish(null); return; }
 
     if (this.turn === peerId) this.turn = alive[0]!.peerId;
     // 뒤집을 카드가 한 장도 안 남았으면 라운드를 앞당겨 끝낸다

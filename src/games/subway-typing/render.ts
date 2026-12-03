@@ -17,6 +17,7 @@
  *    대신 진짜 입력창은 투명하게 깔아 IME 만 받고, 보이는 글자는 .sb-typed 에 직접 그린다.
  */
 
+import { t } from '../../core/i18n';
 import type { Standing } from './netSync';
 import { isOnTrack, kpm } from './rules';
 import { icon } from '../../ui/icons';
@@ -250,7 +251,7 @@ export class SubwayRenderer {
     const jp = s.region === 'jp';
     const L = jp
       ? { prev: '前の駅', start: '始発', next: '次の駅', last: '終着', fin: '完走！' }
-      : { prev: '이전 역', start: '출발', next: '다음 역', last: '종착', fin: '완주!' };
+      : { prev: t('이전 역'), start: t('출발'), next: t('다음 역'), last: t('종착'), fin: t('완주!') };
     const ruby = (i: number): string => {
       const name = s.course[i] ?? '';
       const yomi = jp ? (s.kana[i] ?? '') : '';
@@ -288,7 +289,7 @@ export class SubwayRenderer {
     // 입력창 안내만 일본 모드에선 일본어로 (치는 대상이 일본어라 톤을 맞춘다)
     const P = jp
       ? { spec: '観戦中', wait: 'まもなく発車…', fin: '完走しました', go: '駅名を入力（Enterで消去）' }
-      : { spec: '관전 중', wait: '잠시 후 출발…', fin: '완주했어요', go: '역 이름 입력 (Enter 로 지움)' };
+      : { spec: t('관전 중'), wait: t('잠시 후 출발…'), fin: t('완주했어요'), go: t('역 이름 입력 (Enter 로 지움)') };
     // 보이는 글자는 투명한 진짜 입력창 대신 여기에 직접 그린다 (조합 중 input 을 안 건드리려고)
     const ph = s.isSpectator ? P.spec
       : s.countdownMs > 0 ? P.wait
@@ -360,7 +361,7 @@ export class SubwayRenderer {
         const done = p.timeMs !== null;
         return `
           <div class="sb-prow${me ? ' sb-me' : ''}">
-            <div class="sb-pname"><span class="sb-rank">${i + 1}</span>${escapeHtml(p.nickname)}${me ? ' <b>(나)</b>' : ''}</div>
+            <div class="sb-pname"><span class="sb-rank">${i + 1}</span>${escapeHtml(p.nickname)}${me ? ` <b>${t('(나)')}</b>` : ''}</div>
             <div class="sb-bar"><span style="width:${pct}%"></span><em style="left:${pct}%"></em></div>
             <div class="sb-pfoot">${done ? `<span class="sb-fin">${fmt(p.timeMs!)}</span>` : `${p.index}/${total}`}<span class="sb-pmiss">오타 ${p.mistakes}</span></div>
           </div>`;

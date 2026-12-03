@@ -1369,7 +1369,7 @@ function deedHTML(tile: number): string {
   return `<div class="bm-deed" style="--bd:${tileColor(tile)}"><div class="bm-deedb"></div>
     <div class="bm-deedn">${t(sq.name)}</div><div class="bm-deedi">${t('가격 {0}', won(sq.price))}<br>${info}</div></div>`;
 }
-const cardTitle = (id: number): string => CARDS[id]?.title ?? '카드';   // 번역은 쓰는 쪽에서
+const cardTitle = (id: number): string => CARDS[id]?.title ?? t('카드');   // 번역은 쓰는 쪽에서
 const cardDesc = (id: number): string => CARDS[id]?.desc ?? '';
 const pendingLabel = (p: NonNullable<BMState['pending']>): string =>
   p.kind === 'buy' ? t('구매 고민') : p.kind === 'build' ? t('건설') : p.kind === 'acquire' ? t('인수 고민')

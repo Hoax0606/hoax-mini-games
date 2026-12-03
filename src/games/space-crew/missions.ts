@@ -12,6 +12,8 @@
  * 50을 넘겨도 공식이 계속 돌아간다. 다 깨도 끝나지 않게 하려는 것.
  */
 
+import { t } from '../../core/i18n';
+
 export type OrderMode = 'none' | 'arrow' | 'strict';
 
 export interface MissionSpec {
@@ -85,9 +87,9 @@ export function missionFor(n: number): MissionSpec {
 export function missionSummary(m: MissionSpec): string {
   const bits: string[] = [`임무 ${m.taskCount}개`];
   if (m.orderMode === 'arrow') bits.push(`${m.orderedCount}개는 순서대로`);
-  if (m.orderMode === 'strict') bits.push('번호 순서대로');
-  if (m.commBanned) bits.push('통신 금지');
-  else if (m.deadZone) bits.push('통신은 되지만 위치 표시 없음');
+  if (m.orderMode === 'strict') bits.push(t('번호 순서대로'));
+  if (m.commBanned) bits.push(t('통신 금지'));
+  else if (m.deadZone) bits.push(t('통신은 되지만 위치 표시 없음'));
   else if (m.commBlockTricks > 0) bits.push(`${m.commBlockTricks}트릭 동안 통신 금지`);
   return bits.join(' · ');
 }

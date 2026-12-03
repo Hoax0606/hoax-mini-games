@@ -7,6 +7,7 @@
  * 조준 UI: 알까기/다트와 동일한 "드래그 반대 방향 발사" 규약.
  */
 
+import { t } from '../../core/i18n';
 import { terrainTopAt, TERRAIN_HEIGHT } from './terrain';
 import { MAX_WIND, MIN_POWER, MAX_POWER, segPos } from './physics';
 import { FORT_HP, type FortressGame, type WeaponId } from './rules';
@@ -383,7 +384,7 @@ export class FortressRenderer {
       ctx.font = `${isMe ? 700 : 500} 11px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(f.ownerNickname + (isMe ? ' (나)' : ''), f.x, barY - 3);
+      ctx.fillText(f.ownerNickname + (isMe ? t(' (나)') : ''), f.x, barY - 3);
     }
   }
 
@@ -569,9 +570,9 @@ export class FortressRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const d of list) {
-      const t = Math.min(1, (now - d.start) / 900);
-      const y = d.y - t * 26;
-      ctx.globalAlpha = 1 - t;
+      const prog = Math.min(1, (now - d.start) / 900);
+      const y = d.y - prog * 26;
+      ctx.globalAlpha = 1 - prog;
       ctx.font = `900 ${16 + Math.min(8, d.dmg / 8)}px ${FONT}`;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
@@ -587,27 +588,27 @@ export class FortressRenderer {
     const ctx = this.ctx;
     for (const e of list) {
       if (now < e.start) continue; // 아직 시작 안 한 시차 폭발(에어스트라이크)
-      const t = Math.min(1, Math.max(0, (now - e.start) / 480));
-      const rad = e.r * (0.35 + 0.85 * t);
+      const prog = Math.min(1, Math.max(0, (now - e.start) / 480));
+      const rad = e.r * (0.35 + 0.85 * prog);
       // 주황 글로우
-      ctx.globalAlpha = (1 - t) * 0.5;
+      ctx.globalAlpha = (1 - prog) * 0.5;
       ctx.fillStyle = '#ff9a3c';
       ctx.beginPath();
       ctx.arc(e.x, e.y, rad, 0, Math.PI * 2);
       ctx.fill();
       // 노랑 링
-      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.globalAlpha = (1 - prog) * 0.9;
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#ffd454';
       ctx.beginPath();
       ctx.arc(e.x, e.y, rad, 0, Math.PI * 2);
       ctx.stroke();
       // 초반 흰 플래시 코어
-      if (t < 0.45) {
-        ctx.globalAlpha = 1 - t / 0.45;
+      if (prog < 0.45) {
+        ctx.globalAlpha = 1 - prog / 0.45;
         ctx.fillStyle = '#fff7e6';
         ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r * 0.3 * (1 - t), 0, Math.PI * 2);
+        ctx.arc(e.x, e.y, e.r * 0.3 * (1 - prog), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -616,7 +617,7 @@ export class FortressRenderer {
 
   /** 유도탄 락온 타겟 레티클 (조준은 드래그로 하므로 조준선/안내문 없음) */
   private drawGuidedTarget(state: RenderState): void {
-    const t = state.guidedTarget!;
+    const prog = state.guidedTarget!;
     const ctx = this.ctx;
     // 회전하는 레티클 (핑크 원 + 십자) — "락온" 느낌
     ctx.save();
@@ -626,13 +627,13 @@ export class FortressRenderer {
     const pulse = 1 + Math.sin(state.now / 260) * 0.06;
     const r = 16 * pulse;
     ctx.beginPath();
-    ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
+    ctx.arc(prog.x, prog.y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(t.x - r - 7, t.y); ctx.lineTo(t.x - r + 3, t.y);
-    ctx.moveTo(t.x + r - 3, t.y); ctx.lineTo(t.x + r + 7, t.y);
-    ctx.moveTo(t.x, t.y - r - 7); ctx.lineTo(t.x, t.y - r + 3);
-    ctx.moveTo(t.x, t.y + r - 3); ctx.lineTo(t.x, t.y + r + 7);
+    ctx.moveTo(prog.x - r - 7, prog.y); ctx.lineTo(prog.x - r + 3, prog.y);
+    ctx.moveTo(prog.x + r - 3, prog.y); ctx.lineTo(prog.x + r + 7, prog.y);
+    ctx.moveTo(prog.x, prog.y - r - 7); ctx.lineTo(prog.x, prog.y - r + 3);
+    ctx.moveTo(prog.x, prog.y + r - 3); ctx.lineTo(prog.x, prog.y + r + 7);
     ctx.stroke();
     ctx.restore();
   }
@@ -695,9 +696,9 @@ export class FortressRenderer {
     // 상단 중앙 HUD 카드 — 좌: 차례(플레이어 색 점) / 우: 바람(화살표·물결). 폭은 이름 길이에 맞춤.
     const cur = g.forts.find((f) => f.id === g.currentTurn);
     const isMyTurn = !!cur && cur.ownerPeerId === state.myPeerId && g.phase === 'aiming' && !state.isSpectator;
-    const turnLabel = g.phase === 'ended' ? '게임 종료'
-      : g.phase === 'firing' ? '발사 중'
-      : isMyTurn ? '내 차례' : `${cur?.ownerNickname ?? '?'} 차례`;
+    const turnLabel = g.phase === 'ended' ? t('게임 종료')
+      : g.phase === 'firing' ? t('발사 중')
+      : isMyTurn ? t('내 차례') : `${cur?.ownerNickname ?? '?'} 차례`;
 
     const boxY = 10, boxH = 44, midY = boxY + boxH / 2;
     ctx.font = `800 14.5px ${FONT}`;
@@ -825,7 +826,7 @@ export class FortressRenderer {
       .filter((f) => winners.includes(f.ownerPeerId))
       .map((f) => f.ownerNickname))]
       .join(', ');
-    const title = isDraw ? '무승부' : iWon ? (winners.length >= 2 ? '공동 우승!' : '승리!') : `${winNames} 승리`;
+    const title = isDraw ? t('무승부') : iWon ? (winners.length >= 2 ? t('공동 우승!') : t('승리!')) : `${winNames} 승리`;
     ctx.fillText(title, screenW / 2, screenH / 2 + 26);
   }
 

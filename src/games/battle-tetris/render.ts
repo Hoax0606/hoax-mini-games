@@ -14,6 +14,7 @@
  * - "지운 줄(LINES)"은 게임 끝나고 결과창에서 보여주므로 인게임 HUD에선 뺐다.
  */
 
+import { t } from '../../core/i18n';
 import { PIECES, forEachMino, type PieceId, type PieceState } from './pieces';
 import { FIELD_WIDTH, FIELD_HEIGHT, dropDistance, type Cell, type Field } from './field';
 import type { EngineState } from './engine';

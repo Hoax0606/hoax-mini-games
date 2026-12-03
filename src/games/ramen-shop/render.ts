@@ -11,6 +11,7 @@
  * 그래서 냄비·손님·토핑이 전부 클릭 대상이고, 전부 히트박스를 가진다.
  */
 
+import { t } from '../../core/i18n';
 import { TOPPING_BY_ID, TOPPINGS, type ToppingId } from './defs';
 import { potPhase, potProgress, type Customer, type Pot, type PotPhase, type ShopMode } from './rules';
 
@@ -88,7 +89,7 @@ export function toppingLayout(): { id: ToppingId; x: number; y: number; w: numbe
   const w = (LOGICAL_W - margin * 2 - gap * (n - 1)) / n;
   const h = 58;
   const y = 330;
-  return TOPPINGS.map((t, i) => ({ id: t.id, x: margin + i * (w + gap), y, w, h }));
+  return TOPPINGS.map((top, i) => ({ id: top.id, x: margin + i * (w + gap), y, w, h }));
 }
 
 export interface MoneyPopup {
@@ -135,11 +136,11 @@ export interface RamenRendererArgs {
 }
 
 const PHASE_LABEL: Record<PotPhase, string> = {
-  empty: '눌러서 끓이기',
-  boiling: '끓는 중',
-  golden: '지금이에요!',
-  soggy: '면이 퍼졌어요',
-  burnt: '탔어요 · 눌러 버리기',
+  empty: t('눌러서 끓이기'),
+  boiling: t('끓는 중'),
+  golden: t('지금이에요!'),
+  soggy: t('면이 퍼졌어요'),
+  burnt: t('탔어요 · 눌러 버리기'),
 };
 
 export class RamenRenderer {
@@ -190,8 +191,8 @@ export class RamenRenderer {
         return { kind: 'seat', id: i };
       }
     }
-    for (const t of toppingLayout()) {
-      if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return { kind: 'topping', id: t.id };
+    for (const top of toppingLayout()) {
+      if (x >= top.x && x <= top.x + top.w && y >= top.y && y <= top.y + top.h) return { kind: 'topping', id: top.id };
     }
     return null;
   }
@@ -301,7 +302,7 @@ export class RamenRenderer {
     ctx: CanvasRenderingContext2D, cx: number, cy: number, cust: Customer, match: boolean,
   ): void {
     const toppings = cust.order.toppings;
-    const iconStr = toppings.length === 0 ? '🍜 기본' : toppings.map((t) => TOPPING_BY_ID[t].icon).join(' ');
+    const iconStr = toppings.length === 0 ? t('🍜 기본') : toppings.map((top) => TOPPING_BY_ID[top].icon).join(' ');
     ctx.font = toppings.length === 0 ? `700 14px ${FONT}` : `18px ${FONT}`;
     const w = Math.max(52, ctx.measureText(iconStr).width + 22);
     const h = 30;
@@ -404,11 +405,11 @@ export class RamenRenderer {
     // 토핑을 받을 수 있는 냄비가 골라져 있나 — 아니면 타일을 흐리게 해 "지금은 아님"을 보여준다
     const active = sel !== undefined && (selPhase === 'golden' || selPhase === 'soggy');
 
-    for (const t of toppingLayout()) {
-      const def = TOPPING_BY_ID[t.id];
-      const on = active && sel !== undefined && sel.toppings.includes(t.id);
+    for (const top of toppingLayout()) {
+      const def = TOPPING_BY_ID[top.id];
+      const on = active && sel !== undefined && sel.toppings.includes(top.id);
       ctx.globalAlpha = active ? 1 : 0.45;
-      this.roundRect(ctx, t.x, t.y, t.w, t.h, 10);
+      this.roundRect(ctx, top.x, top.y, top.w, top.h, 10);
       ctx.fillStyle = on ? C.tileOnFill : C.tile;
       ctx.fill();
       ctx.lineWidth = on ? 3.5 : 2;
@@ -417,10 +418,10 @@ export class RamenRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `24px ${FONT}`;
-      ctx.fillText(def.icon, t.x + t.w / 2, t.y + 22);
+      ctx.fillText(def.icon, top.x + top.w / 2, top.y + 22);
       ctx.fillStyle = on ? C.tealDeep : C.text;
       ctx.font = `700 12px ${FONT}`;
-      ctx.fillText(`${def.name} +${def.price}`, t.x + t.w / 2, t.y + t.h - 13);
+      ctx.fillText(`${def.name} +${def.price}`, top.x + top.w / 2, top.y + top.h - 13);
       ctx.globalAlpha = 1;
     }
   }
@@ -459,13 +460,13 @@ export class RamenRenderer {
 
   private drawPopups(ctx: CanvasRenderingContext2D, state: RenderState): void {
     for (const p of state.popups) {
-      const t = Math.min(1, (state.now - p.start) / 900);
-      ctx.globalAlpha = 1 - t;
+      const top = Math.min(1, (state.now - p.start) / 900);
+      ctx.globalAlpha = 1 - top;
       ctx.fillStyle = p.good ? C.money : C.warn;
       ctx.font = `900 18px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(p.text, p.x, p.y - t * 34);
+      ctx.fillText(p.text, p.x, p.y - top * 34);
       ctx.globalAlpha = 1;
     }
   }

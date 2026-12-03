@@ -19,6 +19,7 @@
  * 그리기 도구 UI(펜/색/굵기/지우개/전체지우기) 는 canvas 외부 HTML — index.ts 가 마운트.
  */
 
+import { t } from '../../core/i18n';
 import {
   type DrawQuizGame,
   ROUND_DURATION_MS,
@@ -397,7 +398,7 @@ export class DrawQuizRenderer {
       const drawer = state.game.players.find((p) => p.peerId === state.game.drawerPeerId);
       ctx.fillStyle = COLORS.textMain;
       ctx.font = `700 18px ${FONT}`;
-      ctx.fillText(`${drawer?.nickname ?? '출제자'} 님이`, cx, DRAW_H / 2 - 8);
+      ctx.fillText(`${drawer?.nickname ?? t('출제자')} 님이`, cx, DRAW_H / 2 - 8);
       ctx.fillText('단어를 고르고 있어요', cx, DRAW_H / 2 + 18);
     }
   }

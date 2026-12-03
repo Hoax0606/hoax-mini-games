@@ -18,6 +18,7 @@
  * (받는 사람 자기 단어만 지워서). 자세한 건 netSync 주석 참고.
  */
 
+import { t } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
@@ -197,7 +198,7 @@ class CallMyNameModule implements GameModule {
   private submitGuess(word: string): void {
     if (!this.isMyTurn()) return;
     const w = word.trim();
-    if (!w) { this.showNotice('정답을 입력해주세요.'); return; }
+    if (!w) { this.showNotice(t('정답을 입력해주세요.')); return; }
     if (this.isHost) this.handleGuess(this.myPeerId, w);
     else this.ctx.sendToPeer(encodeGuess(this.myPeerId, w));
   }

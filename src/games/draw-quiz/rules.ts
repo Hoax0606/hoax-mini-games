@@ -13,6 +13,8 @@
  *   공백/대소문자 무시한 정확 일치. 한글이라 대소문자는 무관하지만 영문 섞일 때 대비.
  */
 
+import { t } from '../../core/i18n';
+
 export type GamePhase =
   /** 출제자가 후보 단어 고르는 중 */
   | 'choosing'
@@ -72,7 +74,7 @@ export function createInitialGame(
 ): DrawQuizGame {
   // 솔로(AlphaTest) UI 미리보기 — 1인이면 더미 상대를 붙여 최소 인원을 채운다(실제 대국은 시작 버튼에서 강제).
   if (players.length === 1) {
-    players = [...players, { peerId: '__preview_dummy__', nickname: '연습 상대' }];
+    players = [...players, { peerId: '__preview_dummy__', nickname: t('연습 상대') }];
   }
   if (players.length < 2) {
     throw new Error('그림 퀴즈는 2인 이상이어야 해요');

@@ -16,6 +16,7 @@
  *   - render()가 매 프레임 transform으로 매핑
  */
 
+import { t } from '../../core/i18n';
 import { fitView, fitScreenToLogical } from '../_shared/canvasFit';
 import {
   FIELD,

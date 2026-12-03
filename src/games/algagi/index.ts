@@ -16,6 +16,7 @@
  *   allAtRest → resolveTurnEnd → (게임 끝났으면) ag:end per-peer 송신.
  */
 
+import { t } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';

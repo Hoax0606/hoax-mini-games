@@ -16,6 +16,8 @@
  * 유효성 검사와 점수 계산이 같은 자리 찾기 로직을 공유한다.
  */
 
+import { t } from '../../core/i18n';
+
 export type TileColor = 'red' | 'blue' | 'black' | 'orange';
 
 export const COLORS: TileColor[] = ['red', 'blue', 'black', 'orange'];
@@ -74,18 +76,18 @@ export function shuffle<T>(arr: T[]): T[] {
  * 안에 숫자들이 다 들어가는지를 본다. 1~13 밖으로는 못 나간다.
  */
 function runStart(tiles: Tile[]): number | null {
-  const nums = tiles.filter((t) => !t.joker);
+  const nums = tiles.filter((tile) => !tile.joker);
   if (nums.length === 0) return null; // 조커만 3장 — 색을 정할 수 없어 런으로 안 친다
   const color = nums[0]!.color;
-  if (nums.some((t) => t.color !== color)) return null;
+  if (nums.some((tile) => tile.color !== color)) return null;
   const seen = new Set<number>();
-  for (const t of nums) {
-    if (seen.has(t.num)) return null; // 같은 숫자 두 장은 런이 될 수 없다
-    seen.add(t.num);
+  for (const tile of nums) {
+    if (seen.has(tile.num)) return null; // 같은 숫자 두 장은 런이 될 수 없다
+    seen.add(tile.num);
   }
   const L = tiles.length;
-  const min = Math.min(...nums.map((t) => t.num));
-  const max = Math.max(...nums.map((t) => t.num));
+  const min = Math.min(...nums.map((tile) => tile.num));
+  const max = Math.max(...nums.map((tile) => tile.num));
   const lo = Math.max(1, max - L + 1);
   const hi = Math.min(min, MAX_NUM - L + 1);
   return lo <= hi ? lo : null;
@@ -94,11 +96,11 @@ function runStart(tiles: Tile[]): number | null {
 /** 그룹(같은 숫자, 색 전부 다름)인가 */
 function isGroup(tiles: Tile[]): boolean {
   if (tiles.length > COLORS.length) return false;
-  const nums = tiles.filter((t) => !t.joker);
+  const nums = tiles.filter((tile) => !tile.joker);
   if (nums.length === 0) return false; // 조커만으로는 숫자를 정할 수 없다
   const n = nums[0]!.num;
-  if (nums.some((t) => t.num !== n)) return false;
-  const colors = new Set(nums.map((t) => t.color));
+  if (nums.some((tile) => tile.num !== n)) return false;
+  const colors = new Set(nums.map((tile) => tile.color));
   return colors.size === nums.length; // 같은 색 중복 금지
 }
 
@@ -115,7 +117,7 @@ export function validateSet(tiles: TileSet): boolean {
 export function setScore(tiles: TileSet): number {
   if (tiles.length < MIN_SET) return 0;
   if (isGroup(tiles)) {
-    const n = tiles.find((t) => !t.joker)!.num;
+    const n = tiles.find((tile) => !tile.joker)!.num;
     return n * tiles.length; // 조커도 같은 숫자를 대신한다
   }
   const start = runStart(tiles);
@@ -137,13 +139,13 @@ export function normalizeSet(tiles: TileSet): TileSet {
   if (!validateSet(tiles)) return tiles;
   if (isGroup(tiles)) {
     const order = new Map(COLORS.map((c, i) => [c, i]));
-    const nums = tiles.filter((t) => !t.joker)
+    const nums = tiles.filter((tile) => !tile.joker)
       .sort((a, b) => (order.get(a.color) ?? 0) - (order.get(b.color) ?? 0));
-    return [...nums, ...tiles.filter((t) => t.joker)];
+    return [...nums, ...tiles.filter((tile) => tile.joker)];
   }
   const start = runStart(tiles)!;
-  const byNum = new Map(tiles.filter((t) => !t.joker).map((t) => [t.num, t]));
-  const jokers = tiles.filter((t) => t.joker);
+  const byNum = new Map(tiles.filter((tile) => !tile.joker).map((tile) => [tile.num, tile]));
+  const jokers = tiles.filter((tile) => tile.joker);
   const out: Tile[] = [];
   for (let i = 0; i < tiles.length; i++) {
     const want = start + i;
@@ -228,12 +230,12 @@ export function deriveSets(board: Placed[]): TileSet[] {
 export function placementError(board: Placed[]): string | null {
   const seen = new Set<number>();
   for (const p of board) {
-    if (!Number.isInteger(p.row) || !Number.isInteger(p.col)) return '타일 자리가 이상해요';
+    if (!Number.isInteger(p.row) || !Number.isInteger(p.col)) return t('타일 자리가 이상해요');
     if (p.row < 0 || p.row >= BOARD_ROWS || p.col < 0 || p.col >= BOARD_COLS) {
-      return '판 밖에 놓인 타일이 있어요';
+      return t('판 밖에 놓인 타일이 있어요');
     }
     const k = cellKey(p.row, p.col);
-    if (seen.has(k)) return '같은 칸에 두 장이 겹쳐 있어요';
+    if (seen.has(k)) return t('같은 칸에 두 장이 겹쳐 있어요');
     seen.add(k);
   }
   return null;
@@ -254,7 +256,7 @@ export interface CommitNo {
 }
 
 function idsOf(table: TileSet[]): number[] {
-  return table.flat().map((t) => t.id);
+  return table.flat().map((tile) => tile.id);
 }
 
 /**
@@ -265,7 +267,7 @@ function idsOf(table: TileSet[]): number[] {
  * 턴을 확정할 때 normalizeSet 이 조합을 다시 깔기 때문에 순서는 얼마든지 달라진다.
  */
 function setKey(s: TileSet): string {
-  return s.map((t) => t.id).sort((a, b) => a - b).join(',');
+  return s.map((tile) => tile.id).sort((a, b) => a - b).join(',');
 }
 
 /**
@@ -285,46 +287,46 @@ export function validateCommit(
   isFirstMeld: boolean,
 ): CommitOk | CommitNo {
   for (const s of nextTable) {
-    if (s.length === 0) return { ok: false, reason: '빈 조합이 있어요' };
+    if (s.length === 0) return { ok: false, reason: t('빈 조합이 있어요') };
   }
 
   const nextIds = idsOf(nextTable);
   if (new Set(nextIds).size !== nextIds.length) {
-    return { ok: false, reason: '같은 타일이 두 번 올라갔어요' };
+    return { ok: false, reason: t('같은 타일이 두 번 올라갔어요') };
   }
 
   const prevIds = new Set(idsOf(prevTable));
-  const handIds = new Set(hand.map((t) => t.id));
+  const handIds = new Set(hand.map((tile) => tile.id));
   const used: number[] = [];
   for (const id of nextIds) {
     if (prevIds.has(id)) continue;
     if (handIds.has(id)) { used.push(id); continue; }
-    return { ok: false, reason: '내 것이 아닌 타일이 올라갔어요' };
+    return { ok: false, reason: t('내 것이 아닌 타일이 올라갔어요') };
   }
   // 테이블에 있던 타일은 하나도 빠지면 안 된다 (가져가는 건 금지)
   const nextSet = new Set(nextIds);
   for (const id of prevIds) {
-    if (!nextSet.has(id)) return { ok: false, reason: '테이블에서 타일을 가져갈 수 없어요' };
+    if (!nextSet.has(id)) return { ok: false, reason: t('테이블에서 타일을 가져갈 수 없어요') };
   }
 
-  if (used.length === 0) return { ok: false, reason: '최소 한 장은 내야 해요' };
+  if (used.length === 0) return { ok: false, reason: t('최소 한 장은 내야 해요') };
 
   const bad = nextTable.find((s) => !validateSet(s));
-  if (bad) return { ok: false, reason: '아직 완성되지 않은 조합이 있어요' };
+  if (bad) return { ok: false, reason: t('아직 완성되지 않은 조합이 있어요') };
 
   if (isFirstMeld) {
     // 기존 조합이 그대로 남아 있어야 한다 (첫 등록 전엔 남의 조합 조작 금지)
     const prevKeys = prevTable.map(setKey).sort();
     const keptKeys = nextTable.map(setKey).filter((k) => prevKeys.includes(k)).sort();
     if (prevKeys.join('|') !== keptKeys.join('|')) {
-      return { ok: false, reason: '첫 등록 때는 테이블을 건드릴 수 없어요' };
+      return { ok: false, reason: t('첫 등록 때는 테이블을 건드릴 수 없어요') };
     }
     // 새로 깐 조합만 점수를 센다
     const usedSet = new Set(used);
-    const fresh = nextTable.filter((s) => s.every((t) => usedSet.has(t.id)));
+    const fresh = nextTable.filter((s) => s.every((tile) => usedSet.has(tile.id)));
     const mixed = nextTable.some((s) =>
-      !prevKeys.includes(setKey(s)) && s.some((t) => !usedSet.has(t.id)));
-    if (mixed) return { ok: false, reason: '첫 등록 때는 테이블을 건드릴 수 없어요' };
+      !prevKeys.includes(setKey(s)) && s.some((tile) => !usedSet.has(tile.id)));
+    if (mixed) return { ok: false, reason: t('첫 등록 때는 테이블을 건드릴 수 없어요') };
     const score = fresh.reduce((sum, s) => sum + setScore(s), 0);
     if (score < FIRST_MELD_MIN) {
       return { ok: false, reason: `첫 등록은 ${FIRST_MELD_MIN}점 이상이어야 해요 (지금 ${score}점)` };
@@ -340,7 +342,7 @@ export function validateCommit(
 
 /** 손패에 남은 타일 벌점 합. 조커는 30점 (원작) */
 export function handPenalty(hand: Tile[]): number {
-  return hand.reduce((sum, t) => sum + (t.joker ? 30 : t.num), 0);
+  return hand.reduce((sum, tile) => sum + (tile.joker ? 30 : tile.num), 0);
 }
 
 /** 손패 정렬 — 색으로 묶고 숫자 순. 조커는 맨 뒤 */

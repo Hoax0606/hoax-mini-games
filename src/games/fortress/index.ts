@@ -11,6 +11,7 @@
  * 입력: 자기 차례에 드래그(반대 방향 발사) — 알까기/다트와 동일 규약.
  */
 
+import { t } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';

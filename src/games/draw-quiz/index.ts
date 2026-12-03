@@ -917,10 +917,10 @@ class DrawQuizGameModule implements GameModule {
     const wrap = root.querySelector('#dq-shapes');
     if (!wrap) return;
     const shapes: Array<{ id: ShapeKind; icon: string; title: string }> = [
-      { id: 'free', icon: icon('shape-free', { size: 19, hue: '#5aa8ff' }), title: '자유선' },
-      { id: 'line', icon: icon('shape-line', { size: 19, hue: '#5aa8ff' }), title: '직선' },
-      { id: 'rect', icon: icon('shape-rect', { size: 19, hue: '#5aa8ff' }), title: '사각형' },
-      { id: 'ellipse', icon: icon('shape-circle', { size: 19, hue: '#5aa8ff' }), title: '원' },
+      { id: 'free', icon: icon('shape-free', { size: 19, hue: '#5aa8ff' }), title: t('자유선') },
+      { id: 'line', icon: icon('shape-line', { size: 19, hue: '#5aa8ff' }), title: t('직선') },
+      { id: 'rect', icon: icon('shape-rect', { size: 19, hue: '#5aa8ff' }), title: t('사각형') },
+      { id: 'ellipse', icon: icon('shape-circle', { size: 19, hue: '#5aa8ff' }), title: t('원') },
     ];
     shapes.forEach((sh, i) => {
       const b = document.createElement('button');
@@ -979,7 +979,7 @@ class DrawQuizGameModule implements GameModule {
   }
 
   private myNickname(): string {
-    return this.game.players.find((p) => p.peerId === this.myPeerId)?.nickname ?? '나';
+    return this.game.players.find((p) => p.peerId === this.myPeerId)?.nickname ?? t('나');
   }
 
   private unmountUI(): void {
@@ -1008,12 +1008,12 @@ class DrawQuizGameModule implements GameModule {
 
           const title = document.createElement('div');
           title.className = 'dq-choose-title';
-          title.innerHTML = `${icon('pen', { size: 20, hue: '#9c7aeb' })}<span>그릴 단어</span>`;
+          title.innerHTML = `${icon('pen', { size: 20, hue: '#9c7aeb' })}<span>${t('그릴 단어')}</span>`;
           wrap.appendChild(title);
 
           const sub = document.createElement('div');
           sub.className = 'dq-choose-sub';
-          sub.textContent = '이 단어로 그리거나, 직접 정해도 돼요';
+          sub.textContent = t('이 단어로 그리거나, 직접 정해도 돼요');
           wrap.appendChild(sub);
 
           // 주어진 단어 1개 (택1) — 크게
@@ -1023,14 +1023,14 @@ class DrawQuizGameModule implements GameModule {
             b.type = 'button';
             b.className = 'dq-candidate-btn dq-choose-word';
             b.innerHTML = `${icon('dice', { size: 22, hue: '#9c7aeb' })}<span>${given.word}</span>`;
-            b.title = '주어진 단어로 그리기';
+            b.title = t('주어진 단어로 그리기');
             b.addEventListener('click', () => this.chooseGivenWord(0));
             wrap.appendChild(b);
           }
 
           const divider = document.createElement('div');
           divider.className = 'dq-choose-divider';
-          divider.textContent = '또는';
+          divider.textContent = t('또는');
           wrap.appendChild(divider);
 
           // 직접 입력
@@ -1039,7 +1039,7 @@ class DrawQuizGameModule implements GameModule {
           form.autocomplete = 'off';
           form.innerHTML = `
             <input type="text" class="dq-customword-input" maxlength="12" placeholder="직접 입력" />
-            <button type="submit" class="dq-candidate-btn dq-choose-custom">직접 출제</button>`;
+            <button type="submit" class="dq-candidate-btn dq-choose-custom">${t('직접 출제')}</button>`;
           form.addEventListener('submit', (e) => {
             e.preventDefault();
             const input = form.querySelector<HTMLInputElement>('.dq-customword-input');

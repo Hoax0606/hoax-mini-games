@@ -241,13 +241,13 @@ export class ScRenderer {
     if (s.phase === 'brief') {
       return `<div class="sc-actions">
         <button class="sc-btn" data-next="1">${t('시작')}</button>
-        <button class="sc-btn ghost" data-next="0">그만하기</button></div>`;
+        <button class="sc-btn ghost" data-next="0">${t('그만하기')}</button></div>`;
     }
     if (s.phase === 'over') {
       const ok = s.result?.ok === true;
       return `<div class="sc-actions">
         <button class="sc-btn" data-next="1">${ok ? t('다음 미션') : t('다시 도전')}</button>
-        <button class="sc-btn ghost" data-next="0">그만하기</button></div>`;
+        <button class="sc-btn ghost" data-next="0">${t('그만하기')}</button></div>`;
     }
     if (this.commPick) {
       const slots = commSlotsFor(s.myHand, this.commPick);
@@ -358,7 +358,7 @@ function briefText(s: SyncPayload): string {
   if (s.orderMode === 'arrow') bits.push(t('일부는 순서대로'));
   if (s.orderMode === 'strict') bits.push(t('번호 순서대로'));
   if (s.commBanned) bits.push(t('통신 금지'));
-  else if (s.deadZone) bits.push('통신은 되지만 위치 표시 없음');
+  else if (s.deadZone) bits.push(t('통신은 되지만 위치 표시 없음'));
   else if (s.commBlockTricks > 0) bits.push(`${s.commBlockTricks}트릭 동안 통신 금지`);
   return bits.join(' · ');
 }

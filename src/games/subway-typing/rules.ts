@@ -9,6 +9,7 @@
  *    여기선 `동대문역사문화공원` 을 빠르게 쳐야 하므로 평소 타자 그대로가 맞다.
  */
 
+import { t } from '../../core/i18n';
 import { LINES } from './stations';
 import { LINES_JA } from './stationsJa';
 
@@ -61,8 +62,8 @@ export function parseRoute(raw: string | undefined): Route {
 export function allRoutes(): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = [];
   for (const region of ['kr', 'jp'] as const) {
-    const tag = region === 'kr' ? '수도권' : '도쿄';
-    const unit = region === 'kr' ? '역' : '駅';
+    const tag = region === 'kr' ? t('수도권') : t('도쿄');
+    const unit = region === 'kr' ? t('역') : '駅';
     for (const l of linesOf(region)) {
       for (const dir of ['down', 'up'] as const) {
         out.push({
@@ -105,7 +106,7 @@ export function destLabel(region: Region, lineName: string, dir: Direction): str
   const line = lineOf(region, lineName);
   if (line.loop) {
     if (region === 'jp') return dir === 'down' ? '内回り' : '外回り';
-    return dir === 'down' ? '내선순환' : '외선순환';
+    return dir === 'down' ? t('내선순환') : t('외선순환');
   }
   const course = buildCourse(region, lineName, dir);
   const last = course[course.length - 1] ?? '';

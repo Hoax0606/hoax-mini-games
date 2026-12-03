@@ -17,6 +17,7 @@
  *   → 플레이어가 시각적으로 바로 인식하도록 상태별 색 변경
  */
 
+import { t } from '../../core/i18n';
 import { BOARD_COLS, BOARD_ROWS, type Board, type Rect } from './board';
 import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
 

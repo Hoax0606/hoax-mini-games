@@ -9,6 +9,7 @@
  *  - 원정 3성공 → 암살 페이즈(암살자가 멀린 지목). 3실패 → 즉시 악 승리.
  */
 
+import { t } from '../../core/i18n';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import {
@@ -727,7 +728,7 @@ class AvalonModule implements GameModule {
   }
 
   private myNick(): string {
-    return this.ctx.players.find((p) => p.peerId === this.myPeerId)?.nickname ?? this.ctx.myNickname ?? '나';
+    return this.ctx.players.find((p) => p.peerId === this.myPeerId)?.nickname ?? this.ctx.myNickname ?? t('나');
   }
 }
 

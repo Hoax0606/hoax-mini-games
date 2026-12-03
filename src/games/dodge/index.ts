@@ -8,6 +8,7 @@
  *   - 죽으면(닿으면) 생존시간 확정. 호스트가 생존현황 집계 → 마지막 생존자 승, 순위=생존시간.
  */
 
+import { t } from '../../core/i18n';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import {
