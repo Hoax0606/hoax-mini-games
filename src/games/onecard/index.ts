@@ -7,6 +7,7 @@
  */
 
 import { randomStartIndex } from '../_shared/turnOrder';
+import { t } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import {
@@ -150,7 +151,7 @@ class OneCardGame implements GameModule {
     const wasCurrent = peerId === this.curPeer();
     this.out.push(peerId);
     this.pendingDraw = 0; this.pendingKind = null;
-    this.lastAction = `${this.nick(peerId)} 나감`;
+    this.lastAction = t('{0} 나감', this.nick(peerId));
     if (wasCurrent) {
       this.setTurn(advanceTurn(this.order, this.currentTurn, this.direction, this.doneSet(), 1));
     }
@@ -354,16 +355,16 @@ class OneCardGame implements GameModule {
       // 스택 누적 — 즉시 뽑지 않고 다음 사람에게 넘김(받아치거나 뽑아야 함)
       this.pendingDraw += kind === 'draw2' ? 2 : 4;
       this.pendingKind = kind;
-      this.lastAction = `${this.nick(from)} ${kind === 'draw2' ? '+2' : '+4'} (누적 ${this.pendingDraw}장!)`;
+      this.lastAction = t('{0} {1} (누적 {2}장!)', this.nick(from), kind === 'draw2' ? '+2' : '+4', this.pendingDraw);
       steps = 1;
     } else if (kind === 'skip') {
-      steps = 2; this.lastAction = `${this.nick(from)} 건너뛰기!`;
+      steps = 2; this.lastAction = t('{0} 건너뛰기!', this.nick(from));
     } else if (kind === 'reverse') {
       this.direction = (this.direction * -1) as 1 | -1;
       steps = this.activeCount() <= 2 ? 2 : 1;
-      this.lastAction = `${this.nick(from)} 방향 전환!`;
+      this.lastAction = t('{0} 방향 전환!', this.nick(from));
     } else {
-      this.lastAction = `${this.nick(from)} 냄`;
+      this.lastAction = t('{0} 냄', this.nick(from));
     }
 
     this.setTurn(advanceTurn(this.order, this.currentTurn, this.direction, set, steps));
@@ -378,7 +379,7 @@ class OneCardGame implements GameModule {
     //   낼 것 없거나 원하면 뽑기더미 다시 눌러 패스.
     if (this.pendingDraw > 0) {
       this.drawCards(from, this.pendingDraw);
-      this.lastAction = `${this.nick(from)} ${this.pendingDraw}장 받음! (내고 반격 가능)`;
+      this.lastAction = t('{0} {1}장 받음! (내고 반격 가능)', this.nick(from), this.pendingDraw);
       this.pendingDraw = 0;
       this.pendingKind = null;
       this.awaitingPostDraw = true; // 턴 유지 — 카드 내거나 패스
@@ -390,7 +391,7 @@ class OneCardGame implements GameModule {
     if (this.awaitingPostDraw) return;
     this.drawCards(from, 1);
     this.setTurn(advanceTurn(this.order, this.currentTurn, this.direction, set, 1));
-    this.lastAction = `${this.nick(from)} 1장 뽑고 넘김`;
+    this.lastAction = t('{0} 1장 뽑고 넘김', this.nick(from));
     this.broadcastAll();
   }
 
@@ -398,7 +399,7 @@ class OneCardGame implements GameModule {
     if (this.phase !== 'playing' || from !== this.curPeer() || !this.awaitingPostDraw) return;
     const set = this.doneSet();
     this.setTurn(advanceTurn(this.order, this.currentTurn, this.direction, set, 1));
-    this.lastAction = `${this.nick(from)} 패스`;
+    this.lastAction = t('{0} 패스', this.nick(from));
     this.broadcastAll();
   }
 
@@ -409,7 +410,7 @@ class OneCardGame implements GameModule {
     const wasCurrent = from === this.curPeer();
     this.out.push(from);
     this.pendingDraw = 0; this.pendingKind = null; // 기권 시 걸린 스택 무효
-    this.lastAction = `${this.nick(from)} 기권`;
+    this.lastAction = t('{0} 기권', this.nick(from));
     if (wasCurrent) {
       this.setTurn(advanceTurn(this.order, this.currentTurn, this.direction, this.doneSet(), 1));
     }
@@ -423,11 +424,11 @@ class OneCardGame implements GameModule {
     const set = this.doneSet();
     if (this.pendingDraw > 0) {
       this.drawCards(from, this.pendingDraw);
-      this.lastAction = `${this.nick(from)} 시간초과 — ${this.pendingDraw}장!`;
+      this.lastAction = t('{0} 시간초과 — {1}장!', this.nick(from), this.pendingDraw);
       this.pendingDraw = 0; this.pendingKind = null;
     } else {
       this.drawCards(from, 1);
-      this.lastAction = `${this.nick(from)} 시간초과 — 1장`;
+      this.lastAction = t('{0} 시간초과 — 1장', this.nick(from));
     }
     this.setTurn(advanceTurn(this.order, this.currentTurn, this.direction, set, 1));
     this.broadcastAll();

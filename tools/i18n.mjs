@@ -116,6 +116,21 @@ const DATA_FILES = new Set([
   'data/changelog.ts',
 ]);
 
+/**
+ * 번역 자체가 필요 없는 곳.
+ *
+ * · 한국어가 규칙인 게임(끝말잇기·폭탄 끝말잇기·꼬들)은 일본어로 보면 목록에서
+ *   아예 빠진다. 일본어 화면에 뜰 일이 없으니 옮길 이유도 없다.
+ * · 지하철 타자의 한국 역 이름은 **직접 쳐야 하는 글자**라 번역하면 게임이 깨진다.
+ *   (일본 노선은 stationsJa.ts 에 따로 있다)
+ */
+const SKIP = [
+  'games/word-chain/',
+  'games/bomb-wordchain/',
+  'games/kordle/',
+  'games/subway-typing/stations.ts',
+];
+
 const files = walk(SRC);
 const used = new Set();
 const todo = new Map(); // file -> [{line, text}]
@@ -125,6 +140,7 @@ for (const f of files) {
   const rel = path.relative(SRC, f).replace(/\\/g, '/');
   // 사전과 i18n 모듈 자신은 세지 않는다 (주석 속 예시까지 잡힌다)
   if (rel.startsWith('data/i18n/') || rel === 'core/i18n.ts') continue;
+  if (SKIP.some((s) => rel.startsWith(s))) continue;
   if (DATA_FILES.has(rel)) {
     for (const lit of literals(src)) {
       if (lit.quote === '`' || !HANGUL.test(lit.text)) continue;

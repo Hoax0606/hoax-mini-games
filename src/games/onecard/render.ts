@@ -11,6 +11,7 @@
 import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
 import { isWild, type Card, type Color } from './rules';
 import type { OneCardPublic } from './netSync';
+import { t } from '../../core/i18n';
 
 const W = 800;
 const H = 400;
@@ -40,7 +41,7 @@ function cardLabel(card: Card): string {
     case 'skip': return '⊘';
     case 'reverse': return '⇄';
     case 'draw2': return '+2';
-    case 'wild': return '색';
+    case 'wild': return t('색');
     case 'wild4': return '+4';
     default: return card.kind; // 숫자
   }
@@ -171,7 +172,7 @@ export class OneCardRenderer {
       ctx.font = `700 12px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('기권', s.x + s.w / 2, s.y + s.h / 2);
+      ctx.fillText(t('기권'), s.x + s.w / 2, s.y + s.h / 2);
     }
 
     if (state.wildPickIndex >= 0) this.drawWildPicker(ctx);
@@ -254,7 +255,7 @@ export class OneCardRenderer {
       ctx.font = `800 12px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`${pub.handCounts[pid] ?? 0}장`, cx, y + 18);
+      ctx.fillText(t('{0}장', pub.handCounts[pid] ?? 0), cx, y + 18);
 
       // 닉네임 (폭 맞춰 말줄임)
       ctx.fillStyle = isTurn ? '#fff' : done ? C.muted : C.text;
@@ -266,17 +267,17 @@ export class OneCardRenderer {
       if (finRank >= 0) {
         ctx.fillStyle = C.muted;
         ctx.font = `700 11px ${FONT}`;
-        ctx.fillText(`${finRank + 1}등`, cx, y + 62);
+        ctx.fillText(t('{0}등', finRank + 1), cx, y + 62);
       } else if (isOut) {
         ctx.fillStyle = C.muted;
         ctx.font = `700 11px ${FONT}`;
-        ctx.fillText('기권', cx, y + 62);
+        ctx.fillText(t('기권'), cx, y + 62);
       } else if (isTurn) {
         ctx.fillStyle = '#fff';
-        ctx.fillText('지금 차례', cx, y + 62);
+        ctx.fillText(t('지금 차례'), cx, y + 62);
       } else if (isNext) {
         ctx.fillStyle = C.mint;
-        ctx.fillText('다음', cx, y + 62);
+        ctx.fillText(t('다음'), cx, y + 62);
       }
 
       // 진행 화살표 (카드 사이)
@@ -311,9 +312,9 @@ export class OneCardRenderer {
     ctx.font = `800 15px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('뽑기', r.x + r.w / 2, r.y + r.h / 2 - 8);
+    ctx.fillText(t('뽑기'), r.x + r.w / 2, r.y + r.h / 2 - 8);
     ctx.font = `600 11px ${FONT}`;
-    ctx.fillText(`${pub.drawPileCount}장`, r.x + r.w / 2, r.y + r.h / 2 + 12);
+    ctx.fillText(t('{0}장', pub.drawPileCount), r.x + r.w / 2, r.y + r.h / 2 + 12);
   }
 
   private drawDiscard(ctx: CanvasRenderingContext2D, pub: OneCardPublic): void {
@@ -338,7 +339,7 @@ export class OneCardRenderer {
     ctx.fillText(pub.direction === 1 ? '↻' : '↺', bx, by + 1);
     ctx.fillStyle = C.muted;
     ctx.font = `700 11px ${FONT}`;
-    ctx.fillText(pub.direction === 1 ? '시계 방향' : '반시계 방향', bx, by + 36);
+    ctx.fillText(pub.direction === 1 ? t('시계 방향') : t('반시계 방향'), bx, by + 36);
   }
 
   // ── 내 손패 (하단, 클릭) ──
@@ -353,7 +354,7 @@ export class OneCardRenderer {
         ctx.font = `700 15px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('관전 중', W / 2, HAND_Y + HAND_CARD_H / 2);
+        ctx.fillText(t('관전 중'), W / 2, HAND_Y + HAND_CARD_H / 2);
         return;
       }
       const rowH = Math.min(26, (HAND_CARD_H + 18) / rows.length);
@@ -423,9 +424,9 @@ export class OneCardRenderer {
     ctx.textBaseline = 'middle';
     let msg: string;
     if (pub.pendingDraw > 0) {
-      msg = mine ? `누적 ${pub.pendingDraw}장` : `${curNick} · 누적 ${pub.pendingDraw}장`;
+      msg = mine ? t('누적 {0}장', pub.pendingDraw) : `${curNick} · ${t('누적 {0}장', pub.pendingDraw)}`;
     } else {
-      msg = mine ? '내 차례' : `${curNick} 차례`;
+      msg = mine ? t('내 차례') : t('{0} 차례', curNick);
     }
     ctx.fillText(msg, W / 2, 118);
   }
@@ -437,7 +438,7 @@ export class OneCardRenderer {
     ctx.font = `800 18px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('색을 골라요', W / 2, H / 2 - 74);
+    ctx.fillText(t('색을 골라요'), W / 2, H / 2 - 74);
     for (const b of this.wildButtons()) {
       ctx.fillStyle = CARD_COLOR[b.color]!;
       this.roundRect(ctx, b.x, b.y, b.w, b.h, 14);
@@ -452,7 +453,7 @@ export class OneCardRenderer {
     ctx.font = `900 30px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('게임 종료!', W / 2, H / 2);
+    ctx.fillText(t('게임 종료!'), W / 2, H / 2);
     void state;
   }
 

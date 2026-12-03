@@ -11,6 +11,7 @@
 
 import { JOKER, JOKER_LABEL, tileLabel, MAX_NUM } from './rules';
 import type { SyncPayload, SyncPlayer } from './netSync';
+import { t } from '../../core/i18n';
 
 export interface DvCallbacks {
   onDraw(): void;
@@ -165,7 +166,7 @@ export class DvRenderer {
     this.root.innerHTML = `
       <div class="dv-others">${others.map((p) => this.oppHTML(p, s)).join('')}</div>
       <div class="dv-mid">
-        <span class="dv-pool">남은 타일 ${s.poolLeft}장</span>
+        <span class="dv-pool">${t('남은 타일 {0}장', s.poolLeft)}</span>
         <span class="dv-timer" id="dv-timer"></span>
       </div>
       <div class="dv-news">${escapeText(this.newsFor(s))}</div>
@@ -194,7 +195,7 @@ export class DvRenderer {
    */
   private newsFor(s: SyncPayload): string {
     if (s.phase === 'place' && s.turnPeerId === this.myId) {
-      return s.myPlacing?.forcedIndex === null ? '조커를 어디에 둘지 정하세요' : '뽑은 타일을 열에 넣으세요';
+      return s.myPlacing?.forcedIndex === null ? t('조커를 어디에 둘지 정하세요') : t('뽑은 타일을 열에 넣으세요');
     }
     return s.news;
   }
@@ -204,28 +205,28 @@ export class DvRenderer {
     const canGuess = s.phase === 'guess' && s.turnPeerId === this.myId && !p.out;
     // 관전자는 내 자리가 없다 — 그때만 닫힌 타일을 '엿보기'로 숨김 없이 보여준다
     const watching = !s.players.some((x) => x.peerId === this.myId);
-    const tiles = p.tiles.map((t, i) => {
+    const tiles = p.tiles.map((tile, i) => {
       const cls = [
-        'dv-tile', t.color,
-        t.revealed ? '' : (watching ? 'peek' : 'hidden'),
-        canGuess && !t.revealed ? 'pickable' : '',
+        'dv-tile', tile.color,
+        tile.revealed ? '' : (watching ? 'peek' : 'hidden'),
+        canGuess && !tile.revealed ? 'pickable' : '',
       ].filter(Boolean).join(' ');
-      const attrs = canGuess && !t.revealed
+      const attrs = canGuess && !tile.revealed
         ? ` data-guess-peer="${escapeAttr(p.peerId)}" data-guess-index="${i}"`
         : '';
-      const btn = `<button class="${cls}"${attrs} ${canGuess && !t.revealed ? '' : 'disabled'}>${tileLabel(t.num)}</button>`;
+      const btn = `<button class="${cls}"${attrs} ${canGuess && !tile.revealed ? '' : 'disabled'}>${tileLabel(tile.num)}</button>`;
       return `<span class="dv-tilecol">${btn}<span class="dv-pos">${i + 1}</span></span>`;
     }).join('');
     return `
       <div class="dv-opp ${isTurn ? 'is-turn' : ''} ${p.out ? 'is-out' : ''}">
         <div class="dv-opp-name">${escapeText(p.nickname)}
-          ${p.out ? '<span class="dv-opp-out">탈락</span>' : ''}</div>
+          ${p.out ? `<span class="dv-opp-out">${t('탈락')}</span>` : ''}</div>
         <div class="dv-row">${tiles}</div>
       </div>`;
   }
 
   private mineHTML(me: SyncPlayer | null, s: SyncPayload): string {
-    if (!me) return '<div class="dv-mine-label">관전 중</div>';
+    if (!me) return `<div class="dv-mine-label">${t('관전 중')}</div>`;
     const placing = s.phase === 'place' && s.turnPeerId === this.myId;
     const revealing = s.phase === 'reveal' && s.turnPeerId === this.myId;
     // 자리가 정해진 숫자 타일이면 그 자리만 노랑으로 표시, 조커면 모든 자리가 버튼
@@ -233,29 +234,29 @@ export class DvRenderer {
     const freePlacing = placing && fixedAt === null;
 
     const slot = (i: number): string => {
-      if (freePlacing) return `<button class="dv-slot" data-slot="${i}" title="여기에 넣기"></button>`;
-      if (fixedAt === i) return `<span class="dv-slot fixed" title="여기에 들어가요"></span>`;
+      if (freePlacing) return `<button class="dv-slot" data-slot="${i}" title="${t('여기에 넣기')}"></button>`;
+      if (fixedAt === i) return `<span class="dv-slot fixed" title="${t('여기에 들어가요')}"></span>`;
       return '';
     };
 
     const parts: string[] = [];
-    me.tiles.forEach((t, i) => {
+    me.tiles.forEach((tile, i) => {
       parts.push(slot(i));
       // 내 타일은 숫자가 항상 보인다 — 그래서 이미 공개된 걸 구분할 방법이 없었다.
       // 어떤 게 남은 무기인지 세야 하니 표시가 필요하다.
-      const cls = ['dv-tile', t.color, t.revealed ? 'is-open' : '',
-        revealing && !t.revealed ? 'pickable' : ''].filter(Boolean).join(' ');
-      const attrs = revealing && !t.revealed ? ` data-reveal="${i}"` : '';
-      parts.push(`<span class="dv-tile-wrap"><button class="${cls}"${attrs} ${revealing && !t.revealed ? '' : 'disabled'}>${tileLabel(t.num)}</button>${t.revealed ? '<span class="dv-open-mark">공개</span>' : ''}</span>`);
+      const cls = ['dv-tile', tile.color, tile.revealed ? 'is-open' : '',
+        revealing && !tile.revealed ? 'pickable' : ''].filter(Boolean).join(' ');
+      const attrs = revealing && !tile.revealed ? ` data-reveal="${i}"` : '';
+      parts.push(`<span class="dv-tile-wrap"><button class="${cls}"${attrs} ${revealing && !tile.revealed ? '' : 'disabled'}>${tileLabel(tile.num)}</button>${tile.revealed ? `<span class="dv-open-mark">${t('공개')}</span>` : ''}</span>`);
     });
     parts.push(slot(me.tiles.length));
 
     const drawn = s.myDrawn
-      ? `<div class="dv-drawn">뽑은 타일
+      ? `<div class="dv-drawn">${t('뽑은 타일')}
            <span class="dv-tile ${s.myDrawn.color}">${tileLabel(s.myDrawn.num)}</span></div>`
       : '';
     return `
-      <div class="dv-mine-label">내 타일</div>
+      <div class="dv-mine-label">${t('내 타일')}</div>
       <div class="dv-row">${parts.join('')}</div>
       ${drawn}`;
   }
@@ -269,36 +270,36 @@ export class DvRenderer {
         // 시작 직후(turnStartedAt===0)의 place 는 조커를 받은 사람에게만 생긴다.
         // 이름을 부르면 누가 조커를 들고 있는지 알려주는 꼴이라 그때만 뭔뛛게 둔다.
         return s.turnStartedAt === 0
-          ? `<div class="dv-mine-label">타일을 정리하는 중이에요</div>`
-          : `<div class="dv-mine-label">${escapeText(who)} 님이 타일을 놓는 중이에요</div>`;
+          ? `<div class="dv-mine-label">${t('타일을 정리하는 중이에요')}</div>`
+          : `<div class="dv-mine-label">${t('{0} 님이 타일을 놓는 중이에요', escapeText(who))}</div>`;
       }
-      return `<div class="dv-mine-label">${escapeText(who)} 님 차례예요</div>`;
+      return `<div class="dv-mine-label">${t('{0} 님 차례예요', escapeText(who))}</div>`;
     }
     switch (s.phase) {
       case 'draw':
-        return `<div class="dv-actions"><button class="dv-btn" id="dv-draw">타일 뽑기</button></div>`;
+        return `<div class="dv-actions"><button class="dv-btn" id="dv-draw">${t('타일 뽑기')}</button></div>`;
       case 'place': {
         const pl = s.myPlacing;
         if (!pl) return '';
         if (pl.forcedIndex === null) {
-          return `<div class="dv-mine-label">조커를 넣을 자리를 고르세요</div>`;
+          return `<div class="dv-mine-label">${t('조커를 넣을 자리를 고르세요')}</div>`;
         }
         // 숫자 타일 — 자리는 규칙으로 정해져 있으니 확인만 받는다
         return `<div class="dv-actions">
-          <span class="dv-drawn">놓을 타일
+          <span class="dv-drawn">${t('놓을 타일')}
             <span class="dv-tile ${pl.color}">${tileLabel(pl.num)}</span></span>
-          <button class="dv-btn" id="dv-place-ok">여기에 넣기</button>
+          <button class="dv-btn" id="dv-place-ok">${t('여기에 넣기')}</button>
         </div>`;
       }
       case 'guess':
-        return `<div class="dv-mine-label">상대 타일을 눌러 숫자를 맞혀보세요</div>`;
+        return `<div class="dv-mine-label">${t('상대 타일을 눌러 숫자를 맞혀보세요')}</div>`;
       case 'continue':
         return `<div class="dv-actions">
-          <button class="dv-btn" id="dv-go">계속 맞히기</button>
-          <button class="dv-btn ghost" id="dv-stop">멈추기</button>
+          <button class="dv-btn" id="dv-go">${t('계속 맞히기')}</button>
+          <button class="dv-btn ghost" id="dv-stop">${t('멈추기')}</button>
         </div>`;
       case 'reveal':
-        return `<div class="dv-mine-label">공개할 내 타일을 고르세요</div>`;
+        return `<div class="dv-mine-label">${t('공개할 내 타일을 고르세요')}</div>`;
       default:
         return '';
     }
@@ -335,7 +336,7 @@ export class DvRenderer {
     if (!el || !s) return;
     if (s.turnLimit <= 0 || s.phase === 'done') { el.textContent = ''; return; }
     const left = Math.max(0, s.turnLimit - Math.floor((Date.now() - s.turnStartedAt) / 1000));
-    el.textContent = `${left}초`;
+    el.textContent = t('{0}초', left);
     el.classList.toggle('urgent', left <= 5);
   }
 
@@ -348,17 +349,17 @@ export class DvRenderer {
     back.className = 'dv-pad-back';
     back.innerHTML = `
       <div class="dv-pad">
-        <div class="dv-pad-title">${escapeText(who)} 님의 ${position}번째 타일은?</div>
+        <div class="dv-pad-title">${t('{0} 님의 {1}번째 타일은?', escapeText(who), position)}</div>
         <div class="dv-pad-grid">
           ${nums.map((n) => `<button data-num="${n}">${n}</button>`).join('')}
           <button data-num="${JOKER}">${JOKER_LABEL}</button>
         </div>
-        <button class="dv-btn ghost dv-pad-cancel" data-cancel>취소</button>
+        <button class="dv-btn ghost dv-pad-cancel" data-cancel>${t('취소')}</button>
       </div>`;
     back.addEventListener('click', (e) => {
-      const t = e.target as HTMLElement;
-      if (t === back || t.hasAttribute('data-cancel')) { this.closePad(); return; }
-      const num = t.getAttribute('data-num');
+      const el = e.target as HTMLElement;
+      if (el === back || el.hasAttribute('data-cancel')) { this.closePad(); return; }
+      const num = el.getAttribute('data-num');
       if (num === null) return;
       this.closePad();
       pick(Number(num));

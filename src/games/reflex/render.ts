@@ -18,6 +18,7 @@
  */
 
 import { fitContain } from '../_shared/canvasFit';
+import { t } from '../../core/i18n';
 
 const CANVAS_W = 800;
 const CANVAS_H = 400;
@@ -60,10 +61,10 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** 반응속도 등급 — ms별 라벨 + 색 (빠를수록 화려) */
 function speedTier(ms: number): { label: string; color: string } {
-  if (ms < 180) return { label: '⚡ 번개!', color: COLORS.gold };
-  if (ms < 250) return { label: '아주 빠름', color: COLORS.goStroke };
-  if (ms < 350) return { label: '좋아요', color: COLORS.resultStroke };
-  return { label: '느긋', color: COLORS.waitStroke };
+  if (ms < 180) return { label: `⚡ ${t('번개!')}`, color: COLORS.gold };
+  if (ms < 250) return { label: t('아주 빠름'), color: COLORS.goStroke };
+  if (ms < 350) return { label: t('좋아요'), color: COLORS.resultStroke };
+  return { label: t('느긋'), color: COLORS.waitStroke };
 }
 
 /** 현재 라운드 상태. index.ts 의 Phase 와 매칭 */
@@ -186,13 +187,13 @@ export class ReflexRenderer {
 
     // 오른쪽: 내 평균 필 (오른쪽 끝 정렬)
     const avgText = state.myAvgMs > 0 ? `${Math.round(state.myAvgMs)}ms` : '—';
-    const avgW = this.statPillWidth('평균', avgText);
+    const avgW = this.statPillWidth(t('평균'), avgText);
     const avgX = CANVAS_W - 24 - avgW;
-    this.drawStatPill(avgX, y, '평균', avgText, false);
+    this.drawStatPill(avgX, y, t('평균'), avgText, false);
 
     // 실격 — 평균 필 아래, 오른쪽 끝 정렬된 빨간 칩 (떠다니지 않게)
     if (state.myFoulCount > 0) {
-      const label = `✕ 실격 ${state.myFoulCount}`;
+      const label = `✕ ${t('실격 {0}', state.myFoulCount)}`;
       ctx.font = `800 11px ${FONT}`;
       const cw = ctx.measureText(label).width + 22;
       const ch = 22;
@@ -341,19 +342,19 @@ export class ReflexRenderer {
       case 'idle': {
         ctx.fillStyle = '#fff';
         ctx.font = `800 20px ${FONT}`;
-        ctx.fillText('시작', cx, cy);
+        ctx.fillText(t('시작'), cx, cy);
         break;
       }
       case 'waiting': {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
         ctx.font = `800 24px ${FONT}`;
-        ctx.fillText('준비', cx, cy);
+        ctx.fillText(t('준비'), cx, cy);
         break;
       }
       case 'go': {
         ctx.fillStyle = '#fff';
         ctx.font = `900 46px ${FONT}`;
-        ctx.fillText('지금!', cx, cy);
+        ctx.fillText(t('지금!'), cx, cy);
         break;
       }
       case 'result': {
@@ -373,19 +374,19 @@ export class ReflexRenderer {
         ctx.font = `900 34px ${FONT}`;
         ctx.fillText('✕', cx, cy - 30);
         ctx.font = `900 24px ${FONT}`;
-        ctx.fillText('너무 빨라요', cx, cy + 4);
+        ctx.fillText(t('너무 빨라요'), cx, cy + 4);
         ctx.font = `700 12px ${FONT}`;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.fillText('실격', cx, cy + 30);
+        ctx.fillText(t('실격'), cx, cy + 30);
         break;
       }
       case 'done': {
         ctx.fillStyle = '#fff';
         ctx.font = `800 20px ${FONT}`;
-        ctx.fillText('완료!', cx, cy - 20);
+        ctx.fillText(t('완료!'), cx, cy - 20);
         ctx.font = `900 28px ${FONT}`;
         ctx.fillText(
-          phase.finalAvgMs > 0 ? `평균 ${Math.round(phase.finalAvgMs)}ms` : '모두 실격',
+          phase.finalAvgMs > 0 ? t('평균 {0}ms', Math.round(phase.finalAvgMs)) : t('모두 실격'),
           cx, cy + 10,
         );
         break;
