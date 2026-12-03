@@ -13,7 +13,7 @@
  *   공백/대소문자 무시한 정확 일치. 한글이라 대소문자는 무관하지만 영문 섞일 때 대비.
  */
 
-import { t } from '../../core/i18n';
+import { t, answerForms } from '../../core/i18n';
 
 export type GamePhase =
   /** 출제자가 후보 단어 고르는 중 */
@@ -114,10 +114,17 @@ export function pickNextDrawer(game: DrawQuizGame): PlayerMeta | null {
   return candidates[0] ?? null;
 }
 
-/** 정답 판정 — 공백 제거 + 소문자화 후 정확 일치 */
+/**
+ * 정답 판정 — 공백 제거 + 소문자화 후 정확 일치.
+ *
+ * 제시어는 보는 사람 언어로 뜨는데 판정은 호스트 혼자 한다. 그래서 한국어
+ * 원문과 일본어 번역을 **둘 다** 받아준다 — 안 그러면 일본어로 보는 사람은
+ * 제대로 쳐도 영영 못 맞힌다.
+ */
 export function isCorrectGuess(guess: string, answer: string): boolean {
   const norm = (s: string): string => s.replace(/\s+/g, '').toLowerCase();
-  return norm(guess) === norm(answer);
+  const g = norm(guess);
+  return answerForms(answer).some((a) => norm(a) === g);
 }
 
 /**

@@ -674,7 +674,7 @@ class StoryDrawGameModule implements GameModule {
         body = `<div class="sd-vstage">
           <div class="sd-cover-box">
             <div class="sd-cover-who">${t('{0} 님의 이야기', escapeHtml(book.ownerNickname))}</div>
-            <div class="sd-cover-ttl">"${escapeHtml(book.prompt)}"</div>
+            <div class="sd-cover-ttl">「${escapeHtml(t(book.prompt))}」</div>
           </div>
         </div>`;
       } else {

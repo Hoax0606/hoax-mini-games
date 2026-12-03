@@ -1022,7 +1022,7 @@ class DrawQuizGameModule implements GameModule {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'dq-candidate-btn dq-choose-word';
-            b.innerHTML = `${icon('dice', { size: 22, hue: '#9c7aeb' })}<span>${given.word}</span>`;
+            b.innerHTML = `${icon('dice', { size: 22, hue: '#9c7aeb' })}<span>${t(given.word)}</span>`;
             b.title = t('주어진 단어로 그리기');
             b.addEventListener('click', () => this.chooseGivenWord(0));
             wrap.appendChild(b);

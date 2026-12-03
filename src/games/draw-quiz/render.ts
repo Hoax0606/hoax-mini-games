@@ -418,7 +418,7 @@ export class DrawQuizRenderer {
     ctx.fillText('정답은', cx, DRAW_H / 2 - 36);
     ctx.fillStyle = COLORS.accent;
     ctx.font = `900 44px ${FONT}`;
-    ctx.fillText(state.revealedWord, cx, DRAW_H / 2 + 8);
+    ctx.fillText(t(state.revealedWord), cx, DRAW_H / 2 + 8);
 
     if (state.game.phase === 'ended') {
       ctx.fillStyle = '#fff';
@@ -486,9 +486,9 @@ export class DrawQuizRenderer {
     ctx.fillStyle = COLORS.textMain;
     ctx.font = `900 20px ${FONT}`;
     if (game.phase === 'round_result' || game.phase === 'ended') {
-      ctx.fillText(state.revealedWord ?? '', ringCx, wordY + 24);
+      ctx.fillText(t(state.revealedWord ?? ''), ringCx, wordY + 24);
     } else if (isDrawer && game.currentWord) {
-      ctx.fillText(game.currentWord, ringCx, wordY + 24);
+      ctx.fillText(t(game.currentWord), ringCx, wordY + 24);
     } else if (game.phase === 'drawing') {
       // 마스킹 단어 — '*' 는 _, 시간 임박에 공개된 글자는 그대로 표시
       const masked = [...game.currentWord].map((c) => (c === '*' ? '_' : c)).join(' ');

@@ -117,6 +117,11 @@ const DATA_FILES = new Set([
   'games/blue-marble/rules.ts',
   'games/werewolf/rules.ts',
   'games/avalon/rules.ts',
+  // 제시어 — 순수 데이터. 보여주는 쪽에서 t() 를 씌우고, 정답 판정은
+  // answerForms 가 원문과 번역을 둘 다 받아준다.
+  'games/liar-game/words.ts',
+  'games/draw-quiz/words.ts',
+  'games/story-draw/prompts.ts',
 ]);
 
 /**

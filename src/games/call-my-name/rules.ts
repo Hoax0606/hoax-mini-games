@@ -8,7 +8,7 @@
  * 진행(차례·정답 판정·순위)만 여기서 관리하고 대화는 채팅에 맡긴다.
  */
 
-import { t } from '../../core/i18n';
+import { t, answerForms } from '../../core/i18n';
 import { CATEGORIES } from '../liar-game/words';
 
 /**
@@ -90,7 +90,9 @@ export function pickWords(themeKey: string, count: number): string[] {
  */
 export function isCorrect(guess: string, answer: string): boolean {
   const norm = (s: string): string => s.replace(/\s+/g, '').trim();
-  return norm(guess) === norm(answer) && norm(guess).length > 0;
+  const g = norm(guess);
+  // 한국어 원문과 일본어 번역을 둘 다 받아준다 (판정은 호스트 혼자 하니까)
+  return g.length > 0 && answerForms(answer).some((a) => norm(a) === g);
 }
 
 /**

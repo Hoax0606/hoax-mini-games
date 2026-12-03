@@ -27,6 +27,8 @@ const KEY = 'hoax:lang';
 
 let current: Lang = 'ko';
 let dict: Record<string, string> | null = null;
+/** 일본어 사전 원본. 보는 언어와 상관없이 들고 있다 (answerForms 가 쓴다) */
+let jaDict: Record<string, string> | null = null;
 
 function detect(): Lang {
   try {
@@ -47,18 +49,33 @@ export function getLang(): Lang {
 /**
  * 부팅 때 딱 한 번. 첫 화면을 그리기 **전에** 끝나야 한다 —
  * 사전이 늦게 오면 한국어로 한 번 그렸다가 바뀌는 게 보인다.
+ *
+ * 사전은 **언어와 상관없이** 받아둔다. 한국어로 보는 사람에게도 필요한 이유는
+ * `answerForms` 때문이다 — 그림 퀴즈처럼 정답을 쳐서 맞히는 게임에서,
+ * 한국어로 보는 방장이 일본어로 보는 친구의 답을 판정해야 한다.
  */
 export async function initI18n(): Promise<void> {
   current = detect();
-  if (current === 'ja') {
-    try {
-      dict = (await import('../data/i18n/ja')).JA;
-    } catch {
-      // 사전을 못 받아도 한국어로는 멀쩡히 돌아간다. 화면이 안 뜨는 것보단 낫다
-      dict = null;
-    }
+  try {
+    jaDict = (await import('../data/i18n/ja')).JA;
+  } catch {
+    // 사전을 못 받아도 한국어로는 멀쩡히 돌아간다. 화면이 안 뜨는 것보단 낫다
+    jaDict = null;
   }
+  dict = current === 'ja' ? jaDict : null;
   document.documentElement.lang = current;
+}
+
+/**
+ * 정답으로 받아줄 표기들 — 한국어 원문과 일본어 번역.
+ *
+ * 제시어는 보는 사람 언어로 뜨는데 판정은 한 곳(호스트)에서 한다. 둘의 언어가
+ * 다르면 아무리 제대로 쳐도 영영 못 맞히게 되므로, 양쪽 표기를 다 받아준다.
+ * 방 안에 한국어와 일본어가 섞여 있어도 각자 자기 화면에 보이는 대로 치면 된다.
+ */
+export function answerForms(ko: string): string[] {
+  const ja = jaDict ? jaDict[ko] : '';
+  return ja && ja !== ko ? [ko, ja] : [ko];
 }
 
 /**
