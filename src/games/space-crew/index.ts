@@ -170,9 +170,9 @@ export function createSpaceCrew(): GameModule {
 
   function onPickTask(from: string, index: number): void {
     if (phase !== 'pick' || from !== turnPeerId) return;
-    const t = taskPool[index];
-    if (!t) return;
-    t.ownerId = from;
+    const task = taskPool[index];
+    if (!task) return;
+    task.ownerId = from;
     taskPool.splice(index, 1);
     news = t('{0} 님이 임무를 맡았어요', nickOf(from));
     advancePicker();

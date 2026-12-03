@@ -394,14 +394,14 @@ export interface TollInfo { base: number; parts: TollPart[]; total: number; }
 
 /** 통행료 상세 계산 (모든 배수는 곱연산으로 중첩). 소유자 없거나 본인이면 0. */
 export function tollBreakdown(state: BMState, tile: number, byPeerId: string): TollInfo {
-  const t = BOARD[tile];
+  const sq = BOARD[tile];
   const o = state.owner[tile];
   if (o === undefined || o === byPeerId) return { base: 0, parts: [], total: 0 };
   if ((state.blackout[tile] ?? 0) > 0) return { base: 0, parts: [{ label: t('정전 — 통행료 0'), mul: 0 }], total: 0 };
   const parts: TollPart[] = [];
-  if (t.type === 'island') {
-    const base = Math.round(t.price * 0.5);
-    if (t.spot === 'island') {
+  if (sq.type === 'island') {
+    const base = Math.round(sq.price * 0.5);
+    if (sq.spot === 'island') {
       // 섬(파랑): 보유 섬 수에 따라 1개×1·2개×2·3개×4
       const n = seaIslandCount(state, o);
       const mul = Math.pow(2, Math.max(0, n - 1));
@@ -413,9 +413,9 @@ export function tollBreakdown(state: BMState, tile: number, byPeerId: string): T
     if (v > 1) parts.push({ label: t('해변 방문 ×{0}', v), mul: v });
     return { base, parts, total: Math.round(base * v) };
   }
-  if (t.type === 'city') {
+  if (sq.type === 'city') {
     const arr = state.builds[tile] ?? [];
-    const base = Math.round(t.price * (BASE_TOLL_MUL + arr.reduce((s, k) => s + buildMeta(k).tollMul, 0)));
+    const base = Math.round(sq.price * (BASE_TOLL_MUL + arr.reduce((s, k) => s + buildMeta(k).tollMul, 0)));
     let total = base;
     const cm = colorMonopolyMul(state, tile, o);
     if (cm > 1) { parts.push({ label: t('컬러 독점 ×{0}', cm), mul: cm }); total *= cm; }
