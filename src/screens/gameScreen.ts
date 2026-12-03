@@ -15,6 +15,7 @@ import { sound } from '../core/sound';
 import { escapeHtml } from '../ui/escape';
 import { showReconnectOverlay, hideReconnectOverlay } from '../ui/reconnectOverlay';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 import { showGameHelp } from '../ui/helpDialog';
 import { visibleChoices } from '../ui/gamePicker';
 import { showConfirm } from '../ui/confirm';
@@ -39,8 +40,8 @@ function paintSpectatorInfo(root: HTMLElement, lines: SpectatorLine[]): void {
   }
   box.classList.toggle('is-folded', folded);
   box.innerHTML = `
-    <button class="spec-info-title" type="button" title="접기 / 펼치기">
-      ${icon('eye', { size: 13, hue: '#9db4d6' })} 관전자만 보여요
+    <button class="spec-info-title" type="button" title="${t('접기 / 펼치기')}">
+      ${icon('eye', { size: 13, hue: '#9db4d6' })} ${t('관전자만 보여요')}
       <span class="spec-info-fold">${folded ? '▴' : '▾'}</span>
     </button>
     ${lines.map((l) => `
@@ -123,7 +124,7 @@ function playStartCountdown(parent: HTMLElement, seconds: number): Promise<void>
         numEl.classList.add('animate');
         setTimeout(tick, 1000);
       } else {
-        numEl.textContent = '시작!';
+        numEl.textContent = t('시작!');
         numEl.classList.remove('animate');
         void numEl.offsetWidth;
         numEl.classList.add('animate', 'is-go');
@@ -153,14 +154,14 @@ function buildHeaderHTML(args: {
   return `
     <div class="game-header">
       <div class="game-header-left">
-        <button class="game-leave-btn" id="leave-btn" title="나가기" aria-label="나가기">
-          ${icon('exit', { size: 16, hue: '#ad2f3c' })}<span>나가기</span>
+        <button class="game-leave-btn" id="leave-btn" title="${t('나가기')}" aria-label="${t('나가기')}">
+          ${icon('exit', { size: 16, hue: '#ad2f3c' })}<span>${t('나가기')}</span>
         </button>
       </div>
 
       <div class="game-title-center">
-        ${args.spectator ? `<span class="game-title-spectator">${icon('eye', { size: 15, hue: '#9db4d6' })} 관전 중</span>` : ''}
-        <span class="game-title-name">${escapeHtml(args.gameName)}</span>
+        ${args.spectator ? `<span class="game-title-spectator">${icon('eye', { size: 15, hue: '#9db4d6' })} ${t('관전 중')}</span>` : ''}
+        <span class="game-title-name">${escapeHtml(t(args.gameName))}</span>
         ${args.optionSummary ? `<span class="game-title-opt">${escapeHtml(args.optionSummary)}</span>` : ''}
         <div class="game-score" id="game-score" style="display:none">
           <span class="game-score-home" id="score-home">0</span>
@@ -170,8 +171,8 @@ function buildHeaderHTML(args: {
       </div>
 
       <div class="game-room-info">
-        <button class="game-menu-btn" id="game-help-btn" title="도움말" aria-label="도움말">${icon('question', { size: 18, hue: '#2a9488' })}</button>
-        <button class="game-menu-btn" id="game-menu-btn" title="게임 설정 (Esc)" aria-label="게임 설정">${icon('settings', { size: 18, hue: '#9a86c0' })}</button>
+        <button class="game-menu-btn" id="game-help-btn" title="${t('도움말')}" aria-label="${t('도움말')}">${icon('question', { size: 18, hue: '#2a9488' })}</button>
+        <button class="game-menu-btn" id="game-menu-btn" title="${t('게임 설정 (Esc)')}" aria-label="${t('게임 설정')}">${icon('settings', { size: 18, hue: '#9a86c0' })}</button>
       </div>
     </div>
 
@@ -190,8 +191,8 @@ function buildHeaderHTML(args: {
     <div class="game-pause-overlay" id="game-pause-overlay" hidden>
       <div class="game-pause-card">
         <div class="game-pause-icon">${icon('pause', { size: 44, hue: '#9a86c0' })}</div>
-        <div class="game-pause-title" id="pause-title">일시정지</div>
-        <div class="game-pause-sub">다시 시작될 때까지 기다려 주세요</div>
+        <div class="game-pause-title" id="pause-title">${t('일시정지')}</div>
+        <div class="game-pause-sub">${t('다시 시작될 때까지 기다려 주세요')}</div>
       </div>
     </div>
   `;
@@ -202,7 +203,7 @@ function showPauseOverlay(el: HTMLElement, byNickname: string): void {
   const overlay = el.querySelector<HTMLDivElement>('#game-pause-overlay');
   const title = el.querySelector<HTMLDivElement>('#pause-title');
   if (!overlay || !title) return;
-  title.textContent = `${byNickname} 님이 잠시 멈췄어요`;
+  title.textContent = t('{0} 님이 잠시 멈췄어요', byNickname);
   overlay.hidden = false;
 }
 
@@ -219,26 +220,26 @@ function buildGameMenuModalHTML(): string {
   return `
     <div class="game-menu-overlay" id="game-menu-overlay" hidden>
       <div class="game-menu-card">
-        <div class="game-menu-title">${icon('settings', { size: 22, hue: '#9a86c0' })} 게임 설정</div>
+        <div class="game-menu-title">${icon('settings', { size: 22, hue: '#9a86c0' })} ${t('게임 설정')}</div>
 
         <div class="slider-row">
-          <span class="slider-label">${icon('volume', { size: 18, hue: '#5b9dff' })} 마스터 볼륨</span>
+          <span class="slider-label">${icon('volume', { size: 18, hue: '#5b9dff' })} ${t('마스터 볼륨')}</span>
           <input type="range" class="slider" id="gm-vol" min="0" max="100" value="70" />
           <span class="slider-value" id="gm-vol-val">70</span>
         </div>
 
         <div class="toggle-row">
-          <span class="toggle-label">${icon('music', { size: 18, hue: '#a06bff' })} 배경음악 (BGM)</span>
+          <span class="toggle-label">${icon('music', { size: 18, hue: '#a06bff' })} ${t('배경음악 (BGM)')}</span>
           <div class="toggle" id="gm-bgm-toggle"></div>
         </div>
 
         <div class="toggle-row">
-          <span class="toggle-label">${icon('bell', { size: 18, hue: '#ff9838' })} 효과음 (SFX)</span>
+          <span class="toggle-label">${icon('bell', { size: 18, hue: '#ff9838' })} ${t('효과음 (SFX)')}</span>
           <div class="toggle" id="gm-sfx-toggle"></div>
         </div>
 
         <button class="btn btn-primary btn-block" id="gm-close" style="margin-top: 16px;">
-          계속하기
+          ${t('계속하기')}
         </button>
       </div>
     </div>
@@ -253,12 +254,12 @@ function buildExitChoiceHTML(): string {
   return `
     <div class="game-menu-overlay" id="exit-choice-overlay" hidden>
       <div class="game-menu-card">
-        <div class="game-menu-title">${icon('exit', { size: 20, hue: '#ad2f3c' })} 나가기</div>
+        <div class="game-menu-title">${icon('exit', { size: 20, hue: '#ad2f3c' })} ${t('나가기')}</div>
         <div class="exit-choice-list">
-          <button class="btn exit-choice-btn" id="exit-lobby">${icon('sofa', { size: 20, hue: '#9c7aeb' })}<span>대기실로 이동</span></button>
-          <button class="btn exit-choice-btn" id="exit-room">${icon('home', { size: 20, hue: '#9c7aeb' })}<span>메인으로</span></button>
+          <button class="btn exit-choice-btn" id="exit-lobby">${icon('sofa', { size: 20, hue: '#9c7aeb' })}<span>${t('대기실로 이동')}</span></button>
+          <button class="btn exit-choice-btn" id="exit-room">${icon('home', { size: 20, hue: '#9c7aeb' })}<span>${t('메인으로')}</span></button>
         </div>
-        <button class="exit-cancel-round" id="exit-cancel" title="취소" aria-label="취소">${icon('xmark', { size: 22, hue: '#3a2a3a' })}</button>
+        <button class="exit-cancel-round" id="exit-cancel" title="${t('취소')}" aria-label="${t('취소')}">${icon('xmark', { size: 22, hue: '#3a2a3a' })}</button>
       </div>
     </div>
   `;
@@ -385,8 +386,8 @@ function mountBossKey(onShow?: () => void, onHide?: () => void): BossKeyHandle {
   el.innerHTML = `
     <div class="boss-inner">
       <div class="boss-spinner">${'<span></span>'.repeat(8)}</div>
-      <div class="boss-title">업데이트를 구성하는 중 30% 완료</div>
-      <div class="boss-sub">컴퓨터를 끄지 마세요.</div>
+      <div class="boss-title">${t('업데이트를 구성하는 중 30% 완료')}</div>
+      <div class="boss-sub">${t('컴퓨터를 끄지 마세요.')}</div>
     </div>
   `;
   document.body.appendChild(el);
@@ -547,7 +548,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
       publishCount();
 
       const hostNickname = roomState.hostNickname;
-      const guestNickname = roomState.guestNickname ?? '상대';
+      const guestNickname = roomState.guestNickname ?? t('상대');
       const optionSummary = buildOptionSummary(roomState.gameId, roomState.roomOptions);
       // 말을 섞으면 성립하지 않는 게임(더 마인드)은 게임 화면에서 채팅을 아예 안 만든다.
       // 대기실/결과 화면 채팅은 그대로 — 게임 도는 동안만 막는 것.
@@ -833,7 +834,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           return;
         }
 
-        alert('상대가 게임을 나갔어요');
+        alert(t('상대가 게임을 나갔어요'));
         router.reset(() => createMenuScreen());
       };
 
@@ -928,7 +929,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           console.error('[gameScreen/host] failed to start game', err);
           // 배포 직후 낡은 탭이면 게임 파일을 못 찾는다 — 묻지 말고 새로고침해서 살린다
           if (isStaleBuild(err) && recoverFromStaleBuild()) return;
-          alert('게임을 시작할 수 없어요');
+          alert(t('게임을 시작할 수 없어요'));
           router.reset(() => createMenuScreen());
         }
       })();
@@ -1005,7 +1006,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
       // 내 닉네임은 roomState.players 에서 내 peerId 로 찾은 값을 써야 정확하다.
       //   (roomState.guestNickname 은 players[1] = "첫 게스트" 만 가리키는 2인 호환 필드라,
       //    3인+ 게임에서 둘째 게스트부터 채팅/표시 이름이 첫 게스트 것으로 잘못 나오던 버그.)
-      const guestNickname = mySelf?.nickname ?? (isSpectator ? '관전자' : storage.getNickname());
+      const guestNickname = mySelf?.nickname ?? (isSpectator ? t('관전자') : storage.getNickname());
       const optionSummary = buildOptionSummary(roomState.gameId, roomState.roomOptions);
       // 말을 섞으면 성립하지 않는 게임(더 마인드)은 게임 화면에서 채팅을 아예 안 만든다.
       // 대기실/결과 화면 채팅은 그대로 — 게임 도는 동안만 막는 것.
@@ -1174,16 +1175,16 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
       guest.onDisconnect = () => {
         hideReconnectOverlay();
         // 관전자는 그냥 나감. 플레이어는 방장 이양 시도(게임 중단 → 새 방장 대기실로 전원 이동).
-        if (isSpectator) { alert('방이 닫혔어요'); router.reset(() => createMenuScreen()); return; }
+        if (isSpectator) { alert(t('방이 닫혔어요')); router.reset(() => createMenuScreen()); return; }
         closeOnDispose = false; // 이양 시 guest 를 닫으면 안 됨(승격/재연결에 재활용)
-        attemptHostMigration(guest, roomState, () => { alert('방장이 게임을 나갔어요'); router.reset(() => createMenuScreen()); });
+        attemptHostMigration(guest, roomState, () => { alert(t('방장이 게임을 나갔어요')); router.reset(() => createMenuScreen()); });
       };
 
       leaveBtn.addEventListener('click', async () => {
         const ok = await showConfirm({
-          title: '게임을 나갈까요?',
-          message: '게임만 나가는 게 아니라 방에서도 나가요.',
-          confirmLabel: '나가기',
+          title: t('게임을 나갈까요?'),
+          message: t('게임만 나가는 게 아니라 방에서도 나가요.'),
+          confirmLabel: t('나가기'),
           danger: true,
         });
         if (ok) router.reset(() => createMenuScreen());
@@ -1263,7 +1264,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           console.error('[gameScreen/guest] failed to start game', err);
           // 배포 직후 낡은 탭이면 게임 파일을 못 찾는다 — 묻지 말고 새로고침해서 살린다
           if (isStaleBuild(err) && recoverFromStaleBuild()) return;
-          alert('게임을 시작할 수 없어요');
+          alert(t('게임을 시작할 수 없어요'));
           router.reset(() => createMenuScreen());
         }
       })();

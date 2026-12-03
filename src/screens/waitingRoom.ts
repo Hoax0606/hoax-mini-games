@@ -21,6 +21,7 @@ import {
 import { escapeHtml } from '../ui/escape';
 import { showReconnectOverlay, hideReconnectOverlay } from '../ui/reconnectOverlay';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 import { showGameHelp } from '../ui/helpDialog';
 
 /**
@@ -48,8 +49,8 @@ import { showGameHelp } from '../ui/helpDialog';
  */
 function roomVisibilityBadge(isPrivate: boolean): string {
   return isPrivate
-    ? `<span class="public-room-badge is-locked room-vis">${icon('lock', { size: 13 })} 비공개</span>`
-    : `<span class="public-room-badge is-waiting room-vis">${icon('globe', { size: 13 })} 공개</span>`;
+    ? `<span class="public-room-badge is-locked room-vis">${icon('lock', { size: 13 })} ${t('비공개')}</span>`
+    : `<span class="public-room-badge is-waiting room-vis">${icon('globe', { size: 13 })} ${t('공개')}</span>`;
 }
 
 /**
@@ -68,20 +69,20 @@ function renderParticipantsHTML(
   const watchers = players.filter((p) => p.role === 'spectator');
 
   const cells = seated.map((p) => {
-    const badgeText = p.isHost ? '방장' : '손님';
+    const badgeText = p.isHost ? t('방장') : t('손님');
     // 배지 색은 아래 hostCls(.participant-host / .participant-guest)가 결정한다.
     const hostCls = p.isHost ? 'participant-host' : 'participant-guest';
     const isMe = myPeerId !== null && p.peerId === myPeerId;
     const nameHtml = isMe
-      ? `${escapeHtml(p.nickname)} <span class="participant-you">(나)</span>`
+      ? `${escapeHtml(p.nickname)} <span class="participant-you">${t('(나)')}</span>`
       : escapeHtml(p.nickname);
     // 게스트 준비 배지 — 준비 완료일 때만 표시(방장/미준비는 표시 안 함)
     const readyTag = !p.isHost && p.ready
-      ? `<span class="participant-ready is-ready">준비</span>`
+      ? `<span class="participant-ready is-ready">${t('준비')}</span>`
       : '';
     // 방장 화면에서만, 방장 본인이 아닌 참가자에게 강퇴(❌) 버튼
     const kickBtn = showKick && !p.isHost
-      ? `<button class="participant-kick" data-kick-peer="${escapeHtml(p.peerId)}" title="강퇴" aria-label="강퇴">×</button>`
+      ? `<button class="participant-kick" data-kick-peer="${escapeHtml(p.peerId)}" title="${t('강퇴')}" aria-label="${t('강퇴')}">×</button>`
       : '';
     // data-peer 는 퇴장 애니메이션 때 그 행을 집어내려고 쓴다(없으면 누가 나갔는지 DOM 에서 못 찾음)
     const enterCls = p.peerId === enteringPeerId ? ' is-entering' : '';
@@ -98,23 +99,23 @@ function renderParticipantsHTML(
   for (let i = seated.length; i < maxPlayers; i++) {
     cells.push(`
       <div class="participant participant-empty">
-        <span class="participant-name">친구를 기다리는 중</span>
+        <span class="participant-name">${t('친구를 기다리는 중')}</span>
       </div>
     `);
   }
   if (watchers.length > 0) {
-    cells.push(`<div class="participant-watch-title">관전 ${watchers.length}명</div>`);
+    cells.push(`<div class="participant-watch-title">${t('관전 {0}명', watchers.length)}</div>`);
     for (const p of watchers) {
       const isMe = myPeerId !== null && p.peerId === myPeerId;
       const nameHtml = isMe
-        ? `${escapeHtml(p.nickname)} <span class="participant-you">(나)</span>`
+        ? `${escapeHtml(p.nickname)} <span class="participant-you">${t('(나)')}</span>`
         : escapeHtml(p.nickname);
       const kickBtn = showKick && !p.isHost
-        ? `<button class="participant-kick" data-kick-peer="${escapeHtml(p.peerId)}" title="강퇴" aria-label="강퇴">×</button>`
+        ? `<button class="participant-kick" data-kick-peer="${escapeHtml(p.peerId)}" title="${t('강퇴')}" aria-label="${t('강퇴')}">×</button>`
         : '';
       cells.push(`
         <div class="participant participant-watcher" data-peer="${escapeHtml(p.peerId)}">
-          <span class="participant-badge">관전</span>
+          <span class="participant-badge">${t('관전')}</span>
           <span class="participant-name">${nameHtml}</span>
           ${kickBtn}
         </div>
@@ -191,7 +192,10 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
   const currentGame = () => getGameById(gameId);
   const maxPlayers = (): number => currentGame()?.meta.maxPlayers ?? GLOBAL_MAX_PLAYERS;
   const minPlayers = (): number => currentGame()?.meta.minPlayers ?? 2;
-  const gameName = (): string => currentGame()?.meta.name ?? '게임 고르는 중';
+  const gameName = (): string => {
+    const g = currentGame();
+    return g ? t(g.meta.name) : t('게임 고르는 중');
+  };
 
   /**
    * 받을 수 있는 게스트 수 갱신.
@@ -231,21 +235,21 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
       const el = document.createElement('div');
       el.className = 'screen';
       el.innerHTML = `
-        <button class="back-btn" id="leave-btn" title="방 나가기">×</button>
+        <button class="back-btn" id="leave-btn" title="${t('방 나가기')}">×</button>
 
         <div class="card waiting-card">
           <!-- 제목 줄은 아래 body 와 같은 2단(260px + 나머지). '대기실'은 참가자 칼럼 위,
                '게임 선택'은 그리드 위에 정확히 얹힌다. -->
           <div class="waiting-head">
             <div class="waiting-head-title">
-              <div class="card-title">대기실 ${roomVisibilityBadge(isPrivate)}</div>
+              <div class="card-title">${t('대기실')} ${roomVisibilityBadge(isPrivate)}</div>
               ${isPrivate && password
-                ? `<div class="room-pass">비밀번호 <b>${escapeHtml(password)}</b></div>`
+                ? `<div class="room-pass">${t('비밀번호')} <b>${escapeHtml(password)}</b></div>`
                 : ''}
             </div>
             <div class="waiting-section-title waiting-head-game">
-              게임 선택
-              <button type="button" class="help-btn" id="host-help-btn" hidden>${icon('question', { size: 14, hue: '#2a9488' })}도움말</button>
+              ${t('게임 선택')}
+              <button type="button" class="help-btn" id="host-help-btn" hidden>${icon('question', { size: 14, hue: '#2a9488' })}${t('도움말')}</button>
               <span class="pf-wrap" id="game-filter"></span>
             </div>
           </div>
@@ -253,13 +257,13 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
           <div class="waiting-body">
             <div class="waiting-left">
               <div class="waiting-section-title">
-                참가자 <span class="waiting-count" id="player-count">1 / ${maxPlayers()}명</span>
+                ${t('참가자')} <span class="waiting-count" id="player-count">${t('{0} / {1}명', 1, maxPlayers())}</span>
                 <button class="btn btn-secondary btn-sm waiting-invite-btn" id="share-btn"
-                        title="초대 링크 복사">${icon('link', { size: 16, hue: '#5b9dff' })} 초대</button>
+                        title="${t('초대 링크 복사')}">${icon('link', { size: 16, hue: '#5b9dff' })} ${t('초대')}</button>
               </div>
               <div class="participants" id="participants"></div>
               <button class="btn btn-primary btn-lg btn-block" id="start-btn" disabled>
-                친구를 기다리는 중
+                ${t('친구를 기다리는 중')}
               </button>
               <div style="margin-top: 10px;">${buildReactionBarHTML()}</div>
             </div>
@@ -337,7 +341,7 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         const seatedPlayers = players.filter((p) => p.role !== 'spectator');
         const max = maxPlayers();
         participantsEl.innerHTML = renderParticipantsHTML(players, max, hostPlayer.peerId, true, enteringPeerId);
-        playerCountEl.textContent = `${seatedPlayers.length} / ${max}명`;
+        playerCountEl.textContent = t('{0} / {1}명', seatedPlayers.length, max);
 
         // 게임 타일 그리드 (항상 노출, 인원 초과 게임은 잠금). 재렌더 시 스크롤 위치 보존
         //   (게임 고를 때마다 innerHTML 재생성돼 스크롤이 위로 튀던 문제 방지)
@@ -367,9 +371,9 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
             const target = guestPlayers.find((g) => g.peerId === peerId);
             if (!target) return;
             const ok = await showConfirm({
-              title: '강퇴할까요?',
-              message: `${target.nickname} 님이 방에서 나가고,\n이 방에 다시 들어올 수 없어요.`,
-              confirmLabel: '강퇴',
+              title: t('강퇴할까요?'),
+              message: t('{0} 님이 방에서 나가고,\n이 방에 다시 들어올 수 없어요.', target.nickname),
+              confirmLabel: t('강퇴'),
               danger: true,
             });
             if (!ok) return;
@@ -383,16 +387,16 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         const needMin = devSolo ? 1 : minPlayers(); // AlphaTest = dev 솔로: 최소인원 무시(혼자 시작)
         if (!gameId) {
           startBtn.disabled = true;
-          startBtn.textContent = '게임을 먼저 골라주세요';
+          startBtn.textContent = t('게임을 먼저 골라주세요');
         } else if (seatedPlayers.length < needMin) {
           startBtn.disabled = true;
-          startBtn.textContent = `${needMin - seatedPlayers.length}명 더 필요해요`;
+          startBtn.textContent = t('{0}명 더 필요해요', needMin - seatedPlayers.length);
         } else if (notReady > 0) {
           startBtn.disabled = true;
-          startBtn.textContent = `준비 대기 중 (${notReady}명)`;
+          startBtn.textContent = t('준비 대기 중 ({0}명)', notReady);
         } else {
           startBtn.disabled = false;
-          startBtn.textContent = '게임 시작';
+          startBtn.textContent = t('게임 시작');
         }
       };
       refreshUI();
@@ -404,7 +408,7 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         const playerCount = 1 + guestPlayers.length;
         // 현재 인원이 그 게임 최대 인원을 넘으면 못 고름 (picker 에서 이미 비활성이지만 방어)
         if (playerCount > g.meta.maxPlayers) {
-          showToast(`${g.meta.name}은(는) ${g.meta.maxPlayers}명까지예요 (현재 ${playerCount}명)`, { kind: 'warn' });
+          showToast(t('{0}은(는) {1}명까지예요 (현재 {2}명)', t(g.meta.name), g.meta.maxPlayers, playerCount), { kind: 'warn' });
           return;
         }
         gameId = newGameId;
@@ -509,7 +513,7 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         enteringPeerId = newPlayer.peerId;
         refreshUI();
         enteringPeerId = null;
-        appendChatSystemMessage(el, `${nickname} 님이 들어왔어요`);
+        appendChatSystemMessage(el, t('{0} 님이 들어왔어요', nickname));
         if (!migrated) updatePublicRoom(host.roomId, { playerCount: 1 + guestPlayers.length }).catch(() => {});
       };
 
@@ -523,7 +527,7 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         }
         // 퇴장도 자리에서 — 행을 바로 지우면 아래 칸들이 덜컥 당겨 올라온다.
         // 접히는 모션이 끝난 뒤에 다시 그린다.
-        appendChatSystemMessage(el, `${removed?.nickname ?? '게스트'} 님이 나갔어요`);
+        appendChatSystemMessage(el, t('{0} 님이 나갔어요', removed?.nickname ?? t('게스트')));
         collapseParticipant(peerId, refreshUI);
         if (!migrated) updatePublicRoom(host.roomId, { playerCount: 1 + guestPlayers.length }).catch(() => {});
       };
@@ -599,17 +603,17 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
 
       // 방장 입장도 소식으로 — 게스트는 "들어왔어요" 가 뜨는데 방장만 조용히 있으면
       // 채팅이 누가 있는지 모르는 채로 시작한다. 방이 열린 시점을 첫 줄로 남긴다.
-      appendChatSystemMessage(el, `${hostNickname} 님이 방을 만들었어요`);
+      appendChatSystemMessage(el, t('{0} 님이 방을 만들었어요', hostNickname));
 
       // ---- 방 링크 복사 (카톡 등 공유 편의용) ----
       shareBtn.addEventListener('click', async () => {
         const shareUrl = buildRoomShareUrl(host.roomId);
         try {
           await navigator.clipboard.writeText(shareUrl);
-          showToast('링크를 복사했어요! 카톡에 붙여넣으세요', { kind: 'success', icon: 'link' });
+          showToast(t('링크를 복사했어요! 카톡에 붙여넣으세요'), { kind: 'success', icon: 'link' });
         } catch {
-          const ok = window.prompt('링크를 복사하세요:', shareUrl);
-          if (ok !== null) showToast('링크를 확인했어요', { kind: 'success', icon: 'link' });
+          const ok = window.prompt(t('링크를 복사하세요:'), shareUrl);
+          if (ok !== null) showToast(t('링크를 확인했어요'), { kind: 'success', icon: 'link' });
         }
       });
 
@@ -632,11 +636,11 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         // 방장이 나가면 방이 통째로 닫히니, 사람이 있을 때는 그 사실을 분명히 말해준다
         const hasGuests = guestPlayers.length > 0;
         const ok = await showConfirm({
-          title: '방을 나갈까요?',
-          message: hasGuests
-            ? `지금 ${guestPlayers.length}명이 함께 있어요.\n방장이 나가면 모두의 연결이 끊겨요.`
-            : '만든 방이 사라져요.',
-          confirmLabel: '나가기',
+          title: t('방을 나갈까요?'),
+          message: guestPlayers.length > 0
+            ? t('지금 {0}명이 함께 있어요.\n방장이 나가면 모두의 연결이 끊겨요.', guestPlayers.length)
+            : t('만든 방이 사라져요.'),
+          confirmLabel: t('나가기'),
           danger: hasGuests,
         });
         if (ok) router.back();
@@ -737,33 +741,33 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
       const el = document.createElement('div');
       el.className = 'screen';
       el.innerHTML = `
-        <button class="back-btn" id="leave-btn" title="방 나가기">×</button>
+        <button class="back-btn" id="leave-btn" title="${t('방 나가기')}">×</button>
 
         <div class="card waiting-card">
           <div class="waiting-head">
             <div class="waiting-head-title">
-              <div class="card-title">대기실 ${roomVisibilityBadge(roomState.isPrivate)}</div>
+              <div class="card-title">${t('대기실')} ${roomVisibilityBadge(roomState.isPrivate)}</div>
             </div>
             <div class="waiting-section-title waiting-head-game">
-              <span id="right-title">방장이 고른 게임</span>
+              <span id="right-title">${t('방장이 고른 게임')}</span>
               <button class="btn btn-secondary btn-sm gl-toggle-btn" id="gl-toggle-btn" type="button"
-                      title="이 방에서 할 수 있는 게임 전부 보기">전체 목록</button>
+                      title="${t('이 방에서 할 수 있는 게임 전부 보기')}">${t('전체 목록')}</button>
             </div>
           </div>
 
           <div class="waiting-body">
             <div class="waiting-left">
-              <div class="waiting-section-title">참가자 <span class="waiting-count" id="player-count">${roomState.players.length} / ${guestMaxPlayers()}명</span></div>
+              <div class="waiting-section-title">${t('참가자')} <span class="waiting-count" id="player-count">${t('{0} / {1}명', roomState.players.length, guestMaxPlayers())}</span></div>
               <div class="participants" id="participants"></div>
               <button class="btn btn-primary btn-lg btn-block" id="ready-btn" disabled>
-                방장이 게임을 고르는 중
+                ${t('방장이 게임을 고르는 중')}
               </button>
               <div class="ready-extra">
-                <label class="auto-ready" title="방장이 게임을 바꿔도 알아서 준비됩니다">
-                  <input type="checkbox" id="auto-ready" /> 자동 준비
+                <label class="auto-ready" title="${t('방장이 게임을 바꿔도 알아서 준비됩니다')}">
+                  <input type="checkbox" id="auto-ready" /> ${t('자동 준비')}
                 </label>
                 <button class="spectate-btn" id="spectate-btn" type="button"
-                        title="판에 안 앉고 구경만 해요">관전으로</button>
+                        title="${t('판에 안 앉고 구경만 해요')}">${t('관전으로')}</button>
               </div>
               <div style="margin-top: 10px;">${buildReactionBarHTML()}</div>
             </div>
@@ -852,7 +856,7 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
         const count = roomState.players.filter((p) => p.role !== 'spectator').length;
         participantsEl.innerHTML = renderParticipantsHTML(roomState.players, max, myPeerId, false, enteringPeerId);
         enteringPeerId = null;
-        playerCountEl.textContent = `${count} / ${max}명`;
+        playerCountEl.textContent = t('{0} / {1}명', count, max);
         // 방장이 고른 게임 한 장만 크게(설명 포함). 미선택이면 안내 문구.
         gamePickedEl.innerHTML = buildPickedGameHTML(roomState.gameId);
         // 전체 목록은 방장 그리드를 그대로 쓴다. enforceMin=false — 인원이 모자라도
@@ -861,34 +865,34 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
         // hidden 속성은 .waiting-picked 의 display:flex 에 짐룡다 — style 로 직접 끊는다
         gamePickedEl.style.display = showingAll ? 'none' : '';
         gameAllEl.style.display = showingAll ? '' : 'none';
-        rightTitleEl.textContent = showingAll ? '전체 게임' : '방장이 고른 게임';
-        glToggleBtn.textContent = showingAll ? '고른 게임' : '전체 목록';
+        rightTitleEl.textContent = showingAll ? t('전체 게임') : t('방장이 고른 게임');
+        glToggleBtn.textContent = showingAll ? t('고른 게임') : t('전체 목록');
         gameOptionsEl.innerHTML = buildGameOptionsHTML(roomState.gameId, roomState.roomOptions);
         // 게스트는 설정을 못 바꿈 → 셀렉트 비활성화
         gameOptionsEl.querySelectorAll('select').forEach((s) => { s.disabled = true; });
 
         // 준비 버튼 — 게임이 정해지기 전엔 비활성, 정해지면 준비/준비완료 토글
         const watching = amISpectator();
-        spectateBtn.textContent = watching ? '참가하기' : '관전으로';
+        spectateBtn.textContent = watching ? t('참가하기') : t('관전으로');
         spectateBtn.classList.toggle('is-watching', watching);
         autoReadyEl.disabled = watching;
 
         if (watching) {
           readyBtn.disabled = true;
           readyBtn.className = 'btn btn-secondary btn-lg btn-block';
-          readyBtn.textContent = '관전 중이에요';
+          readyBtn.textContent = t('관전 중이에요');
         } else if (!roomState.gameId) {
           readyBtn.disabled = true;
           readyBtn.className = 'btn btn-secondary btn-lg btn-block';
-          readyBtn.textContent = '방장이 게임을 고르는 중';
+          readyBtn.textContent = t('방장이 게임을 고르는 중');
         } else if (amIReady()) {
           readyBtn.disabled = false;
           readyBtn.className = 'btn btn-secondary btn-lg btn-block';
-          readyBtn.textContent = '준비 취소';
+          readyBtn.textContent = t('준비 취소');
         } else {
           readyBtn.disabled = false;
           readyBtn.className = 'btn btn-primary btn-lg btn-block';
-          readyBtn.textContent = '준비';
+          readyBtn.textContent = t('준비');
         }
 
         // 게임이 정해져 있고 자동 준비가 켜져 있는데 아직 안 된 상태면 바로 준비.
@@ -911,8 +915,8 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
         const seated = roomState.players.filter((p) => p.role !== 'spectator').length;
         showToast(
           seated >= seats
-            ? '자리가 차서 관전으로 들어왔어요 · 자리가 나면 참가하기를 누르세요'
-            : '관전으로 보고 있어요 · 함께 하려면 참가하기를 누르세요',
+            ? t('자리가 차서 관전으로 들어왔어요 · 자리가 나면 참가하기를 누르세요')
+            : t('관전으로 보고 있어요 · 함께 하려면 참가하기를 누르세요'),
           { kind: 'info' },
         );
       }
@@ -968,10 +972,10 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
             // 내 입장은 화면 켜질 때 이미 첫 줄로 적었다. 브로드캐스트가 나한테도 와서 두 번 찍히는 걸 막는다.
             if (msg.player.peerId === myPeerId) break;
             enteringPeerId = msg.player.peerId;
-            appendChatSystemMessage(el, `${msg.player.nickname} 님이 들어왔어요`);
+            appendChatSystemMessage(el, t('{0} 님이 들어왔어요', msg.player.nickname));
             break;
           case 'player_left':
-            appendChatSystemMessage(el, `${msg.nickname} 님이 나갔어요`);
+            appendChatSystemMessage(el, t('{0} 님이 나갔어요', msg.nickname));
             collapseLeavingRow(msg.peerId);
             break;
           case 'reaction':
@@ -991,7 +995,7 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
           case 'kicked':
             // 방장이 내보냄 — onDisconnect 의 "방장이 나갔어요" 와 구분하기 위해 플래그.
             wasKicked = true;
-            alert('방장이 내보냈어요');
+            alert(t('방장이 내보냈어요'));
             router.reset(() => createMenuScreen());
             break;
           case 'game_end':
@@ -1027,8 +1031,8 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
       // 내가 오기 전 일이라 네트워크로는 안 오니, roomState 의 방장 닉네임으로 직접 적는다.
       {
         const hostName = roomState.players.find((p) => p.isHost)?.nickname;
-        if (hostName) appendChatSystemMessage(el, `${hostName} 님이 방을 만들었어요`);
-        appendChatSystemMessage(el, `${storage.getNickname()} 님이 들어왔어요`);
+        if (hostName) appendChatSystemMessage(el, t('{0} 님이 방을 만들었어요', hostName));
+        appendChatSystemMessage(el, t('{0} 님이 들어왔어요', storage.getNickname()));
       }
 
       // 일시적 끊김 — 바로 튕기지 않고 재연결 오버레이를 띄운다(peer.ts 가 자동 재시도)
@@ -1039,14 +1043,14 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
         hideReconnectOverlay();
         if (wasKicked) return; // 강퇴는 'kicked' 에서 이미 안내+이동함
         // 방장이 나감 → 방장 이양 시도(후계자 승격/재연결). 후계자도 없으면 방 나감.
-        attemptHostMigration(guest, roomState, () => { alert('방장이 방을 나갔어요'); router.back(); });
+        attemptHostMigration(guest, roomState, () => { alert(t('방장이 방을 나갔어요')); router.back(); });
       };
 
       leaveBtn.addEventListener('click', async () => {
         const ok = await showConfirm({
-          title: '방을 나갈까요?',
-          message: '다시 들어오려면 방 코드가 필요해요.',
-          confirmLabel: '나가기',
+          title: t('방을 나갈까요?'),
+          message: t('다시 들어오려면 방 코드가 필요해요.'),
+          confirmLabel: t('나가기'),
         });
         if (ok) router.back();
       });

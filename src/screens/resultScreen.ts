@@ -12,6 +12,7 @@ import { escapeHtml, escapeAttr } from '../ui/escape';
 import { unpublishRoom } from '../core/roomDirectory';
 import { showReconnectOverlay, hideReconnectOverlay } from '../ui/reconnectOverlay';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 
 /**
  * 결과 화면 (호스트/게스트 factory 2종)
@@ -35,15 +36,20 @@ import { icon } from '../ui/icons';
 // ============================================
 
 /** 타이틀/이모지 — 내 승패 기준 */
+/** 순위표에서 내 줄에 붙는 꼬리표. 게임마다 똑같이 쓰여서 한 군데로 모아뒀다 */
+function meTag(): string {
+  return `<span class="result-tetris-rank-me-tag">${t('나')}</span>`;
+}
+
 function winnerVisuals(myWinner: 'me' | 'opponent' | null): {
   emoji: string;
   title: string;
   titleClass: string;
 } {
   // 이모지 대신 Solar 아이콘으로 톤 통일(승=트로피/금, 패=메달/뮤트, 무=사람/중립)
-  if (myWinner === 'me')       return { emoji: icon('trophy', { size: 64, hue: '#ffb020' }), title: '승리!',   titleClass: 'result-title-win' };
-  if (myWinner === 'opponent') return { emoji: icon('medal',  { size: 60, hue: '#b3a9bf' }), title: '패배',    titleClass: 'result-title-lose' };
-  return                              { emoji: icon('users',  { size: 60, hue: '#9db4d6' }), title: '무승부',  titleClass: 'result-title-draw' };
+  if (myWinner === 'me')       return { emoji: icon('trophy', { size: 64, hue: '#ffb020' }), title: t('승리!'),   titleClass: 'result-title-win' };
+  if (myWinner === 'opponent') return { emoji: icon('medal',  { size: 60, hue: '#b3a9bf' }), title: t('패배'),    titleClass: 'result-title-lose' };
+  return                              { emoji: icon('users',  { size: 60, hue: '#9db4d6' }), title: t('무승부'),  titleClass: 'result-title-draw' };
 }
 
 /** 액션 영역 HTML (호스트=다시하기/다른게임/메뉴, 게스트=대기/메뉴)
@@ -51,13 +57,13 @@ function winnerVisuals(myWinner: 'me' | 'opponent' | null): {
 function buildActionsHTML(isHost: boolean): string {
   return isHost
     ? `
-        <button type="button" class="btn btn-primary btn-lg btn-block" id="retry-btn">${icon('refresh', { size: 20, hue: '#fff' })} 다시하기</button>
-        <button type="button" class="btn btn-secondary btn-block" id="lobby-btn">${icon('home', { size: 20, hue: '#2a9488' })} 대기실로 이동</button>
-        <button type="button" class="btn btn-ghost btn-block" id="menu-btn">메뉴로</button>
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="retry-btn">${icon('refresh', { size: 20, hue: '#fff' })} ${t('다시하기')}</button>
+        <button type="button" class="btn btn-secondary btn-block" id="lobby-btn">${icon('home', { size: 20, hue: '#2a9488' })} ${t('대기실로 이동')}</button>
+        <button type="button" class="btn btn-ghost btn-block" id="menu-btn">${t('메뉴로')}</button>
       `
     : `
-        <div class="result-waiting-msg" id="waiting-msg">⏳ 방장이 다음을 고르고 있어요</div>
-        <button type="button" class="btn btn-ghost btn-block" id="menu-btn">메뉴로 (방 나가기)</button>
+        <div class="result-waiting-msg" id="waiting-msg">⏳ ${t('방장이 다음을 고르고 있어요')}</div>
+        <button type="button" class="btn btn-ghost btn-block" id="menu-btn">${t('메뉴로 (방 나가기)')}</button>
       `;
 }
 
@@ -116,8 +122,8 @@ function buildStoryDrawResultHTML(isHost: boolean): string {
   return `
     <div class="result-card">
       <div class="result-emoji">${icon('pen', { size: 60, hue: '#a06bff' })}</div>
-      <div class="result-title">이야기 완성!</div>
-      <p class="result-note">모두가 이어 그린 그림 이야기, 재밌었나요?<br>승패 없이 다 같이 감상하는 게임이에요.</p>
+      <div class="result-title">${t('이야기 완성!')}</div>
+      <p class="result-note">${t('모두가 이어 그린 그림 이야기, 재밌었나요?')}<br>${t('승패 없이 다 같이 감상하는 게임이에요.')}</p>
       <div class="result-actions">
         ${actionsHTML}
       </div>
@@ -185,7 +191,7 @@ function formatDuration(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
-  return m > 0 ? `${m}분 ${s}초` : `${s}초`;
+  return m > 0 ? t('{0}분 {1}초', m, s) : t('{0}초', s);
 }
 
 function buildTetrisResultHTML(args: {
@@ -203,19 +209,19 @@ function buildTetrisResultHTML(args: {
 
   const statsHTML = `
     <div class="result-tetris-stats">
-      ${statCard('지운 줄', myStats.linesCleared, '줄')}
-      ${statCard('공격', myStats.garbageSent, '줄')}
-      ${statCard('받은 공격', myStats.garbageReceived, '줄')}
-      ${statCard('플레이 시간', formatDuration(myStats.durationMs), '')}
-      ${statCard('최대 콤보', myStats.maxCombo, myStats.maxCombo > 0 ? '연속' : '')}
-      ${statCard('테트리스', myStats.tetrisCount, '회')}
-      ${statCard('쌓은 피스', myStats.piecesPlaced, '개')}
+      ${statCard(t('지운 줄'), myStats.linesCleared, t('줄'))}
+      ${statCard(t('공격'), myStats.garbageSent, t('줄'))}
+      ${statCard(t('받은 공격'), myStats.garbageReceived, t('줄'))}
+      ${statCard(t('플레이 시간'), formatDuration(myStats.durationMs), '')}
+      ${statCard(t('최대 콤보'), myStats.maxCombo, myStats.maxCombo > 0 ? t('연속') : '')}
+      ${statCard(t('테트리스'), myStats.tetrisCount, t('회'))}
+      ${statCard(t('쌓은 피스'), myStats.piecesPlaced, t('개'))}
     </div>
   `;
 
   const rankingsHTML = rankings.length >= 2 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 전체 랭킹</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('전체 랭킹')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -223,7 +229,7 @@ function buildTetrisResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -235,7 +241,7 @@ function buildTetrisResultHTML(args: {
       <div class="result-emoji">${emoji}</div>
       <div class="result-title ${titleClass}">${title}</div>
       <div class="result-tetris-rank">
-        <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+        <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
       </div>
 
       ${statsHTML}
@@ -314,17 +320,17 @@ function buildAppleResultHTML(args: {
   // 관전자는 "내 점수 / 등수"가 없으므로 랭킹만.
   const myBlockHTML = isSpectator ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">${icon('apple', { size: 16, hue: '#e0533f' })} 내 점수</div>
+      <div class="result-apple-myscore-label">${icon('apple', { size: 16, hue: '#e0533f' })} ${t('내 점수')}</div>
       <div class="result-apple-myscore-value">${myScore}</div>
     </div>
   `;
 
   const rankingsHTML = rankings.length >= 2 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 랭킹</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 랭킹')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -332,8 +338,8 @@ function buildAppleResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${r.score}점</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}점', r.score)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -343,7 +349,7 @@ function buildAppleResultHTML(args: {
   // 관전자는 메인 타이틀도 "게임 종료" 정도로
   const headerHTML = isSpectator ? `
     <div class="result-emoji">${icon('eye', { size: 58, hue: '#9db4d6' })}</div>
-    <div class="result-title result-title-draw">게임 종료</div>
+    <div class="result-title result-title-draw">${t('게임 종료')}</div>
   ` : `
     <div class="result-emoji">${emoji}</div>
     <div class="result-title ${titleClass}">${title}</div>
@@ -406,9 +412,9 @@ function parseGomokuSummary(summary: Record<string, unknown>): GomokuSummary | n
 /** 오목 종료 사유를 한국어 뱃지 텍스트로 */
 function gomokuReasonLabel(reason: 'five' | 'timeout' | 'draw'): string {
   switch (reason) {
-    case 'five':    return `${icon('target', { size: 15, hue: '#2a9488' })} 5목 완성`;
-    case 'timeout': return '⏱ 시간 초과';
-    case 'draw':    return `${icon('scale', { size: 15, hue: '#9db4d6' })} 보드 가득참`;
+    case 'five':    return `${icon('target', { size: 15, hue: '#2a9488' })} ${t('5목 완성')}`;
+    case 'timeout': return `⏱ ${t('시간 초과')}`;
+    case 'draw':    return `${icon('scale', { size: 15, hue: '#9db4d6' })} ${t('보드 가득참')}`;
   }
 }
 
@@ -423,7 +429,7 @@ function buildGomokuResultHTML(args: {
 
   // 관전자는 중립적 타이틀, 플레이어는 내 승/패/무 기준
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('target', { size: 58, hue: '#2a9488' }), title: '승부!', titleClass: 'result-title-draw' }
+    ? { emoji: icon('target', { size: 58, hue: '#2a9488' }), title: t('승부!'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
 
   const actionsHTML = buildActionsHTML(isHost);
@@ -441,7 +447,7 @@ function buildGomokuResultHTML(args: {
     isWinner: boolean;
   }): string => {
     const stoneClass = args2.side === 'B' ? 'is-black' : 'is-white';
-    const sideLabel = args2.side === 'B' ? '흑 · 선공' : '백 · 후공';
+    const sideLabel = args2.side === 'B' ? t('흑 · 선공') : t('백 · 후공');
     return `
       <div class="result-gomoku-player ${args2.isWinner ? 'is-winner' : ''}">
         <div class="result-gomoku-stone ${stoneClass}"></div>
@@ -466,7 +472,7 @@ function buildGomokuResultHTML(args: {
       </div>
 
       <div class="result-gomoku-stats">
-        <span>총 ${moveCount}수</span>
+        <span>${t('총 {0}수', moveCount)}</span>
         <span>·</span>
         <span>${formatDuration(durationMs)}</span>
       </div>
@@ -534,35 +540,35 @@ function buildReflexResultHTML(args: {
 }): string {
   const { myWinner, rank, totalPlayers, rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('stopwatch', { size: 58, hue: '#5b9dff' }), title: '반응 대결 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('stopwatch', { size: 58, hue: '#5b9dff' }), title: t('반응 대결 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myEntry = rankings.find(r => r.peerId === myPeerId);
   const myBlock = isSpectator || !myEntry ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">${icon('stopwatch', { size: 16, hue: '#5b9dff' })} 내 평균 반응속도</div>
+      <div class="result-apple-myscore-label">${icon('stopwatch', { size: 16, hue: '#5b9dff' })} ${t('내 평균 반응속도')}</div>
       <div class="result-apple-myscore-value">${myEntry.avgMs > 0 ? `${Math.round(myEntry.avgMs)}ms` : '—'}</div>
     </div>
   `;
 
   const rankingsHTML = rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 랭킹</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 랭킹')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
-        const msText = r.avgMs > 0 ? `${Math.round(r.avgMs)}ms` : '실격';
-        const foulText = r.foulCount > 0 ? ` (실격 ${r.foulCount})` : '';
+        const msText = r.avgMs > 0 ? `${Math.round(r.avgMs)}ms` : t('실격');
+        const foulText = r.foulCount > 0 ? ` ${t('(실격 {0})', r.foulCount)}` : '';
         return `
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
             <span class="result-apple-rank-score">${msText}${foulText}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -631,19 +637,19 @@ function buildLiarResultHTML(args: {
 }): string {
   const { myWinner, rank, totalPlayers, rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('search', { size: 56, hue: '#9c7aeb' }), title: '라이어 게임 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('search', { size: 56, hue: '#9c7aeb' }), title: t('라이어 게임 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myBlock = isSpectator ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
   `;
 
   const rankingsHTML = rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 순위</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 순위')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -651,8 +657,8 @@ function buildLiarResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${r.score}점</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}점', r.score)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -700,17 +706,17 @@ function buildFakeArtistResultHTML(args: {
 }): string {
   const { myWinner, rank, totalPlayers, rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('pen', { size: 56, hue: '#9c7aeb' }), title: '가짜 화가 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('pen', { size: 56, hue: '#9c7aeb' }), title: t('가짜 화가 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
   const myBlock = isSpectator ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
   `;
   const rankingsHTML = rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 순위</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 순위')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -718,8 +724,8 @@ function buildFakeArtistResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${r.score}점</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}점', r.score)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -776,19 +782,19 @@ function buildKordleResultHTML(args: {
   // 혼자 한 판은 승패가 없으니 중립 타이틀
   const solo = totalPlayers < 2;
   const { emoji, title, titleClass } = isSpectator || solo
-    ? { emoji: icon('abc', { size: 58, hue: '#2a9488' }), title: solo ? '꼬들 연습 종료' : '꼬들 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('abc', { size: 58, hue: '#2a9488' }), title: solo ? t('꼬들 연습 종료') : t('꼬들 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
   const myBlock = isSpectator ? '' : `
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">${icon('abc', { size: 16, hue: '#2a9488' })} 자모 ${jamoLen}칸 · ${rounds}라운드</div>
-      <div class="result-apple-myscore-value">${myScore}점</div>
+      <div class="result-apple-myscore-label">${icon('abc', { size: 16, hue: '#2a9488' })} ${t('자모 {0}칸 · {1}라운드', jamoLen, rounds)}</div>
+      <div class="result-apple-myscore-value">${t('{0}점', myScore)}</div>
     </div>
-    ${solo ? '' : `<div class="result-tetris-rank"><span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위</div>`}
+    ${solo ? '' : `<div class="result-tetris-rank"><span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}</div>`}
   `;
   const rankingsHTML = rankings.length >= 2 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 순위</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 순위')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -796,8 +802,8 @@ function buildKordleResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${r.score}점</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}점', r.score)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -865,23 +871,23 @@ function buildTheMindResultHTML(args: {
   const emoji = won
     ? icon('trophy', { size: 64, hue: '#ffb020' })
     : icon('medal', { size: 60, hue: '#b3a9bf' });
-  const title = won ? '다 같이 클리어!' : '여기까지…';
+  const title = won ? t('다 같이 클리어!') : t('여기까지…');
   const titleClass = won ? 'result-title-win' : 'result-title-lose';
   const actionsHTML = buildActionsHTML(isHost);
   const topBlock = `
     <div class="result-apple-myscore">
       <div class="result-apple-myscore-label">${
-        won ? `목표 ${goal}레벨 전부 통과` : '도달한 레벨'
+        won ? t('목표 {0}레벨 전부 통과', goal) : t('도달한 레벨')
       }</div>
-      <div class="result-apple-myscore-value">레벨 ${level}</div>
+      <div class="result-apple-myscore-value">${t('레벨 {0}', level)}</div>
       <div class="result-gomoku-reason">${
-        won ? `생명 ${lives}개 남기고 성공` : '생명을 다 썼어요'
+        won ? t('생명 {0}개 남기고 성공', lives) : t('생명을 다 썼어요')
       }</div>
     </div>`;
   const rankingsHTML = rankings.length >= 2 ? `
     <div class="result-tetris-rankings">
       <div class="result-tetris-rankings-title">${
-        icon('medal', { size: 18, hue: '#ffb12e' })} 누가 많이 냈나</div>
+        icon('medal', { size: 18, hue: '#ffb12e' })} ${t('누가 많이 냈나')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -889,8 +895,8 @@ function buildTheMindResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${r.played}장</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}장', r.played)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -957,22 +963,22 @@ function buildCallMyNameResultHTML(args: {
   const { myWinner, rank, totalPlayers, theme, myWord, mySolved, myTries,
           rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('medal', { size: 58, hue: '#2a9488' }), title: '양세찬 게임 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('medal', { size: 58, hue: '#2a9488' }), title: t('양세찬 게임 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
   const myBlock = isSpectator ? '' : `
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">내 이마에 붙어있던 건 · ${escapeHtml(theme)}</div>
+      <div class="result-apple-myscore-label">${t('내 이마에 붙어있던 건')} · ${escapeHtml(t(theme))}</div>
       <div class="result-apple-myscore-value">${escapeHtml(myWord)}</div>
       <div class="result-gomoku-reason">${
-        mySolved ? `${myTries}번 만에 맞혔어요` : '끝내 못 맞혔어요'
+        mySolved ? t('{0}번 만에 맞혔어요', myTries) : t('끝내 못 맞혔어요')
       }</div>
     </div>
-    <div class="result-tetris-rank"><span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위</div>
+    <div class="result-tetris-rank"><span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}</div>
   `;
   const rankingsHTML = rankings.length >= 2 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 순위</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 순위')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -981,9 +987,9 @@ function buildCallMyNameResultHTML(args: {
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
             <span class="result-apple-rank-score">${escapeHtml(r.word)} · ${
-              r.solved ? `${r.tries}번` : '실패'
+              r.solved ? t('{0}번', r.tries) : t('실패')
             }</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1037,7 +1043,7 @@ function parseSubwaySummary(summary: Record<string, unknown>): {
 
 /** 기록 표기 — 1:23.4 */
 function sbTime(ms: number | null): string {
-  if (ms === null) return '미완주';
+  if (ms === null) return t('미완주');
   const sec = Math.floor(ms / 1000);
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}.${String(Math.floor((ms % 1000) / 100))}`;
 }
@@ -1053,20 +1059,20 @@ function buildSubwayResultHTML(args: {
   const solo = totalPlayers < 2;
   const { emoji, title, titleClass } = isSpectator || solo
     ? { emoji: icon('stopwatch', { size: 58, hue: '#2a9488' }),
-        title: solo ? '지하철 타자 기록' : '지하철 타자 종료', titleClass: 'result-title-draw' }
+        title: solo ? t('지하철 타자 기록') : t('지하철 타자 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
   const myBlock = isSpectator ? '' : `
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">${icon('stopwatch', { size: 16, hue: '#2a9488' })} ${escapeHtml(lineName)} · ${stationCount}개 역</div>
+      <div class="result-apple-myscore-label">${icon('stopwatch', { size: 16, hue: '#2a9488' })} ${escapeHtml(t(lineName))} · ${t('{0}개 역', stationCount)}</div>
       <div class="result-apple-myscore-value">${sbTime(myTimeMs)}</div>
-      <div class="result-gomoku-reason">${myKpm} 타/분 · 오타 ${myMistakes}</div>
+      <div class="result-gomoku-reason">${t('{0} 타/분 · 오타 {1}', myKpm, myMistakes)}</div>
     </div>
-    ${solo ? '' : `<div class="result-tetris-rank"><span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위</div>`}
+    ${solo ? '' : `<div class="result-tetris-rank"><span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}</div>`}
   `;
   const rankingsHTML = rankings.length >= 2 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 순위</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 순위')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -1074,8 +1080,8 @@ function buildSubwayResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${sbTime(r.timeMs)} · ${r.kpm}타</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${sbTime(r.timeMs)} · ${t('{0}타', r.kpm)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1145,23 +1151,23 @@ function buildRamenResultHTML(args: {
 }): string {
   const { myWinner, rank, totalPlayers, myScore, rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('bowl', { size: 58, hue: '#ff9838' }), title: '라면가게 영업 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('bowl', { size: 58, hue: '#ff9838' }), title: t('라면가게 영업 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myBlock = isSpectator ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">${icon('coin', { size: 16, hue: '#f0a800' })} 내 매출</div>
-      <div class="result-apple-myscore-value">${myScore.toLocaleString()}원</div>
+      <div class="result-apple-myscore-label">${icon('coin', { size: 16, hue: '#f0a800' })} ${t('내 매출')}</div>
+      <div class="result-apple-myscore-value">${t('{0}원', myScore.toLocaleString())}</div>
     </div>
   `;
 
   const rankingsHTML = rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 매출 순위</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('매출 순위')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -1169,8 +1175,8 @@ function buildRamenResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${r.score.toLocaleString()}원</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}원', r.score.toLocaleString())}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1233,7 +1239,7 @@ function buildBombResultHTML(args: {
   const emoji = isSpectator
     ? icon('bomb', { size: 58, hue: '#5a5568' })
     : iLost ? icon('burst', { size: 58, hue: '#ff7a3d' }) : icon('trophy', { size: 58, hue: '#ffb020' });
-  const title = isSpectator ? '폭탄 터짐!' : iLost ? '펑! 내가 폭탄을 들고 있었다' : '살았다!';
+  const title = isSpectator ? t('폭탄 터짐!') : iLost ? t('펑! 내가 폭탄을 들고 있었다') : t('살았다!');
   const titleClass = iLost ? 'result-title-lose' : 'result-title-win';
   const actionsHTML = buildActionsHTML(isHost);
 
@@ -1242,7 +1248,7 @@ function buildBombResultHTML(args: {
 
   const rankingsHTML = `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 결과</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('결과')}</div>
       ${sorted.map((p) => {
         const isMe = p.peerId === s.myPeerId;
         const badgeClass = p.survived ? '' : 'rank-1';
@@ -1250,15 +1256,15 @@ function buildBombResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${p.survived ? icon('trophy', { size: 15, hue: '#2f9e44' }) : icon('burst', { size: 15, hue: '#ff7a3d' })}</span>
             <span class="result-tetris-rank-name">${escapeHtml(p.nickname)}</span>
-            <span class="result-apple-rank-score">${p.survived ? '생존' : '폭발'}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${p.survived ? t('생존') : t('폭발')}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
     </div>
   `;
 
-  const reasonBadge = `<div class="result-gomoku-reason">${icon('bomb', { size: 15, hue: '#ff7a3d' })} ${escapeHtml(s.loserNickname)} 폭발 · ${s.wordCount}단어 이어감</div>`;
+  const reasonBadge = `<div class="result-gomoku-reason">${icon('bomb', { size: 15, hue: '#ff7a3d' })} ${t('{0} 폭발 · {1}단어 이어감', escapeHtml(s.loserNickname), s.wordCount)}</div>`;
 
   return `
     <div class="result-card result-card-tetris">
@@ -1319,7 +1325,7 @@ function parseDartsSummary(summary: Record<string, unknown>): DartsSummary | nul
           nickname: r.nickname!,
           rank: r.rank!,
           score: r.score!,
-          scoreLabel: typeof r.scoreLabel === 'string' ? r.scoreLabel : '점수',
+          scoreLabel: typeof r.scoreLabel === 'string' ? r.scoreLabel : t('점수'),
         }))
     : [];
 
@@ -1334,14 +1340,14 @@ function buildDartsResultHTML(args: {
 }): string {
   const { myWinner, summary, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('target', { size: 58, hue: '#2a9488' }), title: '다트 대결 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('target', { size: 58, hue: '#2a9488' }), title: t('다트 대결 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myEntry = summary.rankings.find((r) => r.peerId === summary.myPeerId);
   const myBlock = isSpectator || !myEntry ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${summary.rank}</span> / ${summary.totalPlayers}위
+      <span class="result-tetris-rank-num">${summary.rank}</span> / ${t('{0}위', summary.totalPlayers)}
     </div>
     <div class="result-apple-myscore">
       <div class="result-apple-myscore-label">${icon('target', { size: 16, hue: '#2a9488' })} ${escapeHtml(myEntry.scoreLabel)}</div>
@@ -1351,7 +1357,7 @@ function buildDartsResultHTML(args: {
 
   const rankingsHTML = summary.rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 최종 랭킹</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('최종 랭킹')}</div>
       ${summary.rankings.map((r) => {
         const isMe = r.peerId === summary.myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -1360,7 +1366,7 @@ function buildDartsResultHTML(args: {
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
             <span class="result-apple-rank-score">${r.score}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1368,7 +1374,7 @@ function buildDartsResultHTML(args: {
   ` : '';
 
   const modeRoundBadge = summary.rounds > 0
-    ? `<div class="result-gomoku-reason">${escapeHtml(summary.modeLabel)} · ${summary.rounds} 라운드</div>`
+    ? `<div class="result-gomoku-reason">${escapeHtml(t(summary.modeLabel))} · ${t('{0} 라운드', summary.rounds)}</div>`
     : `<div class="result-gomoku-reason">${escapeHtml(summary.modeLabel)}</div>`;
 
   return `
@@ -1436,7 +1442,7 @@ function buildAlgagiResultHTML(args: {
 }): string {
   const { myWinner, summary, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('shape-circle', { size: 56, hue: '#9a86c0' }), title: '알까기 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('shape-circle', { size: 56, hue: '#9a86c0' }), title: t('알까기 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
@@ -1448,7 +1454,7 @@ function buildAlgagiResultHTML(args: {
 
   const rankingsHTML = `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 남은 알</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('남은 알')}</div>
       ${sorted.map((p, idx) => {
         const isMe = p.peerId === summary.myPeerId;
         const isWinner = summary.winnerNickname !== null && p.nickname === summary.winnerNickname;
@@ -1458,8 +1464,8 @@ function buildAlgagiResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${rankNum}</span>
             <span class="result-tetris-rank-name">${escapeHtml(p.nickname)}</span>
-            <span class="result-apple-rank-score">${p.liveCount === 0 ? 'OUT' : `${p.liveCount}개`}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${p.liveCount === 0 ? 'OUT' : t('{0}개', p.liveCount)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1467,8 +1473,8 @@ function buildAlgagiResultHTML(args: {
   `;
 
   const reasonBadge = summary.winnerNickname
-    ? `<div class="result-gomoku-reason">${escapeHtml(summary.winnerNickname)} 승리 · ${summary.turnCount}턴 진행</div>`
-    : `<div class="result-gomoku-reason">무승부 · ${summary.turnCount}턴 진행</div>`;
+    ? `<div class="result-gomoku-reason">${t('{0} 승리 · {1}턴 진행', escapeHtml(summary.winnerNickname), summary.turnCount)}</div>`
+    : `<div class="result-gomoku-reason">${t('무승부 · {0}턴 진행', summary.turnCount)}</div>`;
 
   return `
     <div class="result-card result-card-tetris">
@@ -1526,11 +1532,11 @@ function parseWordChainSummary(summary: Record<string, unknown>): WordChainSumma
 
 function wcReasonLabel(reason: string | null): string {
   switch (reason) {
-    case 'timeout':    return '시간 초과';
-    case 'invalid':    return '잘못된 형식';
-    case 'wrongStart': return '시작 글자 틀림';
-    case 'duplicate':  return '중복 사용';
-    case 'notInDict':  return '사전에 없음';
+    case 'timeout':    return t('시간 초과');
+    case 'invalid':    return t('잘못된 형식');
+    case 'wrongStart': return t('시작 글자 틀림');
+    case 'duplicate':  return t('중복 사용');
+    case 'notInDict':  return t('사전에 없음');
     default:           return '';
   }
 }
@@ -1543,7 +1549,7 @@ function buildWordChainResultHTML(args: {
 }): string {
   const { myWinner, summary, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('abc', { size: 58, hue: '#5b9dff' }), title: '끝말잇기 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('abc', { size: 58, hue: '#5b9dff' }), title: t('끝말잇기 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
@@ -1555,21 +1561,21 @@ function buildWordChainResultHTML(args: {
 
   const rankingsHTML = `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 결과</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('결과')}</div>
       ${sorted.map((p, idx) => {
         const isMe = p.peerId === summary.myPeerId;
         const isWinner = summary.winnerNickname !== null && p.nickname === summary.winnerNickname;
         const badgeClass = isWinner ? 'rank-1' : '';
         const rankNum = isWinner ? 1 : idx + 1;
         const status = p.alive
-          ? `${icon('trophy', { size: 14, hue: '#ffb020' })} 생존`
+          ? `${icon('trophy', { size: 14, hue: '#ffb020' })} ${t('생존')}`
           : `${icon('skull', { size: 14, hue: '#b3a9bf' })} ${wcReasonLabel(p.outReason)}`;
         return `
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${rankNum}</span>
             <span class="result-tetris-rank-name">${escapeHtml(p.nickname)}</span>
             <span class="result-apple-rank-score">${status}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1577,8 +1583,8 @@ function buildWordChainResultHTML(args: {
   `;
 
   const reasonBadge = summary.winnerNickname
-    ? `<div class="result-gomoku-reason">${escapeHtml(summary.winnerNickname)} 승리 · ${summary.totalRounds}단어 진행</div>`
-    : `<div class="result-gomoku-reason">무승부 · ${summary.totalRounds}단어 진행</div>`;
+    ? `<div class="result-gomoku-reason">${t('{0} 승리 · {1}단어 진행', escapeHtml(summary.winnerNickname), summary.totalRounds)}</div>`
+    : `<div class="result-gomoku-reason">${t('무승부 · {0}단어 진행', summary.totalRounds)}</div>`;
 
   return `
     <div class="result-card result-card-tetris">
@@ -1641,17 +1647,17 @@ function buildDrawQuizResultHTML(args: {
   const { myWinner, summary, isHost, isSpectator } = args;
   // 공동 우승이면 승리 타이틀을 "공동 우승" 으로 (내가 그 안에 들면 강조)
   let visuals = isSpectator
-    ? { emoji: icon('pen', { size: 56, hue: '#a06bff' }), title: '그림 퀴즈 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('pen', { size: 56, hue: '#a06bff' }), title: t('그림 퀴즈 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   if (!isSpectator && summary.isCoWin && myWinner === 'me') {
-    visuals = { emoji: icon('trophy', { size: 68, hue: '#ffb020' }), title: '공동 우승!', titleClass: 'result-title-win' };
+    visuals = { emoji: icon('trophy', { size: 68, hue: '#ffb020' }), title: t('공동 우승!'), titleClass: 'result-title-win' };
   }
   const { emoji, title, titleClass } = visuals;
   const actionsHTML = buildActionsHTML(isHost);
 
   const rankingsHTML = `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 맞춘 개수</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('맞춘 개수')}</div>
       ${summary.rankings.map((r) => {
         const isMe = r.peerId === summary.myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -1659,8 +1665,8 @@ function buildDrawQuizResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${r.score}개</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}개', r.score)}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1668,10 +1674,10 @@ function buildDrawQuizResultHTML(args: {
   `;
 
   const reasonBadge = summary.coWinnerNicknames.length === 0
-    ? `<div class="result-gomoku-reason">무승부 ${icon('handshake', { size: 15, hue: '#9db4d6' })}</div>`
+    ? `<div class="result-gomoku-reason">${t('무승부')} ${icon('handshake', { size: 15, hue: '#9db4d6' })}</div>`
     : summary.coWinnerNicknames.length >= 2
-      ? `<div class="result-gomoku-reason">${icon('handshake', { size: 15, hue: '#2f9e44' })} 공동 우승 · ${summary.coWinnerNicknames.map(escapeHtml).join(', ')}</div>`
-      : `<div class="result-gomoku-reason">${escapeHtml(summary.coWinnerNicknames[0]!)} 우승 ${icon('trophy', { size: 15, hue: '#ffb020' })}</div>`;
+      ? `<div class="result-gomoku-reason">${icon('handshake', { size: 15, hue: '#2f9e44' })} ${t('공동 우승 · {0}', summary.coWinnerNicknames.map(escapeHtml).join(', '))}</div>`
+      : `<div class="result-gomoku-reason">${t('{0} 우승', escapeHtml(summary.coWinnerNicknames[0]!))} ${icon('trophy', { size: 15, hue: '#ffb020' })}</div>`;
 
   return `
     <div class="result-card result-card-tetris">
@@ -1730,27 +1736,27 @@ function buildFortressResultHTML(args: {
 }): string {
   const { myWinner, summary, isHost, isSpectator } = args;
   let visuals = isSpectator
-    ? { emoji: icon('burst', { size: 58, hue: '#ff7a3d' }), title: '포트리스 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('burst', { size: 58, hue: '#ff7a3d' }), title: t('포트리스 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   if (!isSpectator && summary.isCoWin && myWinner === 'me') {
-    visuals = { emoji: icon('trophy', { size: 68, hue: '#ffb020' }), title: '공동 우승!', titleClass: 'result-title-win' };
+    visuals = { emoji: icon('trophy', { size: 68, hue: '#ffb020' }), title: t('공동 우승!'), titleClass: 'result-title-win' };
   }
   const { emoji, title, titleClass } = visuals;
   const actionsHTML = buildActionsHTML(isHost);
 
   const rankingsHTML = `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 결과</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('결과')}</div>
       ${summary.rankings.map((r) => {
         const isMe = r.peerId === summary.myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
-        const status = r.hp > 0 ? `${icon('heart', { size: 14, hue: '#e0533f' })} ${r.hp}` : `${icon('burst', { size: 14, hue: '#b3a9bf' })} 파괴`;
+        const status = r.hp > 0 ? `${icon('heart', { size: 14, hue: '#e0533f' })} ${r.hp}` : `${icon('burst', { size: 14, hue: '#b3a9bf' })} ${t('파괴')}`;
         return `
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
             <span class="result-apple-rank-score">${status}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1758,10 +1764,10 @@ function buildFortressResultHTML(args: {
   `;
 
   const reasonBadge = summary.coWinnerNicknames.length === 0
-    ? `<div class="result-gomoku-reason">무승부 ${icon('handshake', { size: 15, hue: '#9db4d6' })}</div>`
+    ? `<div class="result-gomoku-reason">${t('무승부')} ${icon('handshake', { size: 15, hue: '#9db4d6' })}</div>`
     : summary.coWinnerNicknames.length >= 2
-      ? `<div class="result-gomoku-reason">${icon('handshake', { size: 15, hue: '#2f9e44' })} 공동 우승 · ${summary.coWinnerNicknames.map(escapeHtml).join(', ')}</div>`
-      : `<div class="result-gomoku-reason">${escapeHtml(summary.coWinnerNicknames[0]!)} 승리 ${icon('trophy', { size: 15, hue: '#ffb020' })}</div>`;
+      ? `<div class="result-gomoku-reason">${icon('handshake', { size: 15, hue: '#2f9e44' })} ${t('공동 우승 · {0}', summary.coWinnerNicknames.map(escapeHtml).join(', '))}</div>`
+      : `<div class="result-gomoku-reason">${t('{0} 승리', escapeHtml(summary.coWinnerNicknames[0]!))} ${icon('trophy', { size: 15, hue: '#ffb020' })}</div>`;
 
   return `
     <div class="result-card result-card-tetris">
@@ -1820,24 +1826,24 @@ function buildDodgeResultHTML(args: {
 }): string {
   const { myWinner, summary, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('poop', { size: 58, hue: '#b58a5a' }), title: '똥 피하기 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('poop', { size: 58, hue: '#b58a5a' }), title: t('똥 피하기 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myEntry = summary.rankings.find((r) => r.peerId === summary.myPeerId);
   const myBlock = isSpectator || !myEntry ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${myEntry.rank}</span> / ${summary.totalPlayers}위
+      <span class="result-tetris-rank-num">${myEntry.rank}</span> / ${t('{0}위', summary.totalPlayers)}
     </div>
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">${icon('stopwatch', { size: 16, hue: '#5b9dff' })} 내 생존시간</div>
-      <div class="result-apple-myscore-value">${(myEntry.survivalMs / 1000).toFixed(1)}초</div>
+      <div class="result-apple-myscore-label">${icon('stopwatch', { size: 16, hue: '#5b9dff' })} ${t('내 생존시간')}</div>
+      <div class="result-apple-myscore-value">${t('{0}초', (myEntry.survivalMs / 1000).toFixed(1))}</div>
     </div>
   `;
 
   const rankingsHTML = summary.rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 생존 순위</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('생존 순위')}</div>
       ${summary.rankings.map((r) => {
         const isMe = r.peerId === summary.myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
@@ -1845,8 +1851,8 @@ function buildDodgeResultHTML(args: {
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
-            <span class="result-apple-rank-score">${(r.survivalMs / 1000).toFixed(1)}초</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            <span class="result-apple-rank-score">${t('{0}초', (r.survivalMs / 1000).toFixed(1))}</span>
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -1907,14 +1913,14 @@ function buildBlueMarbleResultHTML(args: {
   const { myWinner, summary, isHost, isSpectator } = args;
   if (!summary) return '';
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('globe', { size: 60, hue: '#9db4d6' }), title: '브루마블 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('globe', { size: 60, hue: '#9db4d6' }), title: t('브루마블 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
   // 총자산 순위 (파산은 뒤로). 현금만으로 매기면 땅에 다 박은 사람이 억울하게 밀린다
   const ranked = [...summary.players].sort((a, b) => (a.bankrupt ? 1 : 0) - (b.bankrupt ? 1 : 0) || b.assets - a.assets);
-  const asset = (p: BMResultEntry): string => (p.bankrupt ? '파산' : `₩${p.assets.toLocaleString()}`);
+  const asset = (p: BMResultEntry): string => (p.bankrupt ? t('파산') : `₩${p.assets.toLocaleString()}`);
   const breakdown = (p: BMResultEntry): string => (p.bankrupt ? ''
-    : `<span class="result-bm-sub">현금 ₩${p.money.toLocaleString()} · 부동산 ₩${p.estate.toLocaleString()}</span>`);
+    : `<span class="result-bm-sub">${t('현금 ₩{0} · 부동산 ₩{1}', p.money.toLocaleString(), p.estate.toLocaleString())}</span>`);
   const rowsHTML = ranked.map((p, idx) => {
     const rank = idx + 1;
     const isMe = p.peerId === summary.myPeerId;
@@ -1925,13 +1931,13 @@ function buildBlueMarbleResultHTML(args: {
         <span class="result-tetris-rank-badge ${badgeClass}">${rank}</span>
         <span class="result-tetris-rank-name">${isWin ? icon('crown', { size: 15, hue: '#ffb020' }) + ' ' : ''}${escapeHtml(p.nickname)}</span>
         <span class="result-apple-rank-score">${asset(p)}</span>
-        ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+        ${isMe ? meTag() : ''}
       </div>`;
   }).join('');
   const myEntry = ranked.find((p) => p.peerId === summary.myPeerId);
   const myBlock = isSpectator || !myEntry ? '' : `
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">${icon('chart', { size: 16, hue: '#5b9dff' })} 내 최종 총자산</div>
+      <div class="result-apple-myscore-label">${icon('chart', { size: 16, hue: '#5b9dff' })} ${t('내 최종 총자산')}</div>
       <div class="result-apple-myscore-value">${asset(myEntry)}</div>
       ${breakdown(myEntry)}
     </div>`;
@@ -1941,7 +1947,7 @@ function buildBlueMarbleResultHTML(args: {
       <div class="result-title ${titleClass}">${title}</div>
       ${myBlock}
       <div class="result-tetris-rankings">
-        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 자산 순위</div>
+        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('자산 순위')}</div>
         ${rowsHTML}
       </div>
       <div class="result-actions">
@@ -1981,29 +1987,29 @@ function buildOneCardResultHTML(args: {
 }): string {
   const { myWinner, rank, totalPlayers, rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('games', { size: 56, hue: '#2a9488' }), title: '원카드 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('games', { size: 56, hue: '#2a9488' }), title: t('원카드 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myBlock = isSpectator ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
   `;
   const last = totalPlayers;
   const rankingsHTML = rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 순위 (먼저 비운 순)</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('순위 (먼저 비운 순)')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
-        const tag = r.rank === last ? '🃏 꼴등' : `${r.rank}등`;
+        const tag = r.rank === last ? `🃏 ${t('꼴등')}` : t('{0}등', r.rank);
         return `
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
             <span class="result-apple-rank-score">${tag}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -2066,23 +2072,23 @@ function buildCodenamesResultHTML(args: {
   myPeerId: string; isHost: boolean; isSpectator: boolean;
 }): string {
   const { myWinner, winnerTeam, myTeam, players, left, myPeerId, isHost, isSpectator } = args;
-  const label = (t: 'red' | 'blue'): string => (t === 'red' ? '빨강' : '파랑');
+  const label = (team: 'red' | 'blue'): string => (team === 'red' ? t('빨강') : t('파랑'));
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('games', { size: 56, hue: '#2a9488' }), title: `${label(winnerTeam)} 팀 승리`, titleClass: 'result-title-draw' }
+    ? { emoji: icon('games', { size: 56, hue: '#2a9488' }), title: t('{0} 팀 승리', label(winnerTeam)), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myBlock = isSpectator || !myTeam ? '' : `
-    <div class="result-tetris-rank">${label(myTeam)} 팀</div>
+    <div class="result-tetris-rank">${t('{0} 팀', label(myTeam))}</div>
   `;
   // 팀별로 묶어서 보여준다 — 누가 스파이마스터였는지가 제일 궁금하다
-  const teamBlock = (t: 'red' | 'blue'): string => `
-    <div class="result-tetris-rank-row ${t === winnerTeam ? 'is-me' : ''}">
-      <span class="result-tetris-rank-badge ${t === winnerTeam ? 'rank-1' : ''}">${label(t)}</span>
-      <span class="result-tetris-rank-name">${players.filter((p) => p.team === t)
-        .map((p) => `${escapeHtml(p.nickname)}${p.spymaster ? ' · 스파이마스터' : ''}${
-          p.peerId === myPeerId ? ' (나)' : ''}`).join(', ')}</span>
-      <span class="result-apple-rank-score">${t === winnerTeam ? '승리' : `${left[t]}장 남김`}</span>
+  const teamBlock = (team: 'red' | 'blue'): string => `
+    <div class="result-tetris-rank-row ${team === winnerTeam ? 'is-me' : ''}">
+      <span class="result-tetris-rank-badge ${team === winnerTeam ? 'rank-1' : ''}">${label(team)}</span>
+      <span class="result-tetris-rank-name">${players.filter((p) => p.team === team)
+        .map((p) => `${escapeHtml(p.nickname)}${p.spymaster ? ` · ${t('스파이마스터')}` : ''}${
+          p.peerId === myPeerId ? ` ${t('(나)')}` : ''}`).join(', ')}</span>
+      <span class="result-apple-rank-score">${team === winnerTeam ? t('승리') : t('{0}장 남김', left[team])}</span>
     </div>`;
 
   return `
@@ -2091,7 +2097,7 @@ function buildCodenamesResultHTML(args: {
       <div class="result-title ${titleClass}">${title}</div>
       ${myBlock}
       <div class="result-tetris-rankings">
-        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 팀</div>
+        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('팀')}</div>
         ${teamBlock('red')}
         ${teamBlock('blue')}
       </div>
@@ -2138,18 +2144,18 @@ function buildKrakenResultHTML(args: {
 }): string {
   const { myWinner, winnerRole, myRole, players, treasureFound, totalTreasure, round,
     myPeerId, isHost, isSpectator } = args;
-  const label = (r: 'crew' | 'pirate'): string => (r === 'crew' ? '탐험대' : '해적');
+  const label = (r: 'crew' | 'pirate'): string => (r === 'crew' ? t('탐험대') : t('해적'));
   const { emoji, title, titleClass } = isSpectator || !winnerRole
     ? {
         emoji: icon('games', { size: 56, hue: '#2a9488' }),
-        title: winnerRole ? `${label(winnerRole)} 승리` : '승부 없이 끝났어요',
+        title: winnerRole ? t('{0} 승리', label(winnerRole)) : t('승부 없이 끝났어요'),
         titleClass: 'result-title-draw',
       }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myBlock = isSpectator || !myRole ? '' : `
-    <div class="result-tetris-rank">내 정체 · ${label(myRole)}</div>
+    <div class="result-tetris-rank">${t('내 정체')} · ${label(myRole)}</div>
   `;
   const roleBlock = (r: 'crew' | 'pirate'): string => {
     const mates = players.filter((p) => p.role === r);
@@ -2158,8 +2164,8 @@ function buildKrakenResultHTML(args: {
     <div class="result-tetris-rank-row ${r === winnerRole ? 'is-me' : ''}">
       <span class="result-tetris-rank-badge ${r === winnerRole ? 'rank-1' : ''}">${label(r)}</span>
       <span class="result-tetris-rank-name">${mates
-        .map((p) => `${escapeHtml(p.nickname)}${p.peerId === myPeerId ? ' (나)' : ''}`).join(', ')}</span>
-      <span class="result-apple-rank-score">${r === winnerRole ? '승리' : ''}</span>
+        .map((p) => `${escapeHtml(p.nickname)}${p.peerId === myPeerId ? ` ${t('(나)')}` : ''}`).join(', ')}</span>
+      <span class="result-apple-rank-score">${r === winnerRole ? t('승리') : ''}</span>
     </div>`;
   };
 
@@ -2168,9 +2174,9 @@ function buildKrakenResultHTML(args: {
       <div class="result-emoji">${emoji}</div>
       <div class="result-title ${titleClass}">${title}</div>
       ${myBlock}
-      <div class="result-tetris-rank">${round}라운드까지 · 보물 ${treasureFound}/${totalTreasure} 발견</div>
+      <div class="result-tetris-rank">${t('{0}라운드까지 · 보물 {1}/{2} 발견', round, treasureFound, totalTreasure)}</div>
       <div class="result-tetris-rankings">
-        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 정체</div>
+        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('정체')}</div>
         ${roleBlock('crew')}
         ${roleBlock('pirate')}
       </div>
@@ -2217,33 +2223,33 @@ function buildRummikubResultHTML(args: {
 }): string {
   const { myWinner, rank, totalPlayers, myLeft, myPenalty, rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('games', { size: 56, hue: '#2a9488' }), title: '루미큐브 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('games', { size: 56, hue: '#2a9488' }), title: t('루미큐브 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myBlock = isSpectator ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
     <div class="result-tetris-stats">
-      <div class="result-tetris-stat"><span>남은 타일</span><b>${myLeft}장</b></div>
-      <div class="result-tetris-stat"><span>벌점</span><b>${myPenalty}</b></div>
+      <div class="result-tetris-stat"><span>${t('남은 타일')}</span><b>${t('{0}장', myLeft)}</b></div>
+      <div class="result-tetris-stat"><span>${t('벌점')}</span><b>${myPenalty}</b></div>
     </div>
   `;
   // 순위는 남은 타일 벌점이 적은 순. 다 낸 사람이 0점으로 1등이다.
   const rankingsHTML = rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 순위 (벌점 적은 순)</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('순위 (벌점 적은 순)')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
-        const tag = r.left === 0 ? '손패 비움!' : `${r.left}장 · ${r.penalty}점`;
+        const tag = r.left === 0 ? t('손패 비움!') : t('{0}장 · {1}점', r.left, r.penalty);
         return `
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
             <span class="result-apple-rank-score">${tag}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -2287,29 +2293,29 @@ function buildDavinciResultHTML(args: {
 }): string {
   const { myWinner, rank, totalPlayers, rankings, myPeerId, isHost, isSpectator } = args;
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('search', { size: 56, hue: '#2a9488' }), title: '다빈치 코드 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('search', { size: 56, hue: '#2a9488' }), title: t('다빈치 코드 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   const myBlock = isSpectator ? '' : `
     <div class="result-tetris-rank">
-      <span class="result-tetris-rank-num">${rank}</span> / ${totalPlayers}위
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
     </div>
   `;
   // 순위는 점수가 아니라 "닫힌 타일을 끝까지 지킨 순서"다. 1등이 최후 생존자.
   const rankingsHTML = rankings.length >= 1 ? `
     <div class="result-tetris-rankings">
-      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} 순위 (오래 버틴 순)</div>
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('순위 (오래 버틴 순)')}</div>
       ${rankings.map((r) => {
         const isMe = r.peerId === myPeerId;
         const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
-        const tag = r.rank === 1 ? '최후 생존' : `${r.rank}등`;
+        const tag = r.rank === 1 ? t('최후 생존') : t('{0}등', r.rank);
         return `
           <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
             <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
             <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
             <span class="result-apple-rank-score">${tag}</span>
-            ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+            ${isMe ? meTag() : ''}
           </div>
         `;
       }).join('')}
@@ -2370,16 +2376,16 @@ function buildAvalonResultHTML(args: {
   const { myWinner, summary, isHost, isSpectator } = args;
   if (!summary) return '';
   const { emoji, title, titleClass } = isSpectator
-    ? { emoji: icon('users', { size: 60, hue: '#9db4d6' }), title: '아발론 종료', titleClass: 'result-title-draw' }
+    ? { emoji: icon('users', { size: 60, hue: '#9db4d6' }), title: t('아발론 종료'), titleClass: 'result-title-draw' }
     : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
-  const sideTxt = summary.winningSide === 'good' ? '🛡️ 선(아서 진영) 승리' : '⚔️ 악(모드레드 진영) 승리';
-  const reasonTxt = summary.reason === 'reject5' ? '원정대 5연속 거부'
-    : summary.reason === 'assassin' ? '멀린 암살 판정'
-    : '원정 3판 결과';
+  const sideTxt = summary.winningSide === 'good' ? `🛡️ ${t('선(아서 진영) 승리')}` : `⚔️ ${t('악(모드레드 진영) 승리')}`;
+  const reasonTxt = summary.reason === 'reject5' ? t('원정대 5연속 거부')
+    : summary.reason === 'assassin' ? t('멀린 암살 판정')
+    : t('원정 3판 결과');
   const myBlock = isSpectator || !summary.myRoleName ? '' : `
     <div class="result-apple-myscore">
-      <div class="result-apple-myscore-label">내 역할</div>
+      <div class="result-apple-myscore-label">${t('내 역할')}</div>
       <div class="result-apple-myscore-value">${escapeHtml(summary.myRoleName)}</div>
     </div>`;
   // 선/악으로 나눠서 정체 공개
@@ -2389,10 +2395,10 @@ function buildAvalonResultHTML(args: {
     const evil = p.side === 'evil';
     return `
       <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
-        <span class="result-tetris-rank-badge ${evil ? 'rank-3' : 'rank-1'}">${evil ? '악' : '선'}</span>
+        <span class="result-tetris-rank-badge ${evil ? 'rank-3' : 'rank-1'}">${evil ? t('악') : t('선')}</span>
         <span class="result-tetris-rank-name">${escapeHtml(p.nickname)}</span>
         <span class="result-apple-rank-score">${escapeHtml(p.roleName ?? '?')}</span>
-        ${isMe ? '<span class="result-tetris-rank-me-tag">나</span>' : ''}
+        ${isMe ? meTag() : ''}
       </div>`;
   }).join('');
   return `
@@ -2402,7 +2408,7 @@ function buildAvalonResultHTML(args: {
       <div class="result-apple-myscore-label" style="text-align:center;font-weight:800;margin:2px 0 8px">${sideTxt} · ${reasonTxt}</div>
       ${myBlock}
       <div class="result-tetris-rankings">
-        <div class="result-tetris-rankings-title">${icon('users', { size: 18, hue: '#5b9dff' })} 모두의 정체</div>
+        <div class="result-tetris-rankings-title">${icon('users', { size: 18, hue: '#5b9dff' })} ${t('모두의 정체')}</div>
         ${rowsHTML}
       </div>
       <div class="result-actions">
@@ -2674,7 +2680,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
         const guestScore = Number(result.summary['guestScore']) || 0;
         el.innerHTML = buildResultHTML({
           hostNickname: roomState.hostNickname,
-          guestNickname: roomState.guestNickname ?? '상대',
+          guestNickname: roomState.guestNickname ?? t('상대'),
           hostScore,
           guestScore,
           myWinner: result.winner,
@@ -2761,7 +2767,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
       // 상대가 먼저 나가면 다시하기 비활성('대기실로 이동'은 남은 인원과 계속 가능하니 유지)
       host.onGuestDisconnected = () => {
         retryBtn.disabled = true;
-        retryBtn.textContent = '상대가 나갔어요';
+        retryBtn.textContent = t('상대가 나갔어요');
         retryBtn.classList.remove('btn-primary');
         retryBtn.classList.add('btn-secondary');
       };
@@ -3097,7 +3103,7 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
         const guestScore = Number(result.summary['guestScore']) || 0;
         el.innerHTML = buildResultHTML({
           hostNickname: currentRoomState.hostNickname,
-          guestNickname: currentRoomState.guestNickname ?? '나',
+          guestNickname: currentRoomState.guestNickname ?? t('나'),
           hostScore,
           guestScore,
           myWinner: result.winner,
@@ -3139,7 +3145,7 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
           if (waitingMsgEl) {
             const newGame = getGameById(currentRoomState.gameId);
             if (newGame) {
-              waitingMsgEl.textContent = `방장이 "${newGame.meta.name}" 게임을 골랐어요`;
+              waitingMsgEl.textContent = t('방장이 「{0}」 게임을 골랐어요', t(newGame.meta.name));
             }
           }
           return;
@@ -3163,7 +3169,7 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
 
       guest.onDisconnect = () => {
         hideReconnectOverlay();
-        alert('방장이 방을 나갔어요');
+        alert(t('방장이 방을 나갔어요'));
         router.reset(() => createMenuScreen());
       };
 

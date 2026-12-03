@@ -76,15 +76,31 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** t('...') 로 감싼 문구들 */
+/**
+ * t('...') 로 감싼 문구들.
+ *
+ * `raw` 는 소스에 적힌 그대로(이스케이프 포함), `text` 는 실제 문자열이다.
+ * 둘 다 필요하다 — 사전 키는 실제 문자열이어야 하고, "이미 감쌌나" 를 가릴 때는
+ * literals() 가 raw 를 주기 때문에 raw 끼리 맞춰봐야 한다.
+ * (안 그러면 \n 이 든 문구가 매번 "아직 안 감쌈" 으로 잡힌다)
+ */
 function calls(src) {
   const out = [];
   const re = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
   let m;
   while ((m = re.exec(src)) !== null) {
-    out.push(m[2].replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\n/g, '\n').replace(/\\\\/g, '\\'));
+    const raw = m[2];
+    const text = raw
+      .replace(/\\n/g, '\n').replace(/\\t/g, '\t')
+      .replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    out.push({ raw, text });
   }
   return out;
+}
+
+/** HTML 주석은 화면에 안 나오니 번역 대상이 아니다 */
+function stripHtmlComments(s) {
+  return s.replace(/<!--[\s\S]*?-->/g, '');
 }
 
 const files = walk(SRC);
@@ -96,13 +112,19 @@ for (const f of files) {
   const rel = path.relative(SRC, f).replace(/\\/g, '/');
   // 사전과 i18n 모듈 자신은 세지 않는다 (주석 속 예시까지 잡힌다)
   if (rel.startsWith('data/i18n/') || rel === 'core/i18n.ts') continue;
-  const wrapped = new Set(calls(src));
-  for (const k of wrapped) if (HANGUL.test(k)) used.add(k);
+  const found = calls(src);
+  const wrapped = new Set();
+  for (const c of found) {
+    wrapped.add(c.raw);
+    wrapped.add(c.text);
+    if (HANGUL.test(c.text)) used.add(c.text);
+  }
   for (const lit of literals(src)) {
-    if (!HANGUL.test(lit.text)) continue;
+    const text = lit.quote === '`' ? stripHtmlComments(lit.text) : lit.text;
+    if (!HANGUL.test(text)) continue;
     if (wrapped.has(lit.text)) continue;      // 이미 t() 안
     if (!todo.has(rel)) todo.set(rel, []);
-    todo.get(rel).push(lit);
+    todo.get(rel).push({ ...lit, text });
   }
 }
 
