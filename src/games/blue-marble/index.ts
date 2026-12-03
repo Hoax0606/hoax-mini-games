@@ -8,6 +8,7 @@
 
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
+import { t } from '../../core/i18n';
 import {
   BOARD, CARDS, SALARY, DESERT_TURNS, DESERT_ESCAPE, TRAVEL_COST, BONUS_STAKE, OLYMPIC_MAX_MUL, buildCostOf, canBuild, hasAllHouses, acquireCost, sellRefund,
   tollBreakdown, alivePeers, nextTurnIdx, createInitialState, monopolyWin, drawCardId, topTollTile, SEOUL_TILE, DESERT_TILE, SPACE_TILE,
@@ -83,7 +84,7 @@ class BlueMarbleModule implements GameModule {
       const players = orderPlayersHostFirst(ctx.players.filter((p) => p.role === 'player'))
         .map((p) => ({ peerId: p.peerId, nickname: p.nickname }));
       // 솔로(AlphaTest) 프리뷰 — 더미 상대 1명 추가(자동 진행)
-      if (players.length === 1) players.push({ peerId: DUMMY, nickname: '연습 상대' });
+      if (players.length === 1) players.push({ peerId: DUMMY, nickname: t('연습 상대') });
       this.state = createInitialState(players);
       this.seatOrder = this.state.order.slice();
       // 순서 정하기 진행 감시(안 굴리는 사람 대신 굴리기 + 더미 자동)
@@ -238,7 +239,7 @@ class BlueMarbleModule implements GameModule {
     }
     else if (pend.kind === 'travel') {
       // 아무 빈 도시(없으면 아무 칸)로 이동
-      const empty = BOARD.map((t, i) => (t.type === 'city' && s.owner[i] === undefined ? i : -1)).filter((i) => i >= 0);
+      const empty = BOARD.map((c, i) => (c.type === 'city' && s.owner[i] === undefined ? i : -1)).filter((i) => i >= 0);
       const dest = empty.length ? empty[Math.floor(Math.random() * empty.length)]! : Math.floor(Math.random() * BOARD.length);
       this.hostHandle({ kind: 'travelTo', tile: dest, by: DUMMY }, DUMMY);
     }
@@ -252,8 +253,8 @@ class BlueMarbleModule implements GameModule {
       }
     }
     else if (pend.kind === 'cardSwapMine') { const c = this.ownedCities(DUMMY); this.hostHandle({ kind: 'pickCity', tile: c[0] ?? -1, by: DUMMY }, DUMMY); }
-    else if (pend.kind === 'cardSwapTheirs' || pend.kind === 'cardBlackout') { const t = this.opponentCities(DUMMY); this.hostHandle({ kind: 'pickCity', tile: t[0] ?? -1, by: DUMMY }, DUMMY); }
-    else if (pend.kind === 'cardQuake') { const t = this.opponentCities(DUMMY).filter((i) => (this.state.builds[i]?.length ?? 0) > 0); this.hostHandle({ kind: 'pickCity', tile: t[0] ?? -1, by: DUMMY }, DUMMY); }
+    else if (pend.kind === 'cardSwapTheirs' || pend.kind === 'cardBlackout') { const list = this.opponentCities(DUMMY); this.hostHandle({ kind: 'pickCity', tile: list[0] ?? -1, by: DUMMY }, DUMMY); }
+    else if (pend.kind === 'cardQuake') { const list = this.opponentCities(DUMMY).filter((i) => (this.state.builds[i]?.length ?? 0) > 0); this.hostHandle({ kind: 'pickCity', tile: list[0] ?? -1, by: DUMMY }, DUMMY); }
     else if (pend.kind === 'bonusOffer') {
       const opts = [0, 100000, 200000, 300000].filter((v) => v === 0 || s.players[DUMMY]!.money >= v);
       this.hostHandle({ kind: 'bonusStart', stake: opts[Math.floor(Math.random() * opts.length)]!, by: DUMMY }, DUMMY);
@@ -631,14 +632,14 @@ class BlueMarbleModule implements GameModule {
     const s = this.state; const pend = s.pending; if (pend?.kind !== 'bonus') return;
     const win = Math.floor(Math.random() * 2) === (choice & 1);
     if (!win) {
-      this.bonusResult(peer, `실패… 판돈 ₩${pend.stake.toLocaleString()} 날림`);
+      this.bonusResult(peer, t('실패… 판돈 ₩{0} 날림', pend.stake.toLocaleString()));
       return;
     }
     const pot = pend.pot * 2; const round = pend.round + 1;
     if (round >= 3) {   // 8배 달성 → 자동 지급
       s.players[peer]!.money += pot; 
       s.fx = { seq: (s.fx?.seq ?? 0) + 1, amount: pot, mul: 1, kind: 'gain', to: peer };
-      this.bonusResult(peer, `8배 성공!! ₩${pot.toLocaleString()} 획득`);
+      this.bonusResult(peer, t('8배 성공!! ₩{0} 획득', pot.toLocaleString()));
       return;
     }
     s.pending = { kind: 'bonus', stake: pend.stake, round, pot };
@@ -648,7 +649,7 @@ class BlueMarbleModule implements GameModule {
     const s = this.state; const pend = s.pending; if (pend?.kind !== 'bonus') return;
     s.players[peer]!.money += pend.pot; 
     s.fx = { seq: (s.fx?.seq ?? 0) + 1, amount: pend.pot, mul: 1, kind: 'gain', to: peer };
-    this.bonusResult(peer, `₩${pend.pot.toLocaleString()} 받고 종료`);
+    this.bonusResult(peer, t('₩{0} 받고 종료', pend.pot.toLocaleString()));
   }
   /**
    * 보너스 게임 결과를 info 로 한 번 띄운 뒤 턴 마무리.
@@ -711,23 +712,23 @@ class BlueMarbleModule implements GameModule {
   private resolveLanding(peer: string): void {
     const s = this.state;
     const i = s.pos[peer]!;
-    const t = BOARD[i];
+    const sq = BOARD[i];
     const p = s.players[peer]!;
 
     // 해변 관광지 — 누가 밟든 방문 횟수 +1 (최대 3, 통행료 배수)
-    if (t.type === 'island' && t.spot === 'beach') s.beachVisits[i] = Math.min(3, (s.beachVisits[i] ?? 0) + 1);
+    if (sq.type === 'island' && sq.spot === 'beach') s.beachVisits[i] = Math.min(3, (s.beachVisits[i] ?? 0) + 1);
 
-    if (t.type === 'city' || t.type === 'island') {
+    if (sq.type === 'city' || sq.type === 'island') {
       const o = s.owner[i];
       if (o === undefined) {
-        if (p.money >= t.price) { s.pending = { kind: 'buy', tile: i }; this.render(); return; }
+        if (p.money >= sq.price) { s.pending = { kind: 'buy', tile: i }; this.render(); return; }
         // 살 돈이 없으면 잠깐 안내 후 자동으로 턴 넘김 (info pending — 전원에게 보임).
         // 누가 못 샀는지 알 수 있게 닉네임과 금액을 같이 넣는다.
         s.pending = { kind: 'info', tile: i,
-          text: `${p.nickname}님 현금 부족 — ₩${t.price.toLocaleString()} 필요 (현재 ₩${p.money.toLocaleString()})` };
+          text: t('{0}님 현금 부족 — ₩{1} 필요 (현재 ₩{2})', p.nickname, sq.price.toLocaleString(), p.money.toLocaleString()) };
         this.render(); return;
       } else if (o === peer) {
-        if (t.type === 'city' && (['villa', 'house2', 'apt', 'landmark'] as BuildKind[]).some((k) => canBuild(s, i, peer, k))) {
+        if (sq.type === 'city' && (['villa', 'house2', 'apt', 'landmark'] as BuildKind[]).some((k) => canBuild(s, i, peer, k))) {
           s.pending = { kind: 'build', tile: i }; this.render(); return;
         }
       } else {
@@ -743,42 +744,42 @@ class BlueMarbleModule implements GameModule {
         }
         if (this.settleToll(peer, i, o, info, false)) return;   // 자금마련/인수 대기 걸림
       }
-    } else if (t.type === 'special') {
-      if (t.kind === 'goldkey') {
+    } else if (sq.type === 'special') {
+      if (sq.kind === 'goldkey') {
         const card = drawCardId(Math.random());
         // 보관형 카드(무인도 탈출권 등)는 즉시 쓸 수 없으니 자동으로 보관함에 저장
         if (CARDS[card]!.keep) {
           (s.held[peer] ??= []).push(card);
-          s.pending = { kind: 'info', tile: i, text: `${CARDS[card]!.title} 보관!` };
+          s.pending = { kind: 'info', tile: i, text: t('{0} 보관!', t(CARDS[card]!.title)) };
           this.render(); return;
         }
         s.pending = { kind: 'card', card }; this.render(); return;
-      } else if (t.kind === 'tax') {
+      } else if (sq.kind === 'tax') {
         // 세금 — 모두에게 창 표시, 밟은 사람이 확인하면 납부 후 진행
-        const amt = t.taxAmount ?? 100;
-        s.pending = { kind: 'event', tile: i, text: `세금 ₩${amt.toLocaleString()} 납부`, amount: amt };
+        const amt = sq.taxAmount ?? 100;
+        s.pending = { kind: 'event', tile: i, text: t('세금 ₩{0} 납부', amt.toLocaleString()), amount: amt };
         this.render(); return;
       }
-      else if (t.kind === 'bonus') {
+      else if (sq.kind === 'bonus') {
         // 오락실: 할지/판돈 선택 (최소 판돈 있으면)
         if (p.money >= BONUS_STAKE) { s.pending = { kind: 'bonusOffer' }; this.render(); return; }
-        s.pending = { kind: 'info', tile: i, text: `최소 판돈 ₩${BONUS_STAKE.toLocaleString()} 부족 — 못 해요` };
+        s.pending = { kind: 'info', tile: i, text: t('최소 판돈 ₩{0} 부족 — 못 해요', BONUS_STAKE.toLocaleString()) };
         this.render(); return;
       }
-    } else if (t.type === 'corner') {
-      if (t.kind === 'start') {
+    } else if (sq.type === 'corner') {
+      if (sq.kind === 'start') {
         // 출발에 "도착"(딱 멈춤/세계여행) → 월급 + 추가 건설 기회
         p.money += SALARY; 
         s.fx = { seq: (s.fx?.seq ?? 0) + 1, amount: SALARY, mul: 1, kind: 'gain' };
         if (this.hasBuildableCity(peer)) { s.pending = { kind: 'startBuild' }; this.render(); return; }
       }
-      else if (t.kind === 'olympic') {
+      else if (sq.kind === 'olympic') {
         // 올림픽 개최 — 내 도시 하나에 개최(통행료 배수 누적). 도시 없으면 스킵
         if (this.ownedCities(peer).length) { s.pending = { kind: 'olympic' }; this.render(); return; }
-        this.cardFxEvt('toast', { text: '올림픽 — 개최할 내 도시가 없어요' });
+        this.cardFxEvt('toast', { text: t('올림픽 — 개최할 내 도시가 없어요') });
       }
-      else if (t.kind === 'desert') { this.toDesert(peer); }
-      else if (t.kind === 'space') {
+      else if (sq.kind === 'desert') { this.toDesert(peer); }
+      else if (sq.kind === 'space') {
         // 세계여행 — 도착만으로는 아무 일도 안 일어난다. 비용을 낼지 말지는
         // **다음 내 턴이 시작될 때** 물어본다(advanceTurn → travelOffer).
         // 밟자마자 돈이 빠져나가면 "가고 싶지도 않은데 3만원 뜯겼다"가 되므로.
@@ -819,8 +820,8 @@ class BlueMarbleModule implements GameModule {
 
   // ── 개별 처리 ──
   private doBuy(peer: string, tile: number): void {
-    const s = this.state; const t = BOARD[tile] as { price: number };
-    s.players[peer]!.money -= t.price; s.owner[tile] = peer;
+    const s = this.state; const sq = BOARD[tile] as { price: number };
+    s.players[peer]!.money -= sq.price; s.owner[tile] = peer;
     if (BOARD[tile].type === 'city') s.builds[tile] = [];
     sound.play('pop');
     this.checkMonopolyWin(peer);
@@ -893,7 +894,7 @@ class BlueMarbleModule implements GameModule {
       case 'welfare': {
         const amt = s.fund;
         if (amt <= 0) {
-          this.cardFxEvt('toast', { text: '모인 기금이 없어요' });
+          this.cardFxEvt('toast', { text: t('모인 기금이 없어요') });
         } else {
           s.fund = 0; p.money += amt; gain(amt);
         }
@@ -901,20 +902,20 @@ class BlueMarbleModule implements GameModule {
       }
       case 'swap':
         if (this.ownedCities(peer).length && this.opponentCities(peer).length) s.pending = { kind: 'cardSwapMine' };
-        else { this.cardFxEvt('toast', { text: '교환할 도시가 없어요' }); this.endStep(peer); }
+        else { this.cardFxEvt('toast', { text: t('교환할 도시가 없어요') }); this.endStep(peer); }
         return;
       case 'quake':
         if (this.opponentCities(peer).some((i) => (s.builds[i]?.length ?? 0) > 0)) s.pending = { kind: 'cardQuake' };
-        else { this.cardFxEvt('toast', { text: '부술 상대 건물이 없어요' }); this.endStep(peer); }
+        else { this.cardFxEvt('toast', { text: t('부술 상대 건물이 없어요') }); this.endStep(peer); }
         return;
       case 'blackout':
         if (this.opponentCities(peer).length) s.pending = { kind: 'cardBlackout' };
-        else { this.cardFxEvt('toast', { text: '정전시킬 상대 도시가 없어요' }); this.endStep(peer); }
+        else { this.cardFxEvt('toast', { text: t('정전시킬 상대 도시가 없어요') }); this.endStep(peer); }
         return;
       case 'olympicGrant':
         // 올림픽 개최 — 즉발. 내 도시 하나에 개최(통행료 배수), 없으면 스킵
         if (this.ownedCities(peer).length) s.pending = { kind: 'olympic' };
-        else { this.cardFxEvt('toast', { text: '개최할 내 도시가 없어요' }); this.endStep(peer); }
+        else { this.cardFxEvt('toast', { text: t('개최할 내 도시가 없어요') }); this.endStep(peer); }
         return;
       case 'travel':
         // 세계여행 카드 — 즉시 세계여행 칸으로 이동, 건물 없이 턴 종료
@@ -960,7 +961,7 @@ class BlueMarbleModule implements GameModule {
     if (c.effect === 'jailFree' && p.desertLeft === 0) { return; }
     arr.splice(idx, 1);
     switch (c.effect) {
-      case 'jailFree': p.desertLeft = 0; this.cardFxEvt('toast', { text: '무인도 탈출!' }); break;
+      case 'jailFree': p.desertLeft = 0; this.cardFxEvt('toast', { text: t('무인도 탈출!') }); break;
       default: break;
     }
   }
@@ -977,10 +978,10 @@ class BlueMarbleModule implements GameModule {
    * 결정 대기(자금마련/인수)를 걸었으면 true → 호출부는 endStep 없이 바로 return.
    */
   private settleToll(peer: string, tile: number, owner: string, info: TollInfo, exempt: boolean): boolean {
-    const s = this.state; const p = s.players[peer]!; const t = BOARD[tile];
+    const s = this.state; const p = s.players[peer]!; const sq = BOARD[tile];
     const toll = info.total;
     if (exempt) {
-      this.cardFxEvt('toast', { text: '통행료 면제권 사용! 통행료 0' });
+      this.cardFxEvt('toast', { text: t('통행료 면제권 사용! 통행료 0') });
       sound.play('pop');
     } else {
       // 낼 돈 부족 + 팔 땅 있으면 → 자금 마련 페이즈(파산 대신 땅 팔 기회)
@@ -993,7 +994,7 @@ class BlueMarbleModule implements GameModule {
       if (toll > 0) s.fx = { seq: (s.fx?.seq ?? 0) + 1, amount: toll, mul: info.base > 0 ? Math.round(info.total / info.base) : 1, kind: 'toll', from: peer, to: owner };
     }
     // 도시면 인수 기회(랜드마크·섬 제외)
-    if (!p.bankrupt && t.type === 'city') {
+    if (!p.bankrupt && sq.type === 'city') {
       const cost = acquireCost(s, tile);
       if (cost > 0 && p.money >= cost) { s.pending = { kind: 'acquire', tile, cost }; this.render(); return true; }
     }

@@ -8,6 +8,8 @@
  * 보드: 40칸, 시계방향(0=출발). 목업(bluemarble-mockup)과 동일 구성.
  */
 
+import { t } from '../../core/i18n';
+
 // ── 도시 색 그룹 (같은 색끼리 한 변에 연속) ──
 export type GroupColor = 'tan' | 'sky' | 'pink' | 'orange' | 'red' | 'yellow' | 'green' | 'rose' | 'teal' | 'navy';
 
@@ -159,9 +161,9 @@ export function ownsAllIslands(state: BMState, peer: string): boolean {
 }
 /** 독점 즉시승 판정 → 사유(트리플/라인/관광지) 또는 null */
 export function monopolyWin(state: BMState, peer: string): string | null {
-  if (fullGroupsOwned(state, peer) >= 3) return '트리플 독점';
-  if (ownsAnyLine(state, peer)) return '라인 독점';
-  if (ownsAllIslands(state, peer)) return '관광지 독점';
+  if (fullGroupsOwned(state, peer) >= 3) return t('트리플 독점');
+  if (ownsAnyLine(state, peer)) return t('라인 독점');
+  if (ownsAllIslands(state, peer)) return t('관광지 독점');
   return null;
 }
 
@@ -395,7 +397,7 @@ export function tollBreakdown(state: BMState, tile: number, byPeerId: string): T
   const t = BOARD[tile];
   const o = state.owner[tile];
   if (o === undefined || o === byPeerId) return { base: 0, parts: [], total: 0 };
-  if ((state.blackout[tile] ?? 0) > 0) return { base: 0, parts: [{ label: '정전 — 통행료 0', mul: 0 }], total: 0 };
+  if ((state.blackout[tile] ?? 0) > 0) return { base: 0, parts: [{ label: t('정전 — 통행료 0'), mul: 0 }], total: 0 };
   const parts: TollPart[] = [];
   if (t.type === 'island') {
     const base = Math.round(t.price * 0.5);
@@ -403,12 +405,12 @@ export function tollBreakdown(state: BMState, tile: number, byPeerId: string): T
       // 섬(파랑): 보유 섬 수에 따라 1개×1·2개×2·3개×4
       const n = seaIslandCount(state, o);
       const mul = Math.pow(2, Math.max(0, n - 1));
-      if (mul > 1) parts.push({ label: `섬 ${n}개 ×${mul}`, mul });
+      if (mul > 1) parts.push({ label: t('섬 {0}개 ×{1}', n, mul), mul });
       return { base, parts, total: Math.round(base * mul) };
     }
     // 해변(붉은): 방문 횟수에 따라 ×1~×3
     const v = Math.min(3, Math.max(1, state.beachVisits[tile] ?? 1));
-    if (v > 1) parts.push({ label: `해변 방문 ×${v}`, mul: v });
+    if (v > 1) parts.push({ label: t('해변 방문 ×{0}', v), mul: v });
     return { base, parts, total: Math.round(base * v) };
   }
   if (t.type === 'city') {
@@ -416,9 +418,9 @@ export function tollBreakdown(state: BMState, tile: number, byPeerId: string): T
     const base = Math.round(t.price * (BASE_TOLL_MUL + arr.reduce((s, k) => s + buildMeta(k).tollMul, 0)));
     let total = base;
     const cm = colorMonopolyMul(state, tile, o);
-    if (cm > 1) { parts.push({ label: `컬러 독점 ×${cm}`, mul: cm }); total *= cm; }
+    if (cm > 1) { parts.push({ label: t('컬러 독점 ×{0}', cm), mul: cm }); total *= cm; }
     const oly = state.olympic[tile] ?? 1;
-    if (oly > 1) { parts.push({ label: `올림픽 개최 ×${oly}`, mul: oly }); total *= oly; }
+    if (oly > 1) { parts.push({ label: t('올림픽 개최 ×{0}', oly), mul: oly }); total *= oly; }
     return { base, parts, total: Math.round(total) };
   }
   return { base: 0, parts: [], total: 0 };

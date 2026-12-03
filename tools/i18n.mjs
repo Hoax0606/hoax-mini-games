@@ -114,6 +114,7 @@ function stripHtmlComments(s) {
 const DATA_FILES = new Set([
   'games/registry.ts',
   'data/changelog.ts',
+  'games/blue-marble/rules.ts',
 ]);
 
 /**

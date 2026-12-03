@@ -12,6 +12,7 @@ import {
   type BMState, type BuildKind, type GroupColor,
 } from './rules';
 import { escapeHtml } from '../../ui/escape';
+import { t } from '../../core/i18n';
 
 /** 현금 증감 뱃지가 떠 있는 시간(ms). CSS bm-mdelta 애니 길이와 맞출 것 */
 const MONEY_FX_MS = 2200;
@@ -46,9 +47,9 @@ const GROUP: Record<GroupColor, string> = {
 const ISLAND_GRAD = 'linear-gradient(155deg,#33a8dd 0%,#4fbbe8 42%,#ffffff 100%)';   // 섬(파랑) → 끝 흰색
 const BEACH_GRAD = 'linear-gradient(155deg,#f56a5a 0%,#ff8672 42%,#ffffff 100%)';    // 해변(붉은) → 끝 흰색
 const tileColor = (i: number): string => {
-  const t = BOARD[i];
-  if (t.type === 'island') return t.spot === 'beach' ? BEACH_GRAD : ISLAND_GRAD;
-  return t.type === 'city' ? GROUP[t.group] : '#ccc';
+  const sq = BOARD[i];
+  if (sq.type === 'island') return sq.spot === 'beach' ? BEACH_GRAD : ISLAND_GRAD;
+  return sq.type === 'city' ? GROUP[sq.group] : '#ccc';
 };
 
 // ── 아이콘 (코너/특수/카드) ──
@@ -107,9 +108,9 @@ const ILL: Record<string, { svg: string; dark: boolean }> = {
 };
 /** 칸 index → 전체 일러스트 (모서리/특수). 없으면 null */
 function tileIll(i: number): { svg: string; dark: boolean } | null {
-  const t = BOARD[i];
-  if (t.type === 'corner') return ILL[{ start: 'start', desert: 'desert', olympic: 'olympic', space: 'travel' }[t.kind]] ?? null;
-  if (t.type === 'special') return t.kind === 'tax' ? ILL.tax! : t.kind === 'bonus' ? ILL.bonus! : t.kind === 'goldkey' ? ILL.key! : null;
+  const sq = BOARD[i];
+  if (sq.type === 'corner') return ILL[{ start: 'start', desert: 'desert', olympic: 'olympic', space: 'travel' }[sq.kind]] ?? null;
+  if (sq.type === 'special') return sq.kind === 'tax' ? ILL.tax! : sq.kind === 'bonus' ? ILL.bonus! : sq.kind === 'goldkey' ? ILL.key! : null;
   return null;
 }
 const GENERIC_LM = '<svg viewBox="0 0 24 24" stroke="#241a30" stroke-width="0.9" stroke-linejoin="round"><path d="M12 1 L14 5.5 H10 Z" fill="#ffd454" stroke="#241a30" stroke-width="0.6"/><rect x="8.5" y="6" width="7" height="15" fill="currentColor"/><rect x="8.5" y="6" width="7" height="2.6" fill="#ffd454" stroke="none"/><rect x="6" y="18" width="12" height="3" fill="currentColor"/><g fill="#fff" stroke="none" opacity=".9"><rect x="10" y="10" width="4" height="2"/><rect x="10" y="13.5" width="4" height="2"/></g></svg>';
@@ -228,20 +229,20 @@ export class BlueMarbleRenderer {
   private boardHTML(): string {
     let tiles = '';
     for (let i = 0; i < BOARD.length; i++) {
-      const t = BOARD[i];
+      const sq = BOARD[i];
       const { r, c } = cell(i);
       const style = `grid-row:${r};grid-column:${c}`;
-      if (t.type === 'city') {
-        tiles += `<div class="bm-tile bm-prop" data-i="${i}" style="${style};background:${GROUP[t.group]}">
-          <div class="bm-cinfo"><div class="bm-cnm">${t.name}</div></div></div>`;
-      } else if (t.type === 'island') {
+      if (sq.type === 'city') {
+        tiles += `<div class="bm-tile bm-prop" data-i="${i}" style="${style};background:${GROUP[sq.group]}">
+          <div class="bm-cinfo"><div class="bm-cnm">${t(sq.name)}</div></div></div>`;
+      } else if (sq.type === 'island') {
         tiles += `<div class="bm-tile bm-prop bm-isle" data-i="${i}" style="${style};background:${tileColor(i)}">
-          <div class="bm-cinfo"><div class="bm-cnm">${t.name}</div></div></div>`;
+          <div class="bm-cinfo"><div class="bm-cnm">${t(sq.name)}</div></div></div>`;
       } else {
         // 모서리·특수칸 → 칸 전체 일러스트
         const ill = tileIll(i);
         tiles += `<div class="bm-tile bm-illtile" data-i="${i}" style="${style}">
-          ${ill ? ill.svg : ''}<div class="bm-illnm${ill && ill.dark ? ' dark' : ''}">${t.name}</div></div>`;
+          ${ill ? ill.svg : ''}<div class="bm-illnm${ill && ill.dark ? ' dark' : ''}">${t(sq.name)}</div></div>`;
       }
     }
     const center = `<div class="bm-center">
@@ -249,23 +250,23 @@ export class BlueMarbleRenderer {
       <div class="bm-dice"><div class="bm-die" id="bm-d1">${diceFace(1)}</div><div class="bm-die" id="bm-d2">${diceFace(1)}</div></div>
       <div class="bm-diceres" id="bm-diceres"></div>
       <div class="bm-turn" id="bm-turn"></div>
-      <button class="bm-roll" id="bm-roll">${IC.dice} 주사위 굴리기</button>
+      <button class="bm-roll" id="bm-roll">${IC.dice} ${t('주사위 굴리기')}</button>
       <button class="bm-escape" id="bm-escape" style="display:none"></button>
-      <button class="bm-sellbtn" id="bm-sell" style="display:none">🏷️ 내 땅 팔기</button>
+      <button class="bm-sellbtn" id="bm-sell" style="display:none">${t('🏷️ 내 땅 팔기')}</button>
     </div>`;
     return `<div class="bm-board">${tiles}${center}</div>
       <div class="bm-panel">
         <div class="bm-fund" id="bm-fund">
           <span class="bm-fic">${IC.welfare}</span>
-          <span class="bm-ftxt">사회복지기금</span>
+          <span class="bm-ftxt">${t('사회복지기금')}</span>
           <span class="bm-famt" id="bm-fundamt">₩0</span>
         </div>
         <div class="bm-pcard">
-          <h3>플레이어 <span class="bm-plegend">현금 / 총자산</span></h3>
+          <h3>${t('플레이어')} <span class="bm-plegend">${t('현금 / 총자산')}</span></h3>
           <div id="bm-players"></div>
           <div class="bm-mfx" id="bm-mfx"></div>
         </div>
-        <div class="bm-pcard"><h3>내 황금열쇠</h3><div id="bm-held" class="bm-heldlist"></div></div>
+        <div class="bm-pcard"><h3>${t('내 황금열쇠')}</h3><div id="bm-held" class="bm-heldlist"></div></div>
       </div>`;
   }
 
@@ -347,7 +348,7 @@ export class BlueMarbleRenderer {
     }
     if (kind === 'bankrupt') {
       const b = document.createElement('div'); b.className = 'bm-fxnum fire';
-      b.innerHTML = `<span>${fx.nick ? fx.nick + ' ' : ''}파산!</span>`;
+      b.innerHTML = `<span>${fx.nick ? fx.nick + ' ' : ''}${t('파산!')}</span>`;
       this.root.classList.remove('bm-shake', 'bm-shake-strong'); void this.root.offsetWidth;
       this.root.classList.add('bm-shake-strong');
       window.setTimeout(() => this.root.classList.remove('bm-shake-strong'), 620);
@@ -386,7 +387,7 @@ export class BlueMarbleRenderer {
     if (!dice) { el.className = 'bm-diceres'; el.innerHTML = ''; return; }
     const dbl = dice[0] === dice[1];
     el.className = 'bm-diceres show' + (dbl ? ' dbl' : '');
-    el.innerHTML = `<span class="bm-dsum">${dice[0] + dice[1]}</span>` + (dbl ? `<span class="bm-ddbl">더블!</span>` : '');
+    el.innerHTML = `<span class="bm-dsum">${dice[0] + dice[1]}</span>` + (dbl ? `<span class="bm-ddbl">${t('더블!')}</span>` : '');
   }
 
   /** ① 주사위 굴림 연출(~600ms) → 끝나면 이동 시퀀스 */
@@ -544,8 +545,8 @@ export class BlueMarbleRenderer {
 
   /** 잠깐 뜨는 토스트 (카드 사용 안내) */
   private showToast(text: string): void {
-    const t = document.createElement('div'); t.className = 'bm-cardtoast'; t.textContent = text;
-    this.root.appendChild(t); window.setTimeout(() => t.remove(), 1400);
+    const el = document.createElement('div'); el.className = 'bm-cardtoast'; el.textContent = text;
+    this.root.appendChild(el); window.setTimeout(() => el.remove(), 1400);
   }
 
   /** 도착 후 짧은 텀(360ms)을 두고 결정창/배너 표시 — 착지하자마자 모달이 뜨지 않게 */
@@ -586,17 +587,17 @@ export class BlueMarbleRenderer {
       tile.querySelector('.bm-blackout')?.remove();
       if ((state.blackout[i] ?? 0) > 0) { const bo = document.createElement('div'); bo.className = 'bm-blackout'; bo.innerHTML = IC.blackout; tile.appendChild(bo); }
       const o = state.owner[i];
-      const t = BOARD[i];
+      const sq = BOARD[i];
       // 소유 표시 — 주인 색 두꺼운 테두리. 내 땅은 안쪽 흰 라인으로 한 번 더 강조
-      if (o !== undefined && (t.type === 'city' || t.type === 'island')) {
+      if (o !== undefined && (sq.type === 'city' || sq.type === 'island')) {
         tile.style.outline = `6px solid ${colorOf(state, o)}`; tile.style.outlineOffset = '-6px';
         tile.style.boxShadow = o === this.myId ? 'inset 0 0 0 2px rgba(255,255,255,.85)' : '';
       } else { tile.style.outline = ''; tile.style.boxShadow = ''; }
       // 통행료 배수 뱃지 + 컬러 독점 glow + 올림픽 팡파레
       let mul = 1;
-      if (o !== undefined && t.type === 'city') { mul = colorMonopolyMul(state, i, o) * (state.olympic[i] ?? 1); tile.classList.toggle('bm-mono', ownsGroup(state, o, t.group)); }
-      else if (o !== undefined && t.type === 'island') {
-        mul = t.spot === 'island' ? Math.pow(2, Math.max(0, seaIslandCount(state, o) - 1)) : Math.min(3, state.beachVisits[i] ?? 1);
+      if (o !== undefined && sq.type === 'city') { mul = colorMonopolyMul(state, i, o) * (state.olympic[i] ?? 1); tile.classList.toggle('bm-mono', ownsGroup(state, o, sq.group)); }
+      else if (o !== undefined && sq.type === 'island') {
+        mul = sq.spot === 'island' ? Math.pow(2, Math.max(0, seaIslandCount(state, o) - 1)) : Math.min(3, state.beachVisits[i] ?? 1);
       }
       else tile.classList.remove('bm-mono');
       if ((state.olympic[i] ?? 1) > 1) {   // 올림픽 개최지 → 팡파레 데코
@@ -610,13 +611,13 @@ export class BlueMarbleRenderer {
       }
       if (o !== undefined) {
         const col = colorOf(state, o);
-        if (t.type === 'island') {
+        if (sq.type === 'island') {
           const fl = document.createElement('div'); fl.className = 'bm-iflag'; fl.style.color = col; fl.innerHTML = FLAG; tile.appendChild(fl);
-        } else if (t.type === 'city') {
+        } else if (sq.type === 'city') {
           const arr = state.builds[i] ?? [];
           if (arr.length) {
             const b = document.createElement('div'); b.style.color = colorDeep(state, o);   // 건물은 진한 플레이어색
-            if (arr.includes('landmark')) { b.className = 'bm-blds bm-lm'; b.innerHTML = landmarkSvg(t.name); }
+            if (arr.includes('landmark')) { b.className = 'bm-blds bm-lm'; b.innerHTML = landmarkSvg(sq.name); }
             else { b.className = 'bm-blds'; b.innerHTML = arr.map((k) => BSVG[k]).join(''); }
             tile.appendChild(b);
           }
@@ -638,8 +639,8 @@ export class BlueMarbleRenderer {
     const isMine = cur === myPeerId && !isSpectator;
     const turnEl = this.root.querySelector<HTMLElement>('#bm-turn')!;
     turnEl.innerHTML = state.phase === 'order'
-      ? `<b style="background:#b89aff">순서 정하기</b>`
-      : `<b style="background:${colorOf(state, cur)}">${isMine ? '내 차례' : curP.nickname + ' 차례'}</b>`;
+      ? `<b style="background:#b89aff">${t('순서 정하기')}</b>`
+      : `<b style="background:${colorOf(state, cur)}">${isMine ? t('내 차례') : t('{0} 차례', curP.nickname)}</b>`;
     const roll = this.root.querySelector<HTMLButtonElement>('#bm-roll')!;
     const canAct = isMine && !state.pending && state.phase === 'playing';
     roll.disabled = !canAct;
@@ -654,10 +655,10 @@ export class BlueMarbleRenderer {
     if (inDesert) {
       const canPay = curP.money >= DESERT_ESCAPE;
       esc.disabled = !canPay;
-      esc.textContent = `₩${DESERT_ESCAPE.toLocaleString()} 내고 탈출`;
-      roll.innerHTML = `${IC.dice} 주사위 (더블이면 탈출)`;
+      esc.textContent = t('₩{0} 내고 탈출', DESERT_ESCAPE.toLocaleString());
+      roll.innerHTML = `${IC.dice} ${t('주사위 (더블이면 탈출)')}`;
     } else {
-      roll.innerHTML = `${IC.dice} 주사위 굴리기`;
+      roll.innerHTML = `${IC.dice} ${t('주사위 굴리기')}`;
     }
   }
 
@@ -669,13 +670,13 @@ export class BlueMarbleRenderer {
       const props = Object.values(state.owner).filter((o) => o === pid).length;
       // 현금 = 손에 든 돈 / 총자산 = 현금 + 부동산(다 팔면 들어오는 돈)
       const right = p.bankrupt
-        ? `<div class="bm-pmoney">파산</div>`
+        ? `<div class="bm-pmoney">${t('파산')}</div>`
         : `<div class="bm-pmoney">${won(p.money)}</div>
-           <div class="bm-ptotal">총 ${won(totalAssets(state, pid))}</div>`;
+           <div class="bm-ptotal">${t('총 {0}', won(totalAssets(state, pid)))}</div>`;
       return `<div class="bm-prow ${pid === cur ? 'active' : ''} ${p.bankrupt ? 'dead' : ''}" data-pid="${escapeHtml(pid)}">
         <span class="bm-pdot" style="background:${colorOf(state, pid)}"></span>
-        <span class="bm-pcol"><span class="bm-pname">${p.nickname}${pid === myPeerId ? ' (나)' : ''}</span>
-          <span class="bm-pprops">${props}곳 · ${p.laps}바퀴</span></span>
+        <span class="bm-pcol"><span class="bm-pname">${p.nickname}${pid === myPeerId ? ` ${t('(나)')}` : ''}</span>
+          <span class="bm-pprops">${t('{0}곳 · {1}바퀴', props, p.laps)}</span></span>
         <span class="bm-pright">${right}</span></div>`;
     }).join('');
 
@@ -714,17 +715,17 @@ export class BlueMarbleRenderer {
   private renderHeld(state: BMState, myPeerId: string): void {
     const el = this.root.querySelector<HTMLElement>('#bm-held')!;
     const cards = state.held[myPeerId] ?? [];
-    if (!cards.length) { el.innerHTML = '<div class="bm-empty">보관한 카드가 없어요</div>'; return; }
+    if (!cards.length) { el.innerHTML = `<div class="bm-empty">${t('보관한 카드가 없어요')}</div>`; return; }
     const inDesert = (state.players[myPeerId]?.desertLeft ?? 0) > 0;
     el.innerHTML = cards.map((cid) => {
       const eff = CARDS[cid]?.effect;
       // 통행료 면제권은 남의 땅 통행료가 뜨는 순간 쓸지 물어보므로 여기서 누를 일이 없다.
       // 무인도 탈출권은 무인도에 있을 때만 사용 가능.
       const btn = eff === 'tollExempt'
-        ? `<button class="bm-huse" disabled title="남의 땅 통행료가 뜰 때 쓸지 물어봐요">통행료용</button>`
+        ? `<button class="bm-huse" disabled title="${t('남의 땅 통행료가 뜰 때 쓸지 물어봐요')}">${t('통행료용')}</button>`
         : eff === 'jailFree' && !inDesert
-          ? `<button class="bm-huse" disabled title="무인도에 있을 때만">무인도용</button>`
-          : `<button class="bm-huse" data-cid="${cid}">사용</button>`;
+          ? `<button class="bm-huse" disabled title="${t('무인도에 있을 때만')}">${t('무인도용')}</button>`
+          : `<button class="bm-huse" data-cid="${cid}">${t('사용')}</button>`;
       return `<div class="bm-hcard"><span class="bm-hic">${cardIcon(cid)}</span>
         <span class="bm-htxt">${cardTitle(cid)}</span>${btn}</div>`;
     }).join('');
@@ -788,13 +789,13 @@ export class BlueMarbleRenderer {
     }
     this.setPickMode(pick);
     if (!mine) { this.showActing(state, p, cur); return; }
-    if (p.kind === 'travel') { this.showBanner('어디든 클릭! 목적지는 추가 비용 없어요', false); return; }
-    if (p.kind === 'olympic') { this.showBanner('올림픽 열 내 도시 클릭 · 같은 곳이면 배수 ×2씩', true); return; }
-    if (p.kind === 'startBuild') { this.showBanner('건설할 내 땅을 클릭하세요', true); return; }
-    if (p.kind === 'cardSwapMine') { this.showBanner('바꿀 내 도시를 클릭', false); return; }
-    if (p.kind === 'cardSwapTheirs') { this.showBanner('바꿔올 상대 도시를 클릭', false); return; }
-    if (p.kind === 'cardQuake') { this.showBanner('부술 상대 건물을 클릭', false); return; }
-    if (p.kind === 'cardBlackout') { this.showBanner('정전시킬 상대 도시를 클릭', false); return; }
+    if (p.kind === 'travel') { this.showBanner(t('어디든 클릭! 목적지는 추가 비용 없어요'), false); return; }
+    if (p.kind === 'olympic') { this.showBanner(t('올림픽 열 내 도시 클릭 · 같은 곳이면 배수 ×2씩'), true); return; }
+    if (p.kind === 'startBuild') { this.showBanner(t('건설할 내 땅을 클릭하세요'), true); return; }
+    if (p.kind === 'cardSwapMine') { this.showBanner(t('바꿀 내 도시를 클릭'), false); return; }
+    if (p.kind === 'cardSwapTheirs') { this.showBanner(t('바꿔올 상대 도시를 클릭'), false); return; }
+    if (p.kind === 'cardQuake') { this.showBanner(t('부술 상대 건물을 클릭'), false); return; }
+    if (p.kind === 'cardBlackout') { this.showBanner(t('정전시킬 상대 도시를 클릭'), false); return; }
     // 내 결정 모달 (이미 같은 종류 열려있으면 유지)
     const disc = 'tile' in p ? p.tile : '';
     const kind = `${p.kind}:${disc}`;
@@ -813,12 +814,12 @@ export class BlueMarbleRenderer {
     const key = `event:${tile}`;
     if (this.openKind === key && this.modalScrim) return;
     this.closeModal();
-    const t = BOARD[tile] as { name: string };
+    const sq = BOARD[tile] as { name: string };
     const foot = mine
-      ? `<div class="bm-btns"><button class="bm-yes" style="flex:1">확인</button></div>`
-      : `<div class="bm-actft"><span class="bm-sp"></span><span><b>${curNick}</b>님 확인 대기…</span></div>`;
+      ? `<div class="bm-btns"><button class="bm-yes" style="flex:1">${t('확인')}</button></div>`
+      : `<div class="bm-actft"><span class="bm-sp"></span><span><b>${curNick}</b>${t('님 확인 대기…')}</span></div>`;
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
-    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:${tileColor(tile)}">${t.name}</div>
+    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:${tileColor(tile)}">${t(sq.name)}</div>
       <div class="bm-body"><div class="bm-cardic">${IC.coin}</div><div class="bm-ctitle">${text}</div>${foot}</div></div>`;
     this.mountScrim(scrim); this.openKind = key;
     scrim.querySelector<HTMLButtonElement>('.bm-yes')?.addEventListener('click', () => this.cb.onEventOk());
@@ -840,12 +841,12 @@ export class BlueMarbleRenderer {
       const lack = raiseAmount - totalAssets(state, me);
       const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
       scrim.innerHTML = `<div class="bm-modal" style="width:310px">
-        <div class="bm-top" style="background:linear-gradient(90deg,#ff8a8a,#e03131)">파산</div>
+        <div class="bm-top" style="background:linear-gradient(90deg,#ff8a8a,#e03131)">${t('파산')}</div>
         <div class="bm-body">
-          <div class="bm-ctitle">₩${raiseAmount.toLocaleString()} 내야 해요</div>
-          <div class="bm-sub">현금 ₩${money.toLocaleString()} · 부동산 ₩${estateValue(state, me).toLocaleString()}<br>
-            <b style="color:#c0392b">전부 팔아도 ₩${lack.toLocaleString()} 부족해요</b></div>
-          <div class="bm-btns"><button class="bm-no" id="bm-giveup" style="flex:1">파산하기</button></div>
+          <div class="bm-ctitle">${t('₩{0} 내야 해요', raiseAmount.toLocaleString())}</div>
+          <div class="bm-sub">${t('현금 ₩{0} · 부동산 ₩{1}', money.toLocaleString(), estateValue(state, me).toLocaleString())}<br>
+            <b style="color:#c0392b">${t('전부 팔아도 ₩{0} 부족해요', lack.toLocaleString())}</b></div>
+          <div class="bm-btns"><button class="bm-no" id="bm-giveup" style="flex:1">${t('파산하기')}</button></div>
         </div></div>`;
       this.mountScrim(scrim); this.openKind = key;
       scrim.querySelector<HTMLButtonElement>('#bm-giveup')?.addEventListener('click', () => this.cb.onGiveUp());
@@ -857,22 +858,22 @@ export class BlueMarbleRenderer {
         const rf = sellRefund(state, i);
         // 이걸 팔면 부족액이 해결되는 땅만 표시. (모자란 땅에 '얼마 부족'까지 붙이면 잔소리 같음)
         const fill = raiseAmount != null && short > 0 && rf >= short
-          ? `<span class="bm-sellfill done">이거면 충분!</span>` : '';
-        return `<div class="bm-sellrow"><span class="bm-sellnm" style="border-left-color:${tileColor(i)}">${(BOARD[i] as { name: string }).name}</span>${fill}<span class="bm-sellval">+₩${rf.toLocaleString()}</span><button class="bm-sellone" data-t="${i}">팔기</button></div>`;
+          ? `<span class="bm-sellfill done">${t('이거면 충분!')}</span>` : '';
+        return `<div class="bm-sellrow"><span class="bm-sellnm" style="border-left-color:${tileColor(i)}">${t((BOARD[i] as { name: string }).name)}</span>${fill}<span class="bm-sellval">+₩${rf.toLocaleString()}</span><button class="bm-sellone" data-t="${i}">${t('팔기')}</button></div>`;
       }).join('')
-      : `<div class="bm-sub" style="padding:12px 0">팔 수 있는 땅이 없어요</div>`;
+      : `<div class="bm-sub" style="padding:12px 0">${t('팔 수 있는 땅이 없어요')}</div>`;
     const head = raiseAmount != null
-      ? `<div class="bm-ctitle">₩${raiseAmount.toLocaleString()} 내야 해요</div>
+      ? `<div class="bm-ctitle">${t('₩{0} 내야 해요', raiseAmount.toLocaleString())}</div>
          <div class="bm-raisebar"><span style="width:${Math.min(100, Math.round(money / Math.max(1, raiseAmount) * 100))}%"></span></div>
-         <div class="bm-sub">지금 ₩${money.toLocaleString()} · ${short > 0
-        ? `<b style="color:#c0392b">₩${short.toLocaleString()} 더 필요</b>`
-        : `<b style="color:#2f9e44">지불 가능!</b>`}</div>`
-      : `<div class="bm-ctitle">내 땅 팔기</div><div class="bm-sub">지금 ₩${money.toLocaleString()}</div>`;
+         <div class="bm-sub">${t('지금 ₩{0}', money.toLocaleString())} · ${short > 0
+        ? `<b style="color:#c0392b">${t('₩{0} 더 필요', short.toLocaleString())}</b>`
+        : `<b style="color:#2f9e44">${t('지불 가능!')}</b>`}</div>`
+      : `<div class="bm-ctitle">${t('내 땅 팔기')}</div><div class="bm-sub">${t('지금 ₩{0}', money.toLocaleString())}</div>`;
     const foot = raiseAmount != null
-      ? `<div class="bm-btns"><button class="bm-yes" id="bm-pay" ${money >= raiseAmount ? '' : 'disabled'} style="flex:1">지불</button><button class="bm-no" id="bm-giveup" style="flex:1">파산</button></div>`
-      : `<div class="bm-btns"><button class="bm-no" id="bm-closesell" style="flex:1">닫기</button></div>`;
+      ? `<div class="bm-btns"><button class="bm-yes" id="bm-pay" ${money >= raiseAmount ? '' : 'disabled'} style="flex:1">${t('지불')}</button><button class="bm-no" id="bm-giveup" style="flex:1">${t('파산')}</button></div>`
+      : `<div class="bm-btns"><button class="bm-no" id="bm-closesell" style="flex:1">${t('닫기')}</button></div>`;
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
-    scrim.innerHTML = `<div class="bm-modal" style="width:330px"><div class="bm-top" style="background:linear-gradient(90deg,#f0876b,#c0392b)">🏷️ 땅 판매</div>` +
+    scrim.innerHTML = `<div class="bm-modal" style="width:330px"><div class="bm-top" style="background:linear-gradient(90deg,#f0876b,#c0392b)">${t('🏷️ 땅 판매')}</div>` +
       `<div class="bm-body">${head}<div class="bm-selllist">${rows}</div>${foot}</div></div>`;
     this.mountScrim(scrim); this.openKind = key;
     scrim.querySelectorAll<HTMLButtonElement>('.bm-sellone').forEach((b) => b.addEventListener('click', () => this.cb.onSell(Number(b.dataset.t))));
@@ -889,28 +890,28 @@ export class BlueMarbleRenderer {
   private bonusOfferModal(money: number, mine: boolean, who: string): void {
     this.closeModal();
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
-    scrim.innerHTML = `<div class="bm-modal" style="width:300px"><div class="bm-top" style="background:linear-gradient(90deg,#b89aff,#8a5fd0)">보너스 게임</div>
+    scrim.innerHTML = `<div class="bm-modal" style="width:300px"><div class="bm-top" style="background:linear-gradient(90deg,#b89aff,#8a5fd0)">${t('보너스 게임')}</div>
       <div class="bm-body" id="bm-bonusbody"></div></div>`;
     this.mountScrim(scrim); this.openKind = 'bonusOffer:';
     const body = scrim.querySelector<HTMLElement>('#bm-bonusbody')!;
     if (!mine) {
-      body.innerHTML = `<div class="bm-sub">판돈을 걸고 2지선다! 맞히면 ×2씩(최대 8배)</div>
-        <div class="bm-bonuspot">할지 · 판돈 고민 중</div>
-        <div class="bm-actft"><span class="bm-sp"></span><span><b>${who}</b>님 차례…</span></div>`;
+      body.innerHTML = `<div class="bm-sub">${t('판돈을 걸고 2지선다! 맞히면 ×2씩(최대 8배)')}</div>
+        <div class="bm-bonuspot">${t('할지 · 판돈 고민 중')}</div>
+        <div class="bm-actft"><span class="bm-sp"></span><span><b>${who}</b>${t('님 차례…')}</span></div>`;
       return;
     }
     const askStep = (): void => {
-      body.innerHTML = `<div class="bm-sub">판돈을 걸고 2지선다! 맞히면 ×2씩(최대 8배)</div>
-        <div class="bm-bonuspot">할래요?</div>
-        <div class="bm-bchoices"><button class="bm-bchoice" data-a="yes">한다</button><button class="bm-bchoice bm-bchoice-no" data-a="no">안 한다</button></div>`;
+      body.innerHTML = `<div class="bm-sub">${t('판돈을 걸고 2지선다! 맞히면 ×2씩(최대 8배)')}</div>
+        <div class="bm-bonuspot">${t('할래요?')}</div>
+        <div class="bm-bchoices"><button class="bm-bchoice" data-a="yes">${t('한다')}</button><button class="bm-bchoice bm-bchoice-no" data-a="no">${t('안 한다')}</button></div>`;
       body.querySelector<HTMLButtonElement>('[data-a="yes"]')!.onclick = stakeStep;
       body.querySelector<HTMLButtonElement>('[data-a="no"]')!.onclick = () => this.cb.onBonusStart(0);
     };
     const stakeStep = (): void => {
       const btns = [100000, 200000, 300000].map((v) => `<button class="bm-bchoice" data-s="${v}" ${money < v ? 'disabled' : ''}>₩${v.toLocaleString()}</button>`).join('');
-      body.innerHTML = `<div class="bm-sub">판돈을 골라요</div>
+      body.innerHTML = `<div class="bm-sub">${t('판돈을 골라요')}</div>
         <div class="bm-bchoices">${btns}</div>
-        <div class="bm-btns"><button class="bm-no" style="flex:1">안 한다</button></div>`;
+        <div class="bm-btns"><button class="bm-no" style="flex:1">${t('안 한다')}</button></div>`;
       body.querySelectorAll<HTMLButtonElement>('.bm-bchoice').forEach((b) => { b.onclick = () => this.cb.onBonusStart(Number(b.dataset.s)); });
       body.querySelector<HTMLButtonElement>('.bm-no')!.onclick = () => this.cb.onBonusStart(0);
     };
@@ -943,7 +944,7 @@ export class BlueMarbleRenderer {
     if (this.openKind === key && this.modalScrim) return;
     this.closeModal();
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim bm-noscrim';
-    scrim.innerHTML = `<div class="bm-toast">${text}${skippable ? '<button class="bm-bskip">건너뛰기</button>' : ''}</div>`;
+    scrim.innerHTML = `<div class="bm-toast">${text}${skippable ? `<button class="bm-bskip">${t('건너뛰기')}</button>` : ''}</div>`;
     this.mountScrim(scrim); this.openKind = key;
     scrim.querySelector<HTMLButtonElement>('.bm-bskip')?.addEventListener('click', () => this.cb.onPickCity(-1));
   }
@@ -954,14 +955,14 @@ export class BlueMarbleRenderer {
     this.closeModal();
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
     const dis = mine ? '' : 'disabled';
-    scrim.innerHTML = `<div class="bm-modal" style="width:300px"><div class="bm-top" style="background:linear-gradient(90deg,#b89aff,#8a5fd0)">보너스 게임</div>
+    scrim.innerHTML = `<div class="bm-modal" style="width:300px"><div class="bm-top" style="background:linear-gradient(90deg,#b89aff,#8a5fd0)">${t('보너스 게임')}</div>
       <div class="bm-body">
-        <div class="bm-sub">둘 중 하나! 맞히면 ×2 (최대 8배)</div>
-        <div class="bm-bonuspot">누적 <b>₩${pot.toLocaleString()}</b>${round > 0 ? ` <span style="color:#8a5fd0">(${Math.pow(2, round)}배)</span>` : ''}</div>
-        <div class="bm-bchoices"><button class="bm-bchoice" data-c="0" ${dis}>왼쪽</button><button class="bm-bchoice" data-c="1" ${dis}>오른쪽</button></div>
+        <div class="bm-sub">${t('둘 중 하나! 맞히면 ×2 (최대 8배)')}</div>
+        <div class="bm-bonuspot">${t('누적')} <b>₩${pot.toLocaleString()}</b>${round > 0 ? ` <span style="color:#8a5fd0">(${Math.pow(2, round)}배)</span>` : ''}</div>
+        <div class="bm-bchoices"><button class="bm-bchoice" data-c="0" ${dis}>${t('왼쪽')}</button><button class="bm-bchoice" data-c="1" ${dis}>${t('오른쪽')}</button></div>
         ${mine
-          ? (round > 0 ? `<div class="bm-btns"><button class="bm-no" style="flex:1">₩${pot.toLocaleString()} 받고 종료</button></div>` : '')
-          : `<div class="bm-actft"><span class="bm-sp"></span><span><b>${who}</b>님 선택 대기…</span></div>`}
+          ? (round > 0 ? `<div class="bm-btns"><button class="bm-no" style="flex:1">${t('₩{0} 받고 종료', pot.toLocaleString())}</button></div>` : '')
+          : `<div class="bm-actft"><span class="bm-sp"></span><span><b>${who}</b>${t('님 선택 대기…')}</span></div>`}
       </div></div>`;
     this.mountScrim(scrim); this.openKind = `bonus:${round}:${pot}`;
     if (!mine) return;
@@ -986,13 +987,13 @@ export class BlueMarbleRenderer {
     const canGo = money >= cost;
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
     scrim.innerHTML = `<div class="bm-modal" style="width:300px">
-      <div class="bm-top" style="background:linear-gradient(90deg,#9cc6f2,#5b9be6)">${IC.rocket} 세계여행</div>
+      <div class="bm-top" style="background:linear-gradient(90deg,#9cc6f2,#5b9be6)">${IC.rocket} ${t('세계여행')}</div>
       <div class="bm-body">
-        <div class="bm-ctitle">₩${cost.toLocaleString()} 내고 원하는 칸으로 갈까요?</div>
-        <div class="bm-sub">가면 이번 턴은 주사위 대신 이동해요${canGo ? '' : `<br><b style="color:#c0392b">현금이 ₩${(cost - money).toLocaleString()} 부족해요</b>`}</div>
+        <div class="bm-ctitle">${t('₩{0} 내고 원하는 칸으로 갈까요?', cost.toLocaleString())}</div>
+        <div class="bm-sub">${t('가면 이번 턴은 주사위 대신 이동해요')}${canGo ? '' : `<br><b style="color:#c0392b">${t('현금이 ₩{0} 부족해요', (cost - money).toLocaleString())}</b>`}</div>
         <div class="bm-btns">
-          <button class="bm-yes" id="bm-tgo" style="flex:1" ${canGo ? '' : 'disabled'}>간다</button>
-          <button class="bm-no" id="bm-tno" style="flex:1">안 간다</button>
+          <button class="bm-yes" id="bm-tgo" style="flex:1" ${canGo ? '' : 'disabled'}>${t('간다')}</button>
+          <button class="bm-no" id="bm-tno" style="flex:1">${t('안 간다')}</button>
         </div>
       </div></div>`;
     this.mountScrim(scrim); this.openKind = 'travelOffer:';
@@ -1025,7 +1026,7 @@ export class BlueMarbleRenderer {
       const lastSum = rolls[rolls.length - 1];
       const lastDice = dice[dice.length - 1];
       const val = lastSum === undefined
-        ? `<span class="bm-orddim">굴리는 중</span>`
+        ? `<span class="bm-orddim">${t('굴리는 중')}</span>`
         : `${past}<span class="bm-orddice">
              <span class="bm-orddie">${diceFace(lastDice?.[0] ?? 1)}</span>
              <span class="bm-orddie">${diceFace(lastDice?.[1] ?? 1)}</span>
@@ -1034,21 +1035,21 @@ export class BlueMarbleRenderer {
       return `<div class="bm-ordrow ${isWaiting ? 'waiting' : ''}" data-pid="${escapeHtml(pid)}">
         ${rank}
         <span class="bm-pdot" style="background:${colorOf(state, pid)}"></span>
-        <span class="bm-ordnm">${escapeHtml(state.players[pid]!.nickname)}${pid === myPeerId ? ' (나)' : ''}</span>
+        <span class="bm-ordnm">${escapeHtml(state.players[pid]!.nickname)}${pid === myPeerId ? ` ${t('(나)')}` : ''}</span>
         <span class="bm-ordval">${val}</span></div>`;
     }).join('');
 
     const foot = done
-      ? `<div class="bm-sub" style="margin-top:10px"><b>${escapeHtml(state.players[list[0]!]!.nickname)}</b>님부터 시작해요</div>`
+      ? `<div class="bm-sub" style="margin-top:10px"><b>${escapeHtml(state.players[list[0]!]!.nickname)}</b>${t('님부터 시작해요')}</div>`
       : iCanRoll
-        ? `<button class="bm-yes" id="bm-ordroll" style="width:100%;margin-top:12px">${IC.dice} 주사위 굴리기</button>`
-        : `<div class="bm-actft" style="margin-top:12px"><span class="bm-sp"></span><span>다른 사람이 굴리는 중…</span></div>`;
+        ? `<button class="bm-yes" id="bm-ordroll" style="width:100%;margin-top:12px">${IC.dice} ${t('주사위 굴리기')}</button>`
+        : `<div class="bm-actft" style="margin-top:12px"><span class="bm-sp"></span><span>${t('다른 사람이 굴리는 중…')}</span></div>`;
 
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
     scrim.innerHTML = `<div class="bm-modal" style="width:330px">
-      <div class="bm-top" style="background:linear-gradient(90deg,#b89aff,#8a5fd0)">${IC.dice} 순서 정하기</div>
+      <div class="bm-top" style="background:linear-gradient(90deg,#b89aff,#8a5fd0)">${IC.dice} ${t('순서 정하기')}</div>
       <div class="bm-body">
-        <div class="bm-sub">높게 나온 사람부터 · 동점이면 그 사람들끼리 다시</div>
+        <div class="bm-sub">${t('높게 나온 사람부터 · 동점이면 그 사람들끼리 다시')}</div>
         <div class="bm-ordlist">${rows}</div>
         ${foot}
       </div></div>`;
@@ -1109,15 +1110,15 @@ export class BlueMarbleRenderer {
     if (this.openKind === key && this.modalScrim) return;  // 같은 상태면 유지(스피너 계속 회전)
     this.closeModal();
     const who = state.players[cur]!.nickname;
-    const foot = `<div class="bm-actft"><span class="bm-sp"></span><span><b>${who}</b>님이 ${pendingLabel(p)} 중…</span></div>`;
+    const foot = `<div class="bm-actft"><span class="bm-sp"></span><span>${t('<b>{0}</b>님이 {1} 중…', who, pendingLabel(p))}</span></div>`;
     let head: string, body: string;
     if (p.kind === 'card') {
-      head = `<div class="bm-top" style="background:linear-gradient(90deg,#ffd454,#ffb02e)">${IC.key} 황금열쇠</div>`;
-      body = `<div class="bm-body"><div class="bm-cardic">${cardIcon(p.card)}</div><div class="bm-ctitle">${cardTitle(p.card)}</div>${foot}</div>`;
+      head = `<div class="bm-top" style="background:linear-gradient(90deg,#ffd454,#ffb02e)">${IC.key} ${t('황금열쇠')}</div>`;
+      body = `<div class="bm-body"><div class="bm-cardic">${cardIcon(p.card)}</div><div class="bm-ctitle">${t(cardTitle(p.card))}</div>${foot}</div>`;
     } else if ('tile' in p) {
       const tile = p.tile;
-      const label = p.kind === 'acquire' ? '인수' : p.kind === 'build' ? '건설' : p.kind === 'tollAsk' ? '통행료'
-        : (BOARD[tile].type === 'island' ? '섬 구매' : '도시 구매');
+      const label = p.kind === 'acquire' ? t('인수') : p.kind === 'build' ? t('건설') : p.kind === 'tollAsk' ? t('통행료')
+        : (BOARD[tile].type === 'island' ? t('섬 구매') : t('도시 구매'));
       head = `<div class="bm-top" style="background:${tileColor(tile)}">${label}</div>`;
       body = `<div class="bm-body">${deedHTML(tile)}${foot}</div>`;
     } else {
@@ -1149,10 +1150,10 @@ export class BlueMarbleRenderer {
     this.closeModal();
     const cost = isAcquire ? acquireCost(state, tile) : (BOARD[tile] as { price: number }).price;
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
-    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:${tileColor(tile)}">${isAcquire ? '인수' : (BOARD[tile].type === 'island' ? '섬 구매' : '도시 구매')}</div>
+    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:${tileColor(tile)}">${isAcquire ? t('인수') : (BOARD[tile].type === 'island' ? t('섬 구매') : t('도시 구매'))}</div>
       <div class="bm-body">${deedHTML(tile)}
-        <div class="bm-mrow"><span>${isAcquire ? '인수 비용' : '가격'}</span><b>${won(cost)}</b></div>
-        <div class="bm-btns"><button class="bm-yes">${isAcquire ? '인수' : '구매'}</button><button class="bm-no">패스</button></div>
+        <div class="bm-mrow"><span>${isAcquire ? t('인수 비용') : t('가격')}</span><b>${won(cost)}</b></div>
+        <div class="bm-btns"><button class="bm-yes">${isAcquire ? t('인수') : t('구매')}</button><button class="bm-no">${t('패스')}</button></div>
       </div></div>`;
     this.mountScrim(scrim); this.openKind = `${isAcquire ? 'acquire' : 'buy'}:${tile}`;
     scrim.querySelector<HTMLButtonElement>('.bm-yes')!.onclick = () => this.cb.onDecision(true);
@@ -1166,13 +1167,13 @@ export class BlueMarbleRenderer {
   private tollAskModal(tile: number, toll: number, card: number): void {
     this.closeModal();
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
-    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:${tileColor(tile)}">${(BOARD[tile] as { name: string }).name} 통행료</div>
+    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:${tileColor(tile)}">${t('{0} 통행료', t((BOARD[tile] as { name: string }).name))}</div>
       <div class="bm-body">
         <div class="bm-cardic">${cardIcon(card)}</div>
         <div class="bm-ctitle">${cardTitle(card)}</div>
-        <div class="bm-mrow big"><span>내야 할 통행료</span><b>${won(toll)}</b></div>
-        <div class="bm-sub">쓰면 이번 통행료가 0원 · 안 쓰면 아껴둬요</div>
-        <div class="bm-btns"><button class="bm-yes">면제권 사용</button><button class="bm-no">그냥 낸다</button></div>
+        <div class="bm-mrow big"><span>${t('내야 할 통행료')}</span><b>${won(toll)}</b></div>
+        <div class="bm-sub">${t('쓰면 이번 통행료가 0원 · 안 쓰면 아껴둬요')}</div>
+        <div class="bm-btns"><button class="bm-yes">${t('면제권 사용')}</button><button class="bm-no">${t('그냥 낸다')}</button></div>
       </div></div>`;
     this.mountScrim(scrim); this.openKind = `tollAsk:${tile}`;
     scrim.querySelector<HTMLButtonElement>('.bm-yes')!.onclick = () => this.cb.onDecision(true);
@@ -1192,7 +1193,7 @@ export class BlueMarbleRenderer {
     const scrim = this.modalScrim as (HTMLElement & { _tile?: number }) | null;
     if (!scrim) return;
     const tile = scrim._tile!;
-    const t = BOARD[tile] as { name: string; price: number };
+    const sq = BOARD[tile] as { name: string; price: number };
     const p = state.players[state.order[state.turnIdx]!]!;
     const arr = state.builds[tile] ?? [];
     const selTotal = [...this.buildSel].reduce((v, k) => v + buildCostOf(tile, k), 0);
@@ -1203,26 +1204,26 @@ export class BlueMarbleRenderer {
       const sel = this.buildSel.has(bt.kind);
       const cost = buildCostOf(tile, bt.kind);
       let st = '', can = false;
-      if (owned) st = '<span style="color:#57c777">보유</span>';
-      else if (p.laps < bt.lap) st = `<span style="color:#9a8a9a">${bt.lap}바퀴 필요</span>`;
+      if (owned) st = `<span style="color:#57c777">${t('보유')}</span>`;
+      else if (p.laps < bt.lap) st = `<span style="color:#9a8a9a">${t('{0}바퀴 필요', bt.lap)}</span>`;
       // 랜드마크 선행조건은 "이미 지어진" 3건물(arr)만 인정 — 지금 체크한 것(buildSel)은 안 됨.
       // 안 그러면 한 창에서 3개를 함께 체크하는 순간 랜드마크까지 열려 땅 구매~랜드마크가 한 턴에 끝난다.
-      else if (bt.kind === 'landmark' && !hasAllHouses(arr)) st = '<span style="color:#9a8a9a">3건물 지은 뒤 다시 방문</span>';
-      else if (!sel && cost > remain) st = '<span style="color:#e5484d">돈 부족</span>';
+      else if (bt.kind === 'landmark' && !hasAllHouses(arr)) st = `<span style="color:#9a8a9a">${t('3건물 지은 뒤 다시 방문')}</span>`;
+      else if (!sel && cost > remain) st = `<span style="color:#e5484d">${t('돈 부족')}</span>`;
       else { st = `<b style="color:#2a9488">${won(cost)}</b>`; can = true; }
-      const ic = bt.kind === 'landmark' ? landmarkSvg(t.name) : BSVG[bt.kind];
+      const ic = bt.kind === 'landmark' ? landmarkSvg(sq.name) : BSVG[bt.kind];
       const on = owned || sel;
       return `<button class="bm-brow${sel ? ' sel' : ''}" data-k="${bt.kind}" ${can ? '' : 'disabled'}>
         <span class="bm-bck${on ? ' on' : ''}">${on ? IC.check : ''}</span>
         <span class="bm-bic" style="color:${colorOf(state, p.peerId)}">${ic}</span>
-        <span class="bm-bnm">${bt.name}</span><span class="bm-bst">${st}</span></button>`;
+        <span class="bm-bnm">${t(bt.name)}</span><span class="bm-bst">${st}</span></button>`;
     }).join('');
 
     const sumLine = this.buildSel.size
-      ? `<div class="bm-bsum">건설비 <b>${won(selTotal)}</b> · 잔액 <b>${won(remain)}</b></div>`
-      : `<div class="bm-bsum dim">지을 건물을 골라요</div>`;
-    const doneLabel = this.buildSel.size ? `건설 완료 (${this.buildSel.size})` : '건설 안 함';
-    scrim.innerHTML = `<div class="bm-modal" style="width:300px"><div class="bm-top" style="background:${tileColor(tile)}">${t.name} · 건설 (바퀴 ${p.laps})</div>
+      ? `<div class="bm-bsum">${t('건설비')} <b>${won(selTotal)}</b> ${t('· 잔액')} <b>${won(remain)}</b></div>`
+      : `<div class="bm-bsum dim">${t('지을 건물을 골라요')}</div>`;
+    const doneLabel = this.buildSel.size ? t('건설 완료 ({0})', this.buildSel.size) : t('건설 안 함');
+    scrim.innerHTML = `<div class="bm-modal" style="width:300px"><div class="bm-top" style="background:${tileColor(tile)}">${t(sq.name)} · ${t('건설 (바퀴 {0})', p.laps)}</div>
       <div class="bm-body">
       <div class="bm-bmenu">${rows}</div>
       ${sumLine}
@@ -1248,10 +1249,10 @@ export class BlueMarbleRenderer {
     this.closeModal();
     // 뽑은 즉발 카드는 전부 즉시 사용 — 보관 옵션 없음(보관형 카드는 애초에 뽑는 즉시 자동 저장됨)
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
-    const btns = `<div class="bm-btns"><button class="bm-yes" style="background:#b89aff;color:#fff">확인</button></div>`;
-    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:linear-gradient(90deg,#ffd454,#ffb02e)">${IC.key} 황금열쇠</div>
+    const btns = `<div class="bm-btns"><button class="bm-yes" style="background:#b89aff;color:#fff">${t('확인')}</button></div>`;
+    scrim.innerHTML = `<div class="bm-modal"><div class="bm-top" style="background:linear-gradient(90deg,#ffd454,#ffb02e)">${IC.key} ${t('황금열쇠')}</div>
       <div class="bm-body"><div class="bm-cardic">${cardIcon(cardId)}</div>
-        <div class="bm-ctitle">${cardTitle(cardId)}</div><div class="bm-cdesc">${cardDesc(cardId)}</div>${btns}</div></div>`;
+        <div class="bm-ctitle">${t(cardTitle(cardId))}</div><div class="bm-cdesc">${t(cardDesc(cardId))}</div>${btns}</div></div>`;
     this.mountScrim(scrim); this.openKind = `card:${cardId}`;
     scrim.querySelector<HTMLButtonElement>('.bm-yes')!.onclick = () => this.cb.onCard(false);
   }
@@ -1261,48 +1262,48 @@ export class BlueMarbleRenderer {
     // 간단히: 클릭 시점의 최신 state 를 렌더가 안 갖고 있으므로, index 가 넘겨준 최신 state 참조.
     if (!this._lastState) return;
     const state = this._lastState;
-    const t = BOARD[tile];
-    if (t.type !== 'city' && t.type !== 'island') return;
+    const sq = BOARD[tile];
+    if (sq.type !== 'city' && sq.type !== 'island') return;
     const o = state.owner[tile];
-    const ownerTxt = o !== undefined ? `${state.players[o]!.nickname} 소유` : '주인 없음';
+    const ownerTxt = o !== undefined ? t('{0} 소유', state.players[o]!.nickname) : t('주인 없음');
     let cur: string, rows: string;
     // 배수 내역 (컬러 독점/올림픽/관광지 패시브) — 소유주 기준으로 계산
     const info = o !== undefined ? tollBreakdown(state, tile, '') : { base: 0, parts: [], total: 0 };
     const partsHtml = info.parts.map((pt) => `<div class="bm-mrow"><span>${pt.label}</span><b style="color:#ff7a3d">×${pt.mul}</b></div>`).join('');
-    if (t.type === 'island') {
-      const base = Math.round(t.price * 0.5);
-      const isBeach = t.spot === 'beach';
-      const statLabel = isBeach ? '해변 방문' : '보유 섬';
-      const statVal = isBeach ? `${Math.min(3, state.beachVisits[tile] ?? 0)}회` : `${o !== undefined ? seaIslandCount(state, o) : 0}개`;
+    if (sq.type === 'island') {
+      const base = Math.round(sq.price * 0.5);
+      const isBeach = sq.spot === 'beach';
+      const statLabel = isBeach ? t('해변 방문') : t('보유 섬');
+      const statVal = isBeach ? t('{0}회', Math.min(3, state.beachVisits[tile] ?? 0)) : t('{0}개', o !== undefined ? seaIslandCount(state, o) : 0);
       cur = o !== undefined
         ? `<div class="bm-curbox"><div class="bm-mrow"><span>${statLabel}</span><b>${statVal}</b></div>
-             <div class="bm-mrow"><span>기본 통행료</span><b>${won(base)}</b></div>${partsHtml}
-             <div class="bm-mrow big tollfinal"><span>최종 통행료</span><b>${won(info.total)}</b></div>
-             <div class="bm-mrow"><span>인수</span><b>불가</b></div></div>`
-        : `<div class="bm-curbox"><div class="bm-mrow big"><span>구매가</span><b>${won(t.price)}</b></div></div>`;
+             <div class="bm-mrow"><span>${t('기본 통행료')}</span><b>${won(base)}</b></div>${partsHtml}
+             <div class="bm-mrow big tollfinal"><span>${t('최종 통행료')}</span><b>${won(info.total)}</b></div>
+             <div class="bm-mrow"><span>${t('인수')}</span><b>${t('불가')}</b></div></div>`
+        : `<div class="bm-curbox"><div class="bm-mrow big"><span>${t('구매가')}</span><b>${won(sq.price)}</b></div></div>`;
       rows = isBeach
-        ? `<div class="bm-ihdr">해변 통행료 (방문 횟수)</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${n}회</td><td>${won(base * n)}</td></tr>`).join('')}</table>`
-        : `<div class="bm-ihdr">섬 통행료 (보유 섬 수)</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${n}개</td><td>${won(base * Math.pow(2, n - 1))}</td></tr>`).join('')}</table>`;
+        ? `<div class="bm-ihdr">${t('해변 통행료 (방문 횟수)')}</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${n}회</td><td>${won(base * n)}</td></tr>`).join('')}</table>`
+        : `<div class="bm-ihdr">${t('섬 통행료 (보유 섬 수)')}</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${n}개</td><td>${won(base * Math.pow(2, n - 1))}</td></tr>`).join('')}</table>`;
     } else {
       const arr = state.builds[tile] ?? [];
-      const builtTxt = arr.length ? arr.map((k) => buildMeta(k).name).join('·') : '땅만';
+      const builtTxt = arr.length ? arr.map((k) => t(buildMeta(k).name)).join('·') : t('땅만');
       const acq = acquireCost(state, tile);
       cur = o !== undefined
-        ? `<div class="bm-curbox"><div class="bm-mrow"><span>지은 건물</span><b>${builtTxt}</b></div>
-             <div class="bm-mrow"><span>기본 통행료</span><b>${won(info.base)}</b></div>${partsHtml}
-             <div class="bm-mrow big tollfinal"><span>최종 통행료</span><b>${won(info.total)}</b></div>
-             <div class="bm-mrow"><span>인수하려면</span><b>${acq < 0 ? '불가' : won(acq)}</b></div></div>`
-        : `<div class="bm-curbox"><div class="bm-mrow big"><span>구매가</span><b>${won(t.price)}</b></div></div>`;
-      rows = `<div class="bm-ihdr">건물별 건설비 · 통행료 기여</div><table class="bm-itable">
-        <tr><td>땅만</td><td>통행료 ${won(Math.round(t.price * BASE_TOLL_MUL))}</td></tr>
-        ${BUILD_TYPES.map((bt) => `<tr><td>${bt.name}</td><td>${won(buildCostOf(tile, bt.kind))} · +${won(Math.round(t.price * bt.tollMul))}</td></tr>`).join('')}</table>`;
+        ? `<div class="bm-curbox"><div class="bm-mrow"><span>${t('지은 건물')}</span><b>${builtTxt}</b></div>
+             <div class="bm-mrow"><span>${t('기본 통행료')}</span><b>${won(info.base)}</b></div>${partsHtml}
+             <div class="bm-mrow big tollfinal"><span>${t('최종 통행료')}</span><b>${won(info.total)}</b></div>
+             <div class="bm-mrow"><span>${t('인수하려면')}</span><b>${acq < 0 ? t('불가') : won(acq)}</b></div></div>`
+        : `<div class="bm-curbox"><div class="bm-mrow big"><span>${t('구매가')}</span><b>${won(sq.price)}</b></div></div>`;
+      rows = `<div class="bm-ihdr">${t('건물별 건설비 · 통행료 기여')}</div><table class="bm-itable">
+        <tr><td>${t('땅만')}</td><td>${t('통행료 {0}', won(Math.round(sq.price * BASE_TOLL_MUL)))}</td></tr>
+        ${BUILD_TYPES.map((bt) => `<tr><td>${t(bt.name)}</td><td>${won(buildCostOf(tile, bt.kind))} · +${won(Math.round(sq.price * bt.tollMul))}</td></tr>`).join('')}</table>`;
     }
     const el = this.root.querySelector<HTMLElement>(`.bm-tile[data-i="${tile}"]`);
     el?.classList.add('bm-selected');
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim';
-    scrim.innerHTML = `<div class="bm-modal" style="width:284px"><div class="bm-top" style="background:${tileColor(tile)}">${t.name}</div>
-      <div class="bm-body" style="text-align:left"><div style="text-align:center;margin-bottom:2px"><b>${won(t.price)}</b> · <span style="color:#9a8a9a;font-weight:700">${ownerTxt}</span></div>
-      ${cur}${rows}<div class="bm-btns" style="margin-top:12px"><button class="bm-no" style="flex:1">닫기</button></div></div></div>`;
+    scrim.innerHTML = `<div class="bm-modal" style="width:284px"><div class="bm-top" style="background:${tileColor(tile)}">${t(sq.name)}</div>
+      <div class="bm-body" style="text-align:left"><div style="text-align:center;margin-bottom:2px"><b>${won(sq.price)}</b> · <span style="color:#9a8a9a;font-weight:700">${ownerTxt}</span></div>
+      ${cur}${rows}<div class="bm-btns" style="margin-top:12px"><button class="bm-no" style="flex:1">${t('닫기')}</button></div></div></div>`;
     this.mountScrim(scrim, false);
     const close = (): void => { scrim.remove(); el?.classList.remove('bm-selected'); };
     scrim.querySelector<HTMLButtonElement>('.bm-no')!.onclick = close;
@@ -1322,7 +1323,7 @@ export class BlueMarbleRenderer {
     // 통행료/파산 fx 먼저 보이도록 살짝 텀 → 그다음 보드 위 결과 오버레이(패배 화면은 그 뒤에)
     window.setTimeout(() => {
       if (this.destroyed) return;
-      const title = iWon ? '승리!' : iBankrupt ? '파산…' : `${name} 승리`;
+      const title = iWon ? t('승리!') : iBankrupt ? t('파산…') : t('{0} 승리', name);
       const end = document.createElement('div'); end.className = 'bm-end';
       end.innerHTML = `<div class="bm-endcard"><div class="bm-endt" style="color:${iWon ? '#2a9488' : '#2f4a46'}">${title}</div></div>`;
       this.root.appendChild(end);
@@ -1361,22 +1362,22 @@ function tokenSvg(color: string, dark: string): string {
   </svg>`;
 }
 function deedHTML(tile: number): string {
-  const t = BOARD[tile] as { name: string; price: number };
+  const sq = BOARD[tile] as { name: string; price: number };
   const info = BOARD[tile].type === 'island'
-    ? `섬 · 보유 개수만큼 통행료 ↑ · 인수 불가`
-    : `기본 통행료 ${won(Math.round(t.price * BASE_TOLL_MUL))}`;
+    ? t('섬 · 보유 개수만큼 통행료 ↑ · 인수 불가')
+    : t('기본 통행료 {0}', won(Math.round(sq.price * BASE_TOLL_MUL)));
   return `<div class="bm-deed" style="--bd:${tileColor(tile)}"><div class="bm-deedb"></div>
-    <div class="bm-deedn">${t.name}</div><div class="bm-deedi">가격 ${won(t.price)}<br>${info}</div></div>`;
+    <div class="bm-deedn">${t(sq.name)}</div><div class="bm-deedi">${t('가격 {0}', won(sq.price))}<br>${info}</div></div>`;
 }
-const cardTitle = (id: number): string => CARDS[id]?.title ?? '카드';
+const cardTitle = (id: number): string => CARDS[id]?.title ?? '카드';   // 번역은 쓰는 쪽에서
 const cardDesc = (id: number): string => CARDS[id]?.desc ?? '';
 const pendingLabel = (p: NonNullable<BMState['pending']>): string =>
-  p.kind === 'buy' ? '구매 고민' : p.kind === 'build' ? '건설' : p.kind === 'acquire' ? '인수 고민'
-  : p.kind === 'tollAsk' ? '면제권 사용 고민'
-  : p.kind === 'olympic' ? '올림픽 개최' : p.kind === 'travel' || p.kind === 'travelOffer' ? '세계여행'
-  : p.kind === 'startBuild' ? '추가 건설' : p.kind === 'bonus' || p.kind === 'bonusOffer' ? '보너스 게임'
-  : p.kind === 'cardSwapMine' || p.kind === 'cardSwapTheirs' ? '도시 교환' : p.kind === 'cardQuake' ? '지진' : p.kind === 'cardBlackout' ? '정전'
-  : p.kind === 'raiseFunds' ? '자금 마련' : '카드 확인';
+  p.kind === 'buy' ? t('구매 고민') : p.kind === 'build' ? t('건설') : p.kind === 'acquire' ? t('인수 고민')
+  : p.kind === 'tollAsk' ? t('면제권 사용 고민')
+  : p.kind === 'olympic' ? t('올림픽 개최') : p.kind === 'travel' || p.kind === 'travelOffer' ? t('세계여행')
+  : p.kind === 'startBuild' ? t('추가 건설') : p.kind === 'bonus' || p.kind === 'bonusOffer' ? t('보너스 게임')
+  : p.kind === 'cardSwapMine' || p.kind === 'cardSwapTheirs' ? t('도시 교환') : p.kind === 'cardQuake' ? t('지진') : p.kind === 'cardBlackout' ? t('정전')
+  : p.kind === 'raiseFunds' ? t('자금 마련') : t('카드 확인');
 
 // ============================================
 // CSS (1회 주입)
