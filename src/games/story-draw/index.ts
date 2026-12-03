@@ -647,7 +647,7 @@ class StoryDrawGameModule implements GameModule {
       if (slide === last) {
         const mdots = Array.from({ length: total }, (_v, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('');
         ov.innerHTML = `<div class="sd-vcard">
-          <div class="sd-vtop"><span class="sd-vt">${t('전체 이야기')}</span><button class="sd-vx" type="button" aria-label="닫기">${icon('xmark', { size: 18 })}</button></div>
+          <div class="sd-vtop"><span class="sd-vt">${t('전체 이야기')}</span><button class="sd-vx" type="button" aria-label="${t('닫기')}">${icon('xmark', { size: 18 })}</button></div>
           <div class="sd-vstage cut" id="sd-montage"></div>
           <div class="sd-vnav">
             <button class="sd-vbtn ghost" type="button" data-act="prev">${t('이전')}</button>
@@ -683,7 +683,7 @@ class StoryDrawGameModule implements GameModule {
       const dots = Array.from({ length: last + 1 }, (_v, k) => `<i class="${k === slide ? 'on' : ''}"></i>`).join('');
       const label = slide === 0 ? t('표지') : t('{0}번째 컷', slide);
       ov.innerHTML = `<div class="sd-vcard">
-        <div class="sd-vtop"><span class="sd-vt">${label}</span><button class="sd-vx" type="button" aria-label="닫기">${icon('xmark', { size: 18 })}</button></div>
+        <div class="sd-vtop"><span class="sd-vt">${label}</span><button class="sd-vx" type="button" aria-label="${t('닫기')}">${icon('xmark', { size: 18 })}</button></div>
         ${body}
         <div class="sd-vnav">
           <button class="sd-vbtn ghost" type="button" data-act="prev" ${slide === 0 ? 'disabled' : ''}>${t('이전')}</button>

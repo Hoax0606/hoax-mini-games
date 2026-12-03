@@ -329,7 +329,7 @@ export function validateCommit(
     if (mixed) return { ok: false, reason: t('첫 등록 때는 테이블을 건드릴 수 없어요') };
     const score = fresh.reduce((sum, s) => sum + setScore(s), 0);
     if (score < FIRST_MELD_MIN) {
-      return { ok: false, reason: `첫 등록은 ${FIRST_MELD_MIN}점 이상이어야 해요 (지금 ${score}점)` };
+      return { ok: false, reason: t('첫 등록은 {0}점 이상이어야 해요 (지금 {1}점)', FIRST_MELD_MIN, score) };
     }
   }
 

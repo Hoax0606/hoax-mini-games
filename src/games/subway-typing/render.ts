@@ -229,10 +229,10 @@ export class SubwayRenderer {
     this.lineEl.textContent = `${s.lineName} ${s.dest}`;
     this.progEl.textContent = `${s.index} / ${total}`;
     this.timeEl.textContent = fmt(s.elapsedMs);
-    this.kpmEl.textContent = `${kpm(s.chars, s.elapsedMs)} 타/분`;
+    this.kpmEl.textContent = t('{0} 타/분', kpm(s.chars, s.elapsedMs));
     // 정확도 — 친 글자 대비 오타 비율. 오타 수보다 체감이 직관적이다
     const acc = s.chars > 0 ? Math.max(0, Math.round(((s.chars - s.mistakes) / s.chars) * 100)) : 100;
-    this.accEl.textContent = `정확도 ${acc}%`;
+    this.accEl.textContent = t('정확도 {0}%', acc);
     this.accEl.classList.toggle('sb-bad', acc < 90);
 
     // 선로는 코스가 바뀔 때만 다시 깐다
@@ -363,12 +363,12 @@ export class SubwayRenderer {
           <div class="sb-prow${me ? ' sb-me' : ''}">
             <div class="sb-pname"><span class="sb-rank">${i + 1}</span>${escapeHtml(p.nickname)}${me ? ` <b>${t('(나)')}</b>` : ''}</div>
             <div class="sb-bar"><span style="width:${pct}%"></span><em style="left:${pct}%"></em></div>
-            <div class="sb-pfoot">${done ? `<span class="sb-fin">${fmt(p.timeMs!)}</span>` : `${p.index}/${total}`}<span class="sb-pmiss">오타 ${p.mistakes}</span></div>
+            <div class="sb-pfoot">${done ? `<span class="sb-fin">${fmt(p.timeMs!)}</span>` : `${p.index}/${total}`}<span class="sb-pmiss">${t('오타 {0}', p.mistakes)}</span></div>
           </div>`;
       })
       .join('');
     this.panelEl.innerHTML = `
-      <div class="sb-side-title">${icon('medal', { size: 16, hue: '#f5c33d' })} 진행</div>${rows}`;
+      <div class="sb-side-title">${icon('medal', { size: 16, hue: '#f5c33d' })} ${t('진행')}</div>${rows}`;
   }
 }
 

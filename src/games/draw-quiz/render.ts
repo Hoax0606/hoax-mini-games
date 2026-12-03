@@ -398,7 +398,7 @@ export class DrawQuizRenderer {
       const drawer = state.game.players.find((p) => p.peerId === state.game.drawerPeerId);
       ctx.fillStyle = COLORS.textMain;
       ctx.font = `700 18px ${FONT}`;
-      ctx.fillText(`${drawer?.nickname ?? t('출제자')} 님이`, cx, DRAW_H / 2 - 8);
+      ctx.fillText(t('{0} 님이', drawer?.nickname ?? t('출제자')), cx, DRAW_H / 2 - 8);
       ctx.fillText('단어를 고르고 있어요', cx, DRAW_H / 2 + 18);
     }
   }
@@ -474,7 +474,7 @@ export class DrawQuizRenderer {
     // 라운드 표시
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `700 11px ${FONT}`;
-    ctx.fillText(`라운드 ${game.round} / ${game.totalRounds}`, ringCx, ringCy + 38);
+    ctx.fillText(t('라운드 {0} / {1}', game.round, game.totalRounds), ringCx, ringCy + 38);
 
     // 제시어 영역 (글자수 또는 출제자 본인은 단어)
     const wordY = 108;

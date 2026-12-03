@@ -457,13 +457,13 @@ export function gameOverSubtitle(game: DartsGame): string {
     case '101':
     case '201':
     case '301':
-      return `${w.nickname} 먼저 0점 도달!`;
+      return t('{0} 먼저 0점 도달!', w.nickname);
     case 'countup':
-      return `${w.nickname} · ${w.countupTotal}점`;
+      return t('{0} · {1}점', w.nickname, w.countupTotal);
     case 'low-countup':
-      return `${w.nickname} · ${w.countupTotal}점 (최저)`;
+      return t('{0} · {1}점 (최저)', w.nickname, w.countupTotal);
     case 'cricket':
-      return `${w.nickname} · ${w.cricketScore}점 · 모든 타겟 close`;
+      return t('{0} · {1}점 · 모든 타겟 close', w.nickname, w.cricketScore);
   }
 }
 

@@ -117,15 +117,15 @@ function renderBestRecords(gameId: string, best?: Record<string, number>): strin
   const items: Array<{ label: string; formatted: string }> = [];
   switch (gameId) {
     case 'battle-tetris':
-      if (best['linesCleared'] != null) items.push({ label: t('최고 라인'), formatted: `${best['linesCleared']}줄` });
-      if (best['tetrisCount'] != null)  items.push({ label: t('최다 테트리스'), formatted: `${best['tetrisCount']}회` });
-      if (best['maxCombo'] != null)     items.push({ label: t('최대 콤보'), formatted: `${best['maxCombo']}연속` });
+      if (best['linesCleared'] != null) items.push({ label: t('최고 라인'), formatted: t('{0}줄', best['linesCleared']) });
+      if (best['tetrisCount'] != null)  items.push({ label: t('최다 테트리스'), formatted: t('{0}회', best['tetrisCount']) });
+      if (best['maxCombo'] != null)     items.push({ label: t('최대 콤보'), formatted: t('{0}연속', best['maxCombo']) });
       break;
     case 'apple-game':
-      if (best['score'] != null) items.push({ label: t('최고 점수'), formatted: `${best['score']}점` });
+      if (best['score'] != null) items.push({ label: t('최고 점수'), formatted: t('{0}점', best['score']) });
       break;
     case 'ramen-shop':
-      if (best['bestEarnings'] != null) items.push({ label: t('최고 매출'), formatted: `${best['bestEarnings'].toLocaleString()}원` });
+      if (best['bestEarnings'] != null) items.push({ label: t('최고 매출'), formatted: t('{0}원', best['bestEarnings'].toLocaleString()) });
       break;
     case 'reflex':
       if (best['bestMs'] != null) items.push({ label: t('최고 기록'), formatted: `${best['bestMs']}ms` });
@@ -135,9 +135,9 @@ function renderBestRecords(gameId: string, best?: Record<string, number>): strin
       if (best['bestX01_101_rounds'] != null) items.push({ label: t('101 최소 라운드'), formatted: `${best['bestX01_101_rounds']}R` });
       if (best['bestX01_201_rounds'] != null) items.push({ label: t('201 최소 라운드'), formatted: `${best['bestX01_201_rounds']}R` });
       if (best['bestX01_301_rounds'] != null) items.push({ label: t('301 최소 라운드'), formatted: `${best['bestX01_301_rounds']}R` });
-      if (best['bestCountupHigh']   != null) items.push({ label: t('Count-up 최고점'), formatted: `${best['bestCountupHigh']}점` });
-      if (best['bestLowCountup']    != null) items.push({ label: t('Low Count-up 최저점'), formatted: `${best['bestLowCountup']}점` });
-      if (best['bestCricketScore']  != null) items.push({ label: t('Cricket 최고점'), formatted: `${best['bestCricketScore']}점` });
+      if (best['bestCountupHigh']   != null) items.push({ label: t('Count-up 최고점'), formatted: t('{0}점', best['bestCountupHigh']) });
+      if (best['bestLowCountup']    != null) items.push({ label: t('Low Count-up 최저점'), formatted: t('{0}점', best['bestLowCountup']) });
+      if (best['bestCricketScore']  != null) items.push({ label: t('Cricket 최고점'), formatted: t('{0}점', best['bestCricketScore']) });
       break;
     // 에어하키/오목은 승/패만
   }

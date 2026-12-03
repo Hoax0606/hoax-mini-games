@@ -278,14 +278,14 @@ export class RummikubRenderer {
     const left = s.turnDeadline > 0 ? Math.max(0, Math.ceil((s.turnDeadline - Date.now()) / 1000)) : null;
     this.topEl.innerHTML = `
       <div class="rk-turn${myTurn ? ' is-mine' : ''}">${
-        s.turnPeerId === null ? t('게임 끝') : myTurn ? t('내 차례') : `${escapeHtml(turn?.nickname ?? '')} 님 차례`
-      }${left !== null ? ` <span class="rk-timer${left <= 10 ? ' is-hot' : ''}">${left}초</span>` : ''}</div>
+        s.turnPeerId === null ? t('게임 끝') : myTurn ? t('내 차례') : t('{0} 님 차례', escapeHtml(turn?.nickname ?? ''))
+      }${left !== null ? ` <span class="rk-timer${left <= 10 ? ' is-hot' : ''}">${t('{0}초', left)}</span>` : ''}</div>
       <div class="rk-players">${s.players.map((p) => `
         <span class="rk-pchip${p.peerId === s.turnPeerId ? ' is-turn' : ''}${p.gone ? ' is-gone' : ''}">
           ${escapeHtml(p.nickname)}
           <b>${p.handCount}</b>${p.melded ? '' : `<i class="rk-nomeld">${t('미등록')}</i>`}
         </span>`).join('')}
-        <span class="rk-pool">더미 ${s.poolLeft}</span>
+        <span class="rk-pool">${t('더미 {0}', s.poolLeft)}</span>
       </div>`;
   }
 
@@ -356,9 +356,9 @@ export class RummikubRenderer {
     const dirty = played || boardKey(this.board) !== boardKey(this.last?.board ?? []);
 
     const info = bad > 0
-      ? `<span class="rk-pickinfo is-bad">조합이 안 된 묶음 ${bad}개 — 완성하거나 되돌려야 턴을 끝낼 수 있어요</span>`
+      ? `<span class="rk-pickinfo is-bad">${t('조합이 안 된 묶음 {0}개 — 완성하거나 되돌려야 턴을 끝낼 수 있어요', bad)}</span>`
       : this.picked.length > 0
-        ? `<span class="rk-pickinfo">${this.picked.length}장 고름 · 놓을 칸을 누르세요</span>`
+        ? `<span class="rk-pickinfo">${t('{0}장 고름 · 놓을 칸을 누르세요', this.picked.length)}</span>`
         : `<span class="rk-hint">${t('꾹 누른 채 옆으로 쓸면 여러 장이 골라져요')}</span>`;
 
     // 첫 등록 전에만 — 지금 깐 내 타일의 점수를 숫자로 보여준다.

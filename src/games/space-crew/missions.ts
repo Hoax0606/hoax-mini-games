@@ -85,11 +85,11 @@ export function missionFor(n: number): MissionSpec {
 
 /** 미션 화면에 띄울 조건 요약 — 한 줄로 */
 export function missionSummary(m: MissionSpec): string {
-  const bits: string[] = [`임무 ${m.taskCount}개`];
-  if (m.orderMode === 'arrow') bits.push(`${m.orderedCount}개는 순서대로`);
+  const bits: string[] = [t('임무 {0}개', m.taskCount)];
+  if (m.orderMode === 'arrow') bits.push(t('{0}개는 순서대로', m.orderedCount));
   if (m.orderMode === 'strict') bits.push(t('번호 순서대로'));
   if (m.commBanned) bits.push(t('통신 금지'));
   else if (m.deadZone) bits.push(t('통신은 되지만 위치 표시 없음'));
-  else if (m.commBlockTricks > 0) bits.push(`${m.commBlockTricks}트릭 동안 통신 금지`);
+  else if (m.commBlockTricks > 0) bits.push(t('{0}트릭 동안 통신 금지', m.commBlockTricks));
   return bits.join(' · ');
 }

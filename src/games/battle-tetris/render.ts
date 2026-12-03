@@ -542,7 +542,7 @@ export class TetrisRenderer {
 
   private drawOpponents(opponents: OpponentSnapshot[], opp: OppLayout): void {
     const ctx = this.ctx;
-    this.drawLabel(`상대 ${opp.count}명`, OPP_AREA_X + 2, MARGIN - 5);
+    this.drawLabel(t('상대 {0}명', opp.count), OPP_AREA_X + 2, MARGIN - 5);
 
     const gap = 8;
     const labelH = 14;

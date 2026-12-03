@@ -640,7 +640,7 @@ class RamenShopGame implements GameModule {
         btn.disabled = true;
         btn.classList.add('maxed');
       } else {
-        if (costEl) costEl.textContent = `${cost.toLocaleString()}원`;
+        if (costEl) costEl.textContent = t('{0}원', cost.toLocaleString());
         btn.disabled = this.earnings < cost;
         btn.classList.remove('maxed');
       }

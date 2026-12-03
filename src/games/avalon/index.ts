@@ -114,7 +114,7 @@ class AvalonModule implements GameModule {
       // 솔로 프리뷰 — 최소 인원까지 봇으로 채움 (자동 진행)
       let d = 1;
       while (players.length < MIN_PLAYERS) {
-        players.push({ peerId: `${DUMMY_PREFIX}${d}__`, nickname: `봇 ${String.fromCharCode(64 + d)}` });
+        players.push({ peerId: `${DUMMY_PREFIX}${d}__`, nickname: t('봇 {0}', String.fromCharCode(64 + d)) });
         d += 1;
       }
       this.startDealAsHost(players);

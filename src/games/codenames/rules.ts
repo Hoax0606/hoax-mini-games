@@ -108,7 +108,7 @@ export function validateHint(raw: string, cards: Card[]): string | null {
   for (const c of cards) {
     const bw = norm(c.word);
     if (w === bw || w.includes(bw) || bw.includes(w)) {
-      return `판에 있는 '${c.word}' 는 힌트로 쓸 수 없어요`;
+      return t('판에 있는 「{0}」 는 힌트로 쓸 수 없어요', t(c.word));
     }
   }
   return null;

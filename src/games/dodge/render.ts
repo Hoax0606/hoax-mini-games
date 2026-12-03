@@ -150,7 +150,7 @@ export class DodgeRenderer {
     // 오버레이
     if (s.isSpectator) this.drawCenterCard('spectate', t('다들 피하는 중'));
     else if (s.phase === 'dead') {
-      this.drawCenterCard('dead', `생존 ${(s.myAliveMs / 1000).toFixed(1)}초`);
+      this.drawCenterCard('dead', t('생존 {0}초', (s.myAliveMs / 1000).toFixed(1)));
     }
   }
 
@@ -309,7 +309,7 @@ export class DodgeRenderer {
     ctx.font = `800 20px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${(s.myAliveMs / 1000).toFixed(1)}초`, gx + 22, gy);
+    ctx.fillText(t('{0}초', (s.myAliveMs / 1000).toFixed(1)), gx + 22, gy);
 
     // 대시 게이지
     const bx = 16, by = 44, bw = 124, bh = 9;

@@ -199,11 +199,11 @@ class KrakenModule implements GameModule {
     const card = owner.hand.splice(index, 1)[0]!;
     owner.opened.push(card);
     this.found[card] += 1;
-    const who = auto ? `시간 초과로 ${actor.nickname} 님 대신` : `${actor.nickname} 님이`;
-    this.news = `${who} ${owner.nickname} 님의 카드를 뒤집었어요 — ${KIND_LABEL[card]}`;
+    const who = auto ? t('시간 초과로 {0} 님 대신', actor.nickname) : t('{0} 님이', actor.nickname);
+    this.news = t('{0} {1} 님의 카드를 뒤집었어요 — {2}', who, owner.nickname, t(KIND_LABEL[card]));
 
     if (card === 'kraken') {
-      this.news = `크라켄이 깨어났어요! ${owner.nickname} 님의 카드였습니다`;
+      this.news = t('크라켄이 깨어났어요! {0} 님의 카드였습니다', owner.nickname);
       sound.play('tetris_topout');
       this.finish('pirate');
       return;
@@ -241,7 +241,7 @@ class KrakenModule implements GameModule {
     if (this.ended) return;
     // 마지막 라운드까지 버텼으면 여기서 끝. round 를 올려버리면 화면에 "5/4 라운드" 가 뜬다
     if (this.round >= ROUNDS) {
-      this.news = `${lead ? lead + '  ·  ' : ''}${ROUNDS}라운드가 다 지났어요 — 보물을 못 찾았으니 해적 승리`;
+      this.news = (lead ? lead + '  ·  ' : '') + t('{0}라운드가 다 지났어요 — 보물을 못 찾았으니 해적 승리', ROUNDS);
       this.finish('pirate');
       return;
     }
@@ -268,7 +268,7 @@ class KrakenModule implements GameModule {
     if (!this.seatOf(this.turn) || this.seatOf(this.turn)!.gone) {
       this.turn = alive[0]?.peerId ?? this.turn;
     }
-    this.news = `${lead ? lead + '  ·  ' : ''}${this.round}라운드 — 카드를 다시 섞어 ${handSizeForRound(this.round)}장씩 나눴어요`;
+    this.news = (lead ? lead + '  ·  ' : '') + t('{0}라운드 — 카드를 다시 섞어 {1}장씩 나눴어요', this.round, handSizeForRound(this.round));
     sound.play('pop');
     this.armTurn();
     this.broadcast();
@@ -402,10 +402,10 @@ class KrakenModule implements GameModule {
     // 그냥 빼버리면 그 안에 있던 보물을 영영 못 찾아서 탐험대가 이길 방법이 사라진다.
     const left = seat.hand.splice(0, seat.hand.length);
     for (const c of left) { seat.opened.push(c); this.found[c] += 1; }
-    this.news = `${seat.nickname} 님이 나갔어요 — 들고 있던 카드 ${left.length}장이 공개됩니다`;
+    this.news = t('{0} 님이 나갔어요 — 들고 있던 카드 {1}장이 공개됩니다', seat.nickname, left.length);
 
     if (left.includes('kraken')) {
-      this.news = `${seat.nickname} 님이 크라켄을 들고 나갔어요 — 해적 승리`;
+      this.news = t('{0} 님이 크라켄을 들고 나갔어요 — 해적 승리', seat.nickname);
       this.finish('pirate');
       return;
     }

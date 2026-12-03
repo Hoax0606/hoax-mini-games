@@ -110,7 +110,7 @@ export function destLabel(region: Region, lineName: string, dir: Direction): str
   }
   const course = buildCourse(region, lineName, dir);
   const last = course[course.length - 1] ?? '';
-  return region === 'jp' ? `${last}行き` : `${last}행`;
+  return region === 'jp' ? `${last}行き` : t('{0}행', last);
 }
 
 /** 출발역 — 화면 안내용 */

@@ -958,7 +958,7 @@ export class BlueMarbleRenderer {
     scrim.innerHTML = `<div class="bm-modal" style="width:300px"><div class="bm-top" style="background:linear-gradient(90deg,#b89aff,#8a5fd0)">${t('보너스 게임')}</div>
       <div class="bm-body">
         <div class="bm-sub">${t('둘 중 하나! 맞히면 ×2 (최대 8배)')}</div>
-        <div class="bm-bonuspot">${t('누적')} <b>₩${pot.toLocaleString()}</b>${round > 0 ? ` <span style="color:#8a5fd0">(${Math.pow(2, round)}배)</span>` : ''}</div>
+        <div class="bm-bonuspot">${t('누적')} <b>₩${pot.toLocaleString()}</b>${round > 0 ? ` <span style="color:#8a5fd0">${t('({0}배)', Math.pow(2, round))}</span>` : ''}</div>
         <div class="bm-bchoices"><button class="bm-bchoice" data-c="0" ${dis}>${t('왼쪽')}</button><button class="bm-bchoice" data-c="1" ${dis}>${t('오른쪽')}</button></div>
         ${mine
           ? (round > 0 ? `<div class="bm-btns"><button class="bm-no" style="flex:1">${t('₩{0} 받고 종료', pot.toLocaleString())}</button></div>` : '')
@@ -1282,8 +1282,8 @@ export class BlueMarbleRenderer {
              <div class="bm-mrow"><span>${t('인수')}</span><b>${t('불가')}</b></div></div>`
         : `<div class="bm-curbox"><div class="bm-mrow big"><span>${t('구매가')}</span><b>${won(sq.price)}</b></div></div>`;
       rows = isBeach
-        ? `<div class="bm-ihdr">${t('해변 통행료 (방문 횟수)')}</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${n}회</td><td>${won(base * n)}</td></tr>`).join('')}</table>`
-        : `<div class="bm-ihdr">${t('섬 통행료 (보유 섬 수)')}</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${n}개</td><td>${won(base * Math.pow(2, n - 1))}</td></tr>`).join('')}</table>`;
+        ? `<div class="bm-ihdr">${t('해변 통행료 (방문 횟수)')}</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${t('{0}회', n)}</td><td>${won(base * n)}</td></tr>`).join('')}</table>`
+        : `<div class="bm-ihdr">${t('섬 통행료 (보유 섬 수)')}</div><table class="bm-itable">${[1, 2, 3].map((n) => `<tr><td>${t('{0}개', n)}</td><td>${won(base * Math.pow(2, n - 1))}</td></tr>`).join('')}</table>`;
     } else {
       const arr = state.builds[tile] ?? [];
       const builtTxt = arr.length ? arr.map((k) => t(buildMeta(k).name)).join('·') : t('땅만');

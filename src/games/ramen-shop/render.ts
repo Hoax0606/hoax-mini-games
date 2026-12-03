@@ -453,7 +453,7 @@ export class RamenRenderer {
       ctx.fillText(`${i + 1}. ${r.nickname}`, cx - 12, y);
       ctx.textAlign = 'left';
       ctx.font = `900 17px ${FONT}`;
-      ctx.fillText(`${r.score.toLocaleString()}원`, cx + 12, y);
+      ctx.fillText(t('{0}원', r.score.toLocaleString()), cx + 12, y);
       y += 30;
     }
   }
@@ -476,7 +476,7 @@ export class RamenRenderer {
     const goalMode = state.mode === 'goal' && state.targetMoney > 0;
     const moneyText = goalMode
       ? `💰 ${state.earnings.toLocaleString()} / ${state.targetMoney.toLocaleString()}`
-      : `💰 ${state.earnings.toLocaleString()}원`;
+      : `💰 ${t('{0}원', state.earnings.toLocaleString())}`;
 
     ctx.font = `900 19px ${FONT}`;
     const cardW = Math.max(176, ctx.measureText(moneyText).width + 26);

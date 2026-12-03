@@ -98,7 +98,7 @@ export function createInitialGame(players: PlayerMeta[], laps: number): FakeArti
   const padded = [...players];
   let d = 1;
   while (padded.length < MIN_PLAYERS) {
-    padded.push({ peerId: `${DUMMY_PREFIX}${d}__`, nickname: `연습 상대 ${d}` });
+    padded.push({ peerId: `${DUMMY_PREFIX}${d}__`, nickname: t('연습 상대 {0}', d) });
     d += 1;
   }
   if (padded.length < MIN_PLAYERS || padded.length > MAX_PLAYERS) {

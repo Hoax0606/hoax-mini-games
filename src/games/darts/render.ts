@@ -935,7 +935,7 @@ export class DartsRenderer {
       ctx.fillStyle = isMe ? '#2a9488' : COLORS.textMain;
       ctx.font = `700 11px ${FONT}`;
       ctx.textAlign = 'left';
-      ctx.fillText(`▶ ${truncate(cur.nickname, 12)}${isMe ? t(' (나)') : ''} 차례`, x + 12, y + 40);
+      ctx.fillText(`▶ ${t('{0} 차례', truncate(cur.nickname, 12) + (isMe ? t(' (나)') : ''))}`, x + 12, y + 40);
     }
   }
 
@@ -1364,7 +1364,7 @@ export class DartsRenderer {
     ctx.font = `900 36px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(go.winnerNickname ? `${truncate(go.winnerNickname, 10)} 승!` : t('종료'), cx, cy - 10);
+    ctx.fillText(go.winnerNickname ? t('{0} 승!', truncate(go.winnerNickname, 10)) : t('종료'), cx, cy - 10);
 
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `600 14px ${FONT}`;

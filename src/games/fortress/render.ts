@@ -698,7 +698,7 @@ export class FortressRenderer {
     const isMyTurn = !!cur && cur.ownerPeerId === state.myPeerId && g.phase === 'aiming' && !state.isSpectator;
     const turnLabel = g.phase === 'ended' ? t('게임 종료')
       : g.phase === 'firing' ? t('발사 중')
-      : isMyTurn ? t('내 차례') : `${cur?.ownerNickname ?? '?'} 차례`;
+      : isMyTurn ? t('내 차례') : t('{0} 차례', cur?.ownerNickname ?? '?');
 
     const boxY = 10, boxH = 44, midY = boxY + boxH / 2;
     ctx.font = `800 14.5px ${FONT}`;
@@ -826,7 +826,7 @@ export class FortressRenderer {
       .filter((f) => winners.includes(f.ownerPeerId))
       .map((f) => f.ownerNickname))]
       .join(', ');
-    const title = isDraw ? t('무승부') : iWon ? (winners.length >= 2 ? t('공동 우승!') : t('승리!')) : `${winNames} 승리`;
+    const title = isDraw ? t('무승부') : iWon ? (winners.length >= 2 ? t('공동 우승!') : t('승리!')) : t('{0} 승리', winNames);
     ctx.fillText(title, screenW / 2, screenH / 2 + 26);
   }
 

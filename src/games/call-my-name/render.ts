@@ -118,10 +118,10 @@ export class CallMyNameRenderer {
     const myTurn = !s.isSpectator && s.turnPeerId === s.myPeerId;
     const round = s.rounds[s.rounds.length - 1] ?? null;
 
-    this.themeEl.textContent = `주제 · ${s.theme}`;
+    this.themeEl.textContent = t('주제 · {0}', t(s.theme));
     this.turnEl.textContent = s.turnPeerId === null
       ? t('모두 맞혔어요!')
-      : myTurn ? t('내가 물어볼 차례') : `${turn?.nickname ?? ''} 님 차례`;
+      : myTurn ? t('내가 물어볼 차례') : t('{0} 님 차례', turn?.nickname ?? '');
     this.turnEl.classList.toggle('is-mine', myTurn);
 
 
@@ -169,13 +169,13 @@ export class CallMyNameRenderer {
       const countEl = this.root.querySelector<HTMLSpanElement>('#cn-q-count')!;
       countEl.textContent = total === 0
         ? t('답할 사람이 없어요')
-        : s.phase === 'answer' ? `${done} / ${total} 답함` : `${total}명 대답 완료`;
+        : s.phase === 'answer' ? t('{0} / {1} 답함', done, total) : t('{0}명 대답 완료', total);
     }
 
     // 남은 시간 — 0.5초 단위로 줄어드는 숫자만 바꾼다
     if (s.phase === 'answer' && s.answerDeadline > 0) {
       const left = Math.max(0, Math.ceil((s.answerDeadline - Date.now()) / 1000));
-      const txt = `${left}초`;
+      const txt = t('{0}초', left);
       if (this.timerEl.textContent !== txt) this.timerEl.textContent = txt;
       this.timerEl.classList.toggle('is-hot', left <= 5);
       this.timerEl.hidden = false;
@@ -229,7 +229,7 @@ export class CallMyNameRenderer {
             <div class="cn-label">${escapeHtml(p.nickname)}${
               isMe ? `<span class="cn-tag">${t('나')}</span>` : ''}${
               isTurn ? `<span class="cn-tag">${t('차례')}</span>` : ''}${
-              p.solved ? `<span class="cn-tag is-ok">${p.rank}등</span>` : ''}</div>
+              p.solved ? `<span class="cn-tag is-ok">${t('{0}등', p.rank)}</span>` : ''}</div>
             <div class="cn-word${word === '???' ? ' is-hidden' : ''}">${word}</div>
           </div>
           ${asking}
@@ -265,11 +265,11 @@ export class CallMyNameRenderer {
 
     // 남의 차례
     if (s.phase === 'ask') {
-      this.actionEl.innerHTML = `<p class="cn-hint">${escapeHtml(turnName)} 님이 질문을 쓰는 중…</p>`;
+      this.actionEl.innerHTML = `<p class="cn-hint">${t('{0} 님이 질문을 쓰는 중…', escapeHtml(turnName))}</p>`;
       return;
     }
     if (s.phase === 'decide') {
-      this.actionEl.innerHTML = `<p class="cn-hint">${escapeHtml(turnName)} 님이 정답을 고민하는 중…</p>`;
+      this.actionEl.innerHTML = `<p class="cn-hint">${t('{0} 님이 정답을 고민하는 중…', escapeHtml(turnName))}</p>`;
       return;
     }
     // answer 단계

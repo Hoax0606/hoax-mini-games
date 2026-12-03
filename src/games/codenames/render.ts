@@ -114,7 +114,7 @@ export class CodenamesRenderer {
     this.hintEl.hidden = s.hint === null;
     if (s.hint) {
       this.hintEl.innerHTML = `<b>${escapeHtml(s.hint.word)}</b> <span>${s.hint.count}</span>` +
-        (s.phase === 'guess' ? `<i class="cd-left">${s.guessesLeft}번 남음</i>` : '');
+        (s.phase === 'guess' ? `<i class="cd-left">${t('{0}번 남음', s.guessesLeft)}</i>` : '');
       this.hintEl.className = `cd-hint t-${s.turnTeam}`;
     }
 
@@ -139,14 +139,14 @@ export class CodenamesRenderer {
     const left = s.deadline > 0 && s.phase !== 'over'
       ? Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000)) : null;
     const myRole = s.isSpectator ? t('관전')
-      : me ? `${TEAM_LABEL[me.team]} 팀 · ${me.spymaster ? t('스파이마스터') : t('요원')}` : '';
+      : me ? t('{0} 팀 · {1}', t(TEAM_LABEL[me.team]), me.spymaster ? t('스파이마스터') : t('요원')) : '';
     this.topEl.innerHTML = `
       <div class="cd-turn t-${s.turnTeam}">${
-        s.winner ? `${TEAM_LABEL[s.winner]} 팀 승리!`
-          : `${TEAM_LABEL[s.turnTeam]} 팀 차례 · ${s.phase === 'hint' ? t('힌트 생각 중') : t('카드 찾는 중')}`
-      }${left !== null ? ` <span class="cd-timer${left <= 10 ? ' is-hot' : ''}">${left}초</span>` : ''}</div>
+        s.winner ? t('{0} 팀 승리!', t(TEAM_LABEL[s.winner]))
+          : t('{0} 팀 차례 · {1}', t(TEAM_LABEL[s.turnTeam]), s.phase === 'hint' ? t('힌트 생각 중') : t('카드 찾는 중'))
+      }${left !== null ? ` <span class="cd-timer${left <= 10 ? ' is-hot' : ''}">${t('{0}초', left)}</span>` : ''}</div>
       <div class="cd-counts">
-        <span class="cd-count t-red">빨강 ${s.left.red}</span>
+        <span class="cd-count t-red">${t('빨강 {0}', s.left.red)}</span>
         <span class="cd-count t-blue">파랑 ${s.left.blue}</span>
         ${myRole ? `<span class="cd-me">${escapeHtml(myRole)}</span>` : ''}
       </div>`;
@@ -174,7 +174,7 @@ export class CodenamesRenderer {
     }
     if (!myTurn) {
       this.actionEl.innerHTML = `<span class="cd-hint-txt">${
-        TEAM_LABEL[s.turnTeam]} 팀이 ${s.phase === 'hint' ? t('힌트를 생각하는 중') : t('카드를 찾는 중')}…</span>`;
+        t(TEAM_LABEL[s.turnTeam])} ${t('팀이')} ${s.phase === 'hint' ? t('힌트를 생각하는 중') : t('카드를 찾는 중')}…</span>`;
       return;
     }
     if (me.spymaster) {
@@ -184,7 +184,7 @@ export class CodenamesRenderer {
     }
     if (s.phase === 'guess') {
       this.actionEl.innerHTML = `
-        <span class="cd-hint-txt">카드를 눌러요 · ${s.guessesLeft}번 남음</span>
+        <span class="cd-hint-txt">${t('카드를 눌러요 · {0}번 남음', s.guessesLeft)}</span>
         <button class="cd-btn ghost" id="cd-pass">${t('넘기기')}</button>`;
       this.actionEl.querySelector('#cd-pass')!.addEventListener('click', () => this.cb.onPass());
       return;

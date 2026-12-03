@@ -622,7 +622,7 @@ export class GomokuRenderer {
       sub = t('보드가 가득 찼어요');
     } else {
       const winnerNick = go.winner === 'B' ? state.hostNickname : state.guestNickname;
-      title = `${truncate(winnerNick, 8)} 승!`;
+      title = t('{0} 승!', truncate(winnerNick, 8));
       switch (go.reason) {
         case 'five': sub = t('5목 완성'); break;
         case 'timeout': sub = t('상대 시간 초과'); break;

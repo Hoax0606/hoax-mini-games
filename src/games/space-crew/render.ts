@@ -359,7 +359,7 @@ function briefText(s: SyncPayload): string {
   if (s.orderMode === 'strict') bits.push(t('번호 순서대로'));
   if (s.commBanned) bits.push(t('통신 금지'));
   else if (s.deadZone) bits.push(t('통신은 되지만 위치 표시 없음'));
-  else if (s.commBlockTricks > 0) bits.push(`${s.commBlockTricks}트릭 동안 통신 금지`);
+  else if (s.commBlockTricks > 0) bits.push(t('{0}트릭 동안 통신 금지', s.commBlockTricks));
   return bits.join(' · ');
 }
 

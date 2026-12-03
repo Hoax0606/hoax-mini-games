@@ -133,7 +133,7 @@ export function createSpaceCrew(): GameModule {
     pickCount = 0;
 
     phase = 'brief';
-    news = `미션 ${mission}`;
+    news = t('미션 {0}', mission);
     broadcast();
   }
 
@@ -174,7 +174,7 @@ export function createSpaceCrew(): GameModule {
     if (!t) return;
     t.ownerId = from;
     taskPool.splice(index, 1);
-    news = `${nickOf(from)} 님이 임무를 맡았어요`;
+    news = t('{0} 님이 임무를 맡았어요', nickOf(from));
     advancePicker();
   }
 
@@ -209,7 +209,7 @@ export function createSpaceCrew(): GameModule {
     if (outcome.failed) {
       for (const t of outcome.completed) t.done = true;
       news = outcome.failed === 'wrong-winner'
-        ? `${nickOf(winner)} 님이 남의 임무 카드를 가져갔어요`
+        ? t('{0} 님이 남의 임무 카드를 가져갔어요', nickOf(winner))
         : t('임무 순서가 틀렸어요');
       finishMission(false, news);
       return;
@@ -217,7 +217,7 @@ export function createSpaceCrew(): GameModule {
     for (const t of outcome.completed) t.done = true;
     if (outcome.completed.length > 0) sound.play('button_click');
 
-    news = `${nickOf(winner)} 님이 가져갔어요`;
+    news = t('{0} 님이 가져갔어요', nickOf(winner));
     broadcast();
 
     // 카드를 바로 걷으면 뭐가 나왔는지 볼 틈이 없다
@@ -259,7 +259,7 @@ export function createSpaceCrew(): GameModule {
 
     commLeft.delete(from);
     comms.push({ peerId: from, card, slot: spec.deadZone ? null : slot, spent: false });
-    news = `${nickOf(from)} 님이 통신했어요`;
+    news = t('{0} 님이 통신했어요', nickOf(from));
     broadcast();
   }
 

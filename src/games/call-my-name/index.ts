@@ -121,7 +121,7 @@ class CallMyNameModule implements GameModule {
       // 선은 매판 무작위 (자리 순서는 그대로)
       this.turnIdx = randomStartIndex(this.players.length);
       this.turnPeerId = this.players[this.turnIdx]?.peerId ?? null;
-      this.news = `주제는 ${this.themeLabel}`;
+      this.news = t('주제는 {0}', t(this.themeLabel));
       this.openRound();
     } else {
       this.ctx.sendToPeer(encodeHello(this.myPeerId));
@@ -329,11 +329,11 @@ class CallMyNameModule implements GameModule {
     if (isCorrect(word, me.word)) {
       me.solved = true;
       me.rank = this.nextRank++;
-      this.news = `${me.nickname} 님 정답! (${me.word}) ${me.rank}등`;
+      this.news = t('{0} 님 정답! ({1}) {2}등', me.nickname, t(me.word), me.rank);
       sound.play('tetris_tetris');
       if (isOver(this.players) || this.activeCount() === 0) { this.finishAsHost(); return; }
     } else {
-      this.news = `${me.nickname} 님이 ${word} 라고 했지만 아니에요`;
+      this.news = t('{0} 님이 {1} 라고 했지만 아니에요', me.nickname, word);
       sound.play('tetris_lock');
     }
     this.advanceTurn();
@@ -343,7 +343,7 @@ class CallMyNameModule implements GameModule {
     if (this.ended || this.turnPeerId !== from) return;
     if (this.phase !== 'decide') return;
     const me = this.players.find((p) => p.peerId === from);
-    if (me) this.news = `${me.nickname} 님이 차례를 넘겼어요`;
+    if (me) this.news = t('{0} 님이 차례를 넘겼어요', me.nickname);
     this.advanceTurn();
   }
 
@@ -482,7 +482,7 @@ class CallMyNameModule implements GameModule {
     if (!this.isHost || this.ended) return;
     this.leftPeers.add(peerId);
     const p = this.players.find((x) => x.peerId === peerId);
-    if (p) this.news = `${p.nickname} 님이 나갔어요`;
+    if (p) this.news = t('{0} 님이 나갔어요', p.nickname);
     if (this.activeCount() === 0) { this.finishAsHost(); return; }
 
     // 나간 사람을 기다리느라 대답 단계가 안 끝나는 일이 없게, 그 칸을 무응답으로 닫는다

@@ -500,7 +500,7 @@ export class ReflexRenderer {
       } else if (opp.foulCount > 0) {
         ctx.fillStyle = COLORS.foulStroke;
         ctx.font = `700 9px ${FONT}`;
-        ctx.fillText(`실격 ${opp.foulCount}`, x + cardW - 10, dotsY);
+        ctx.fillText(t('실격 {0}', opp.foulCount), x + cardW - 10, dotsY);
       }
     }
   }

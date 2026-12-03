@@ -140,7 +140,7 @@ class RummikubModule implements GameModule {
     // 제한 시간이 끝나면 그 턴은 '한 장 가져가기' 로 닫는다 (고민하다 판이 멈추지 않게)
     if (this.isHost && !this.ended && this.turnDeadline > 0 && Date.now() >= this.turnDeadline) {
       const who = this.turnPeerId;
-      if (who) { this.news = `${this.nameOf(who)} 님 시간이 다 됐어요`; this.handleDraw(who); }
+      if (who) { this.news = t('{0} 님 시간이 다 됐어요', this.nameOf(who)); this.handleDraw(who); }
     }
 
     this.renderer?.render({
@@ -264,7 +264,7 @@ class RummikubModule implements GameModule {
     sound.play('pop');
 
     if (seat.hand.length === 0) { this.finish(seat.peerId); return; }
-    this.news = `${seat.nickname} 님이 ${used.size}장 냈어요`;
+    this.news = t('{0} 님이 {1}장 냈어요', seat.nickname, used.size);
     this.nextTurn();
   }
 
@@ -276,11 +276,11 @@ class RummikubModule implements GameModule {
     const drawn = this.pool.pop();
     if (drawn) {
       seat.hand.push(drawn);
-      this.news = `${seat.nickname} 님이 한 장 가져갔어요`;
+      this.news = t('{0} 님이 한 장 가져갔어요', seat.nickname);
       this.passStreak = 0;
     } else {
       // 더미가 비었으면 그냥 넘긴다. 전원이 연달아 넘기면 더 진행할 수 없다
-      this.news = `${seat.nickname} 님이 넘겼어요 (더미 없음)`;
+      this.news = t('{0} 님이 넘겼어요 (더미 없음)', seat.nickname);
       this.passStreak += 1;
       if (this.passStreak >= this.activeSeats().length) { this.finish(null); return; }
     }
@@ -345,7 +345,7 @@ class RummikubModule implements GameModule {
     this.ended = true;
     this.turnPeerId = null;
     this.turnDeadline = 0;
-    this.news = winnerId ? `${this.nameOf(winnerId)} 님이 손패를 다 냈어요!` : t('더 낼 수 있는 사람이 없어요');
+    this.news = winnerId ? t('{0} 님이 손패를 다 냈어요!', this.nameOf(winnerId)) : t('더 낼 수 있는 사람이 없어요');
     this.broadcast();
 
     // 순위 — 남은 타일 벌점이 적은 순. 다 낸 사람은 0점이라 자동으로 1등
@@ -442,7 +442,7 @@ class RummikubModule implements GameModule {
       this.pool.push(...seat.hand);
       this.pool = shuffle(this.pool);
       seat.hand = [];
-      this.news = `${seat.nickname} 님이 나갔어요`;
+      this.news = t('{0} 님이 나갔어요', seat.nickname);
     }
     if (this.activeSeats().length === 0) { this.finish(null); return; }
     if (this.turnPeerId === peerId) this.nextTurn();

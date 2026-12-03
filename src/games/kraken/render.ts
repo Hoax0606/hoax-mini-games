@@ -110,22 +110,22 @@ export class KrakenRenderer {
       ? Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000)) : null;
     const turnName = s.seats.find((p) => p.peerId === s.turn)?.nickname ?? '';
     const head = s.winner
-      ? `${ROLE_LABEL[s.winner]} 승리!`
+      ? t('{0} 승리!', t(ROLE_LABEL[s.winner]))
       : s.turn === s.myPeerId
         ? t('내 차례 — 남의 카드를 한 장 뒤집어요')
-        : `${escapeHtml(turnName)} 님 차례`;
+        : t('{0} 님 차례', escapeHtml(turnName));
 
     const mine = me?.counts
-      ? `내 패 ${me.hidden}장 · 보물 ${me.counts.treasure}${me.counts.kraken > 0 ? t(' · 크라켄 있음') : ''}`
+      ? t('내 패 {0}장 · 보물 {1}', me.hidden, me.counts.treasure) + (me.counts.kraken > 0 ? t(' · 크라켄 있음') : '')
       : '';
 
     this.topEl.innerHTML = `
       <div class="kr-turn${s.turn === s.myPeerId && !s.winner ? ' is-mine' : ''}">${head}${
-        left !== null ? ` <span class="kr-timer${left <= 10 ? ' is-hot' : ''}">${left}초</span>` : ''
+        left !== null ? ` <span class="kr-timer${left <= 10 ? ' is-hot' : ''}">${t('{0}초', left)}</span>` : ''
       }</div>
       <div class="kr-chips">
-        <span class="kr-chip">${s.round}/${ROUNDS} 라운드</span>
-        ${s.phase === 'play' ? `<span class="kr-chip">이 라운드 ${s.actionsLeft}번 남음</span>` : ''}
+        <span class="kr-chip">${t('{0}/{1} 라운드', s.round, ROUNDS)}</span>
+        ${s.phase === 'play' ? `<span class="kr-chip">${t('이 라운드 {0}번 남음', s.actionsLeft)}</span>` : ''}
         <span class="kr-chip c-treasure">보물 ${s.found.treasure}/${s.totalTreasure}</span>
         ${s.isSpectator
           ? `<span class="kr-chip c-spec">${t('관전 · 전부 보여요')}</span>`
@@ -155,7 +155,7 @@ export class KrakenRenderer {
       // 화면에 두 군데 뜨면 옆 사람한테 들킬 면만 넓어진다.
       const hideMine = isMe && s.phase === 'play';
       const tag = p.counts && !hideMine
-        ? `<em class="kr-cnt">보물 ${p.counts.treasure}${p.counts.kraken > 0 ? t(' · 크라켄') : ''}</em>`
+        ? `<em class="kr-cnt">${t('보물 {0}', p.counts.treasure)}${p.counts.kraken > 0 ? t(' · 크라켄') : ''}</em>`
         : '';
       const role = p.role && !hideMine ? `<em class="kr-role r-${p.role}">${ROLE_LABEL[p.role]}</em>` : '';
 

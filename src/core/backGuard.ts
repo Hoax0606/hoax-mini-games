@@ -45,7 +45,7 @@ export function installBackGuard(onLeave: () => void): void {
   window.addEventListener('popstate', () => {
     // 방 밖(메뉴/닉네임 등)에선 평소처럼 뒤로 가기를 허용한다.
     if (!roomActive) return;
-    if (window.confirm('뒤로 가면 방에서 나가게 돼요. 나갈까요?')) {
+    if (window.confirm(t('뒤로 가면 방에서 나가게 돼요. 나갈까요?'))) {
       roomActive = false;
       onLeaveRoom?.();
       return;

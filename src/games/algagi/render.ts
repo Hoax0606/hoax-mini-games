@@ -424,7 +424,7 @@ export class AlgagiRenderer {
       ctx.fillText('현재 차례', PANEL_X + PANEL_W / 2, turnCardY + 22);
 
       ctx.font = `900 22px ${FONT}`;
-      const label = isMine ? `${cur?.nickname ?? '?'} (나)` : (cur?.nickname ?? '?');
+      const label = isMine ? `${cur?.nickname ?? '?'} ${t('(나)')}` : (cur?.nickname ?? '?');
       ctx.fillText(label, PANEL_X + PANEL_W / 2, turnCardY + 50);
     }
 
@@ -495,7 +495,7 @@ export class AlgagiRenderer {
     if (isDead) {
       ctx.fillText('OUT', x + 38, y + 40);
     } else {
-      ctx.fillText(`${p.liveCount}개`, x + 38, y + 40);
+      ctx.fillText(t('{0}개', p.liveCount), x + 38, y + 40);
     }
   }
 
@@ -523,7 +523,7 @@ export class AlgagiRenderer {
 
     ctx.font = `900 28px ${FONT}`;
     ctx.fillStyle = iWon ? COLORS.accent : isDraw ? '#fff' : '#fff';
-    const title = isDraw ? t('무승부') : iWon ? t('승리!') : `${winner?.nickname ?? '?'} 승리`;
+    const title = isDraw ? t('무승부') : iWon ? t('승리!') : t('{0} 승리', winner?.nickname ?? '?');
     ctx.fillText(title, BOARD_CX, BOARD_CY + 24);
   }
 
