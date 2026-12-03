@@ -18,6 +18,8 @@
  *   엔트리는 최대 1개만 유지한다(history.state 로 우리가 쌓은 건지 확인).
  */
 
+import { t } from './i18n';
+
 /** 우리가 쌓은 더미 엔트리인지 구분하는 표식 */
 interface GuardState {
   hoaxBackGuard?: boolean;

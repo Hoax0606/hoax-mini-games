@@ -11,6 +11,8 @@
  *   그림(strokes)·색 매핑·주제(category)는 공개(누가 뭘 그렸는지 색으로 보이는 게 게임 핵심).
  */
 
+import { t } from '../../core/i18n';
+
 export type Phase = 'draw' | 'vote' | 'guess' | 'result' | 'ended';
 export type Role = 'citizen' | 'fake';
 
