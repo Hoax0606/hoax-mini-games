@@ -103,6 +103,19 @@ function stripHtmlComments(s) {
   return s.replace(/<!--[\s\S]*?-->/g, '');
 }
 
+/**
+ * 순수 데이터 파일 — 코드가 아니라 **내용**이다.
+ *
+ * 여기 적힌 한국어는 전부 화면에 그대로 나가는 글이고, 비교값이나 키로 쓰이는 게
+ * 하나도 없다. 그래서 t() 로 감싸지 않는다 — 감싸면 모듈을 읽는 순간 번역이
+ * 돌아가는데, 그때는 사전이 아직 안 왔을 수도 있다. 대신 **보여주는 쪽**에서
+ * t(meta.name) 처럼 씌우고, 사전 키는 여기서 통째로 긁어다 만든다.
+ */
+const DATA_FILES = new Set([
+  'games/registry.ts',
+  'data/changelog.ts',
+]);
+
 const files = walk(SRC);
 const used = new Set();
 const todo = new Map(); // file -> [{line, text}]
@@ -112,6 +125,18 @@ for (const f of files) {
   const rel = path.relative(SRC, f).replace(/\\/g, '/');
   // 사전과 i18n 모듈 자신은 세지 않는다 (주석 속 예시까지 잡힌다)
   if (rel.startsWith('data/i18n/') || rel === 'core/i18n.ts') continue;
+  if (DATA_FILES.has(rel)) {
+    for (const lit of literals(src)) {
+      if (lit.quote === '`' || !HANGUL.test(lit.text)) continue;
+      // 화면에 안 나가는 값은 빼야 한다. 지하철 노선 옵션의 value 가
+      // `kr:1호선|down` 처럼 한국어를 품고 있는데, 이걸 번역하면 방 옵션이
+      // 통째로 깨진다 (고른 값이 어느 노선인지 못 찾는다).
+      const before = src.slice(Math.max(0, lit.at - 40), lit.at);
+      if (/\b(value|when|key|id|gameId|kind|type|date|defaultValue)\s*:\s*$/.test(before)) continue;
+      used.add(lit.text);
+    }
+    continue;
+  }
   const found = calls(src);
   const wrapped = new Set();
   for (const c of found) {
@@ -137,8 +162,9 @@ const cmd = process.argv[2] ?? 'status';
 if (cmd === 'sync') {
   const next = {};
   for (const k of [...used].sort()) next[k] = dict[k] ?? '';
-  // 아직 t() 로 안 감싼 곳에서 쓰일 수 있으니 기존 번역은 버리지 않는다
-  for (const k of Object.keys(dict)) if (!(k in next)) next[k] = dict[k];
+  // 아직 t() 로 안 감싼 곳에서 쓰일 수 있으니 **번역된** 건 버리지 않는다.
+  // 빈 칸은 버린다 — 쓰이지도 않는데 미번역으로 잡히면 끝이 안 난다.
+  for (const k of Object.keys(dict)) if (!(k in next) && dict[k]) next[k] = dict[k];
   fs.writeFileSync(DICT, JSON.stringify(next, null, 2) + '\n', 'utf8');
   console.log(`sync: ${Object.keys(next).length} keys (${missing.length} empty)`);
 } else if (cmd === 'todo') {
