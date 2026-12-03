@@ -41,6 +41,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-03-japanese',
+    date: '2026-12-03',
+    kind: 'feature',
+    title: '일본어를 지원해요',
+    items: [
+      '설정에서 한국어 / 日本語 를 고를 수 있어요. 처음 오는 사람은 브라우저 언어대로 뜨고요.',
+      '메뉴·대기실·게임 안내부터 게임 속 문구까지 전부 일본어로 나와요.',
+      '게임 카드에 KO / JP 칩이 붙었어요. 일본어로 보면 한글 전용 게임(끝말잇기·폭탄 끝말잇기·꼬들)은 목록에서 빠져요.',
+      '그림 퀴즈·고개를 들어처럼 정답을 치는 게임은, 방 안에 한국어와 일본어가 섞여 있어도 각자 자기 화면에 보이는 대로 치면 맞아요.',
+    ],
+  },
+  {
     id: '2026-12-03-rummikub-board',
     date: '2026-12-03',
     kind: 'feature',
