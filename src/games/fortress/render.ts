@@ -758,7 +758,7 @@ export class FortressRenderer {
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('바람', gx, gcy);
+    ctx.fillText(t('바람'), gx, gcy);
     const wind = Number.isFinite(g.wind) ? g.wind : 0;
     const mag = Math.min(1, Math.abs(wind) / MAX_WIND), dir = wind >= 0 ? 1 : -1;
     const cx0 = gx + 36, step = 10;
@@ -804,7 +804,7 @@ export class FortressRenderer {
       ctx.fillStyle = COLORS.textMuted;
       ctx.font = `600 12px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('관전 중', logicalW / 2, boxY + boxH + 14);
+      ctx.fillText(t('관전 중'), logicalW / 2, boxY + boxH + 14);
     }
   }
 

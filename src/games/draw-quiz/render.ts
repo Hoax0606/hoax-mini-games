@@ -399,7 +399,7 @@ export class DrawQuizRenderer {
       ctx.fillStyle = COLORS.textMain;
       ctx.font = `700 18px ${FONT}`;
       ctx.fillText(t('{0} 님이', drawer?.nickname ?? t('출제자')), cx, DRAW_H / 2 - 8);
-      ctx.fillText('단어를 고르고 있어요', cx, DRAW_H / 2 + 18);
+      ctx.fillText(t('단어를 고르고 있어요'), cx, DRAW_H / 2 + 18);
     }
   }
 
@@ -415,7 +415,7 @@ export class DrawQuizRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff';
     ctx.font = `600 16px ${FONT}`;
-    ctx.fillText('정답은', cx, DRAW_H / 2 - 36);
+    ctx.fillText(t('정답은'), cx, DRAW_H / 2 - 36);
     ctx.fillStyle = COLORS.accent;
     ctx.font = `900 44px ${FONT}`;
     ctx.fillText(t(state.revealedWord), cx, DRAW_H / 2 + 8);
@@ -423,7 +423,7 @@ export class DrawQuizRenderer {
     if (state.game.phase === 'ended') {
       ctx.fillStyle = '#fff';
       ctx.font = `700 15px ${FONT}`;
-      ctx.fillText('게임 종료!', cx, DRAW_H / 2 + 54);
+      ctx.fillText(t('게임 종료!'), cx, DRAW_H / 2 + 54);
     }
   }
 
@@ -480,7 +480,7 @@ export class DrawQuizRenderer {
     const wordY = 108;
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `700 10px ${FONT}`;
-    ctx.fillText('제시어', ringCx, wordY);
+    ctx.fillText(t('제시어'), ringCx, wordY);
 
     const isDrawer = game.drawerPeerId === state.myPeerId;
     ctx.fillStyle = COLORS.textMain;
@@ -518,7 +518,7 @@ export class DrawQuizRenderer {
     ctx.font = `700 10px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('맞춘 개수', PANEL_X + 14, y0);
+    ctx.fillText(t('맞춘 개수'), PANEL_X + 14, y0);
 
     // 점수 내림차순
     const sorted = [...game.players].sort((a, b) => b.score - a.score);
@@ -575,7 +575,7 @@ export class DrawQuizRenderer {
       ctx.fillStyle = COLORS.textMuted;
       ctx.font = `600 12px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('관전 중', PANEL_X + PANEL_W / 2, CANVAS_H - 16);
+      ctx.fillText(t('관전 중'), PANEL_X + PANEL_W / 2, CANVAS_H - 16);
     }
   }
 

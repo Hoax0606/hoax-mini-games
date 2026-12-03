@@ -142,7 +142,7 @@ export class StoryDrawRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `600 20px ${FONT}`;
-    ctx.fillText('연결 중', CANVAS_W / 2, CANVAS_H / 2);
+    ctx.fillText(t('연결 중'), CANVAS_W / 2, CANVAS_H / 2);
   }
 
   // ============================================

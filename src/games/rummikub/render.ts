@@ -62,7 +62,7 @@ export interface RkCallbacks {
  * 조커 얼굴. 실물 루미큐브 조커는 별이 아니라 **웃는 얼굴**이다 (빨강·검정 한 장씩).
  * stroke/fill 을 currentColor 로 두면 타일 색(c-red / c-black)을 그대로 따라간다.
  */
-const JOKER_FACE = `<svg class="rk-joker" viewBox="0 0 24 24" aria-label="조커">
+const JOKER_FACE = `<svg class="rk-joker" viewBox="0 0 24 24" aria-label="${t('조커')}">
   <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.9"/>
   <circle cx="8.9" cy="9.9" r="1.35" fill="currentColor"/>
   <circle cx="15.1" cy="9.9" r="1.35" fill="currentColor"/>
@@ -498,7 +498,7 @@ export class RummikubRenderer {
   private moveTo(ids: number[], zone: Zone, row: number, col: number): void {
     if (ids.length === 0) return;
     if (zone === 'rack' && ids.some((id) => this.serverBoardIds.has(id))) {
-      this.showReject('바닥 타일은 내 판으로 가져올 수 없어요');
+      this.showReject(t('바닥 타일은 내 판으로 가져올 수 없어요'));
       return;
     }
     // 내 차례가 아니면 바닥은 못 건드린다 (내 판 안에서 정리하는 건 언제든 된다)
@@ -546,7 +546,7 @@ export class RummikubRenderer {
     if (!ok) {
       // 원래 있던 자리로 되돌려 놓는다 — 빈손으로 사라지면 타일을 잃은 것처럼 보인다
       for (const x of picks) (x.from === 'board' ? this.board : this.rack).push(x.at);
-      this.showReject('놓을 자리가 없어요');
+      this.showReject(t('놓을 자리가 없어요'));
       this.viewKey = '';
       return;
     }

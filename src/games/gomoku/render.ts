@@ -554,7 +554,7 @@ export class GomokuRenderer {
     if (isMe) {
       ctx.fillStyle = COLORS.textMuted;
       ctx.font = `700 11px ${FONT}`;
-      ctx.fillText('(나)', stoneCx, cardY + 134);
+      ctx.fillText(t('(나)'), stoneCx, cardY + 134);
     }
 
     // 타이머 링

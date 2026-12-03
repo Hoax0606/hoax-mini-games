@@ -196,10 +196,10 @@ export class AppleRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = COLORS.accent;
     ctx.font = `900 22px ${FONT}`;
-    ctx.fillText('관전 중', cx, BOARD_Y + 46);
+    ctx.fillText(t('관전 중'), cx, BOARD_Y + 46);
     ctx.font = `700 12px ${FONT}`;
     ctx.fillStyle = COLORS.textMuted;
-    ctx.fillText('각자 자기 판을 푸는 게임이라 점수로 따라갑니다', cx, BOARD_Y + 70);
+    ctx.fillText(t('각자 자기 판을 푸는 게임이라 점수로 따라갑니다'), cx, BOARD_Y + 70);
 
     // 점수 높은 순으로 — 누가 앞서가는지가 구경의 전부다
     const rows = [...state.otherPlayers].sort((a, b) => b.score - a.score);
@@ -386,7 +386,7 @@ export class AppleRenderer {
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `700 11px ${FONT}`;
-    ctx.fillText('남은 시간', labelX, topY + 22);
+    ctx.fillText(t('남은 시간'), labelX, topY + 22);
     const urgent = state.remainingMs <= 30_000 && state.remainingMs > 0;
     ctx.fillStyle = urgent ? COLORS.timerUrgent : COLORS.textMain;
     ctx.font = `800 30px ${FONT}`;
@@ -397,12 +397,12 @@ export class AppleRenderer {
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `700 11px ${FONT}`;
     if (state.isSpectator) {
-      ctx.fillText('모드', labelX, topY + 100);
+      ctx.fillText(t('모드'), labelX, topY + 100);
       ctx.fillStyle = COLORS.accent;
       ctx.font = `800 22px ${FONT}`;
-      ctx.fillText('관전', labelX, topY + 132);
+      ctx.fillText(t('관전'), labelX, topY + 132);
     } else {
-      ctx.fillText('내 점수', labelX, topY + 100);
+      ctx.fillText(t('내 점수'), labelX, topY + 100);
       ctx.fillStyle = COLORS.accent;
       ctx.font = `900 32px ${FONT}`;
       ctx.fillText(String(state.myScore), labelX, topY + 134);

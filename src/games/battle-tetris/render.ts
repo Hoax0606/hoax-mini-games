@@ -258,7 +258,7 @@ export class TetrisRenderer {
     ctx.font = `600 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('빈 자리', slotX + slotW / 2, slotY + slotH / 2);
+    ctx.fillText(t('빈 자리'), slotX + slotW / 2, slotY + slotH / 2);
   }
 
   private drawSpecPlayerSlot(

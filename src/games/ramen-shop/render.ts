@@ -388,7 +388,7 @@ export class RamenRenderer {
       ctx.font = `900 18px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('탐', x, y);
+      ctx.fillText(t('탐'), x, y);
     }
 
     // 단계 글자 — 도움말 안 봐도 다음 손이 가도록
@@ -439,10 +439,10 @@ export class RamenRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = C.text;
     ctx.font = `800 18px ${FONT}`;
-    ctx.fillText('관전 중', cx, 232);
+    ctx.fillText(t('관전 중'), cx, 232);
     if (rows.length === 0) {
       ctx.font = `700 13px ${FONT}`;
-      ctx.fillText('장사가 시작되면 매출이 여기 떠요', cx, 262);
+      ctx.fillText(t('장사가 시작되면 매출이 여기 떠요'), cx, 262);
       return;
     }
     let y = 268;

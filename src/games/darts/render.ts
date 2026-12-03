@@ -436,11 +436,11 @@ export class DartsRenderer {
     const cy = BOARD_CY;
 
     const raw = this.bustShownAt > 0 ? clamp01((now - this.bustShownAt) / MATERIALIZE_MS) : 1;
-    const t = prefersReducedMotion ? 1 : easeOut(raw);
-    const scale = prefersReducedMotion ? 1 : 0.86 + 0.14 * t;
+    const prog = prefersReducedMotion ? 1 : easeOut(raw);
+    const scale = prefersReducedMotion ? 1 : 0.86 + 0.14 * prog;
 
     ctx.save();
-    ctx.globalAlpha = t;
+    ctx.globalAlpha = prog;
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
     ctx.translate(-cx, -cy);
@@ -465,7 +465,7 @@ export class DartsRenderer {
 
     ctx.fillStyle = 'rgba(255, 240, 240, 0.95)';
     ctx.font = `700 13px ${FONT}`;
-    ctx.fillText('이번 턴 무효', cx, cy + 18);
+    ctx.fillText(t('이번 턴 무효'), cx, cy + 18);
 
     ctx.restore();
   }
@@ -846,7 +846,7 @@ export class DartsRenderer {
       ctx.font = `700 11px ${FONT}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText('다른 플레이어', innerX, y);
+      ctx.fillText(t('다른 플레이어'), innerX, y);
       y += 14;
 
       const others: { p: PlayerDisplay; i: number }[] = [];
@@ -1345,17 +1345,17 @@ export class DartsRenderer {
 
     // materialize: 딤 배경 페이드 + 텍스트 살짝 확대
     const raw = this.gameOverShownAt > 0 ? clamp01((now - this.gameOverShownAt) / MATERIALIZE_MS) : 1;
-    const t = prefersReducedMotion ? 1 : easeOut(raw);
+    const prog = prefersReducedMotion ? 1 : easeOut(raw);
     const cx = (PANEL_X - 10) / 2;
     const cy = CANVAS_H / 2;
 
     // 과녁 영역만 덮기 (패널은 그대로). 알파를 진행도에 비례.
-    ctx.fillStyle = `rgba(249, 255, 254, ${0.92 * t})`;
+    ctx.fillStyle = `rgba(249, 255, 254, ${0.92 * prog})`;
     ctx.fillRect(0, 0, PANEL_X - 10, CANVAS_H);
 
-    const scale = prefersReducedMotion ? 1 : 0.92 + 0.08 * t;
+    const scale = prefersReducedMotion ? 1 : 0.92 + 0.08 * prog;
     ctx.save();
-    ctx.globalAlpha = t;
+    ctx.globalAlpha = prog;
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
     ctx.translate(-cx, -cy);

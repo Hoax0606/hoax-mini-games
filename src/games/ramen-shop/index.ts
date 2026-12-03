@@ -486,7 +486,7 @@ class RamenShopGame implements GameModule {
 
   private clickTopping(id: ToppingId, gameTime: number): void {
     if (this.selectedPot === null) {
-      this.toast('먼저 냄비를 고르세요');
+      this.toast(t('먼저 냄비를 고르세요'));
       return;
     }
     const pot = this.pots[this.selectedPot];
@@ -501,7 +501,7 @@ class RamenShopGame implements GameModule {
       pot.toppings.splice(at, 1);
     } else {
       if (pot.toppings.length >= MAX_POT_TOPPINGS) {
-        this.toast('더는 안 들어가요');
+        this.toast(t('더는 안 들어가요'));
         return;
       }
       pot.toppings.push(id);
@@ -513,7 +513,7 @@ class RamenShopGame implements GameModule {
     const cust = this.customers.find((c) => c.state === 'waiting' && c.seatIndex === seatIndex);
     if (!cust) return;
     if (this.selectedPot === null) {
-      this.toast('먼저 낼 냄비를 고르세요');
+      this.toast(t('먼저 낼 냄비를 고르세요'));
       return;
     }
     const potIdx = this.selectedPot;
@@ -525,7 +525,7 @@ class RamenShopGame implements GameModule {
       return;
     }
     if (!bowlMatchesOrder(pot, cust.order)) {
-      this.toast('주문과 달라요');
+      this.toast(t('주문과 달라요'));
       return;
     }
 

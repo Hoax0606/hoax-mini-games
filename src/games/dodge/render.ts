@@ -112,7 +112,7 @@ export class DodgeRenderer {
     ctx.font = `600 20px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('연결 중', FIELD_W / 2, FIELD_H / 2);
+    ctx.fillText(t('연결 중'), FIELD_W / 2, FIELD_H / 2);
   }
 
   // ============================================
@@ -343,7 +343,7 @@ export class DodgeRenderer {
       ctx.font = `900 30px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('아웃!', mcx, cy + 108);
+      ctx.fillText(t('아웃!'), mcx, cy + 108);
     } else {
       ctx.globalAlpha = 0.5;
       this.drawChar(mcx, cy + 48, 1, false, false);
@@ -352,7 +352,7 @@ export class DodgeRenderer {
       ctx.font = `900 28px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('관전 중', mcx, cy + 108);
+      ctx.fillText(t('관전 중'), mcx, cy + 108);
     }
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `500 14px ${FONT}`;
@@ -380,8 +380,8 @@ export class DodgeRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = COLORS.textMain;
     ctx.font = `800 15px ${FONT}`;
-    ctx.fillText('생존', PANEL_X + 16, 26);
-    const lw = ctx.measureText('생존 ').width;
+    ctx.fillText(t('생존'), PANEL_X + 16, 26);
+    const lw = ctx.measureText(t('생존 ')).width;
     ctx.fillStyle = COLORS.mintLo;
     ctx.font = `900 15px ${FONT}`;
     ctx.fillText(`${aliveN}`, PANEL_X + 16 + lw, 26);
