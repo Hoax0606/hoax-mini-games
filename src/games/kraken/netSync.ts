@@ -13,6 +13,8 @@
 
 import type { GameMessage, GameResult } from '../types';
 import type { CardKind, Role } from './rules';
+import { isPhrase } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'kr:hello';
 const T_SYNC = 'kr:sync';
@@ -51,7 +53,7 @@ export interface SyncPayload {
   totalTreasure: number;
   /** 턴 마감 시각(Date.now 기준). 0 이면 무제한 */
   deadline: number;
-  news: string;
+  news: Phrase;
   winner: Role | null;
 }
 
@@ -85,7 +87,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
     },
     totalTreasure: num(p.totalTreasure, 0),
     deadline: num(p.deadline, 0),
-    news: typeof p.news === 'string' ? p.news : '',
+    news: isPhrase(p.news) ? p.news : '',
     winner: p.winner === 'crew' || p.winner === 'pirate' ? p.winner : null,
   };
 }

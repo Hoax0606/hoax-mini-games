@@ -14,6 +14,7 @@
 
 import type { GameMessage, GameResult } from '../types';
 import type { Card, Color } from './rules';
+import type { Phrase } from '../../core/i18n';
 
 export interface OneCardPublic {
   players: Array<{ peerId: string; nickname: string }>;
@@ -40,7 +41,7 @@ export interface OneCardPublic {
   /** 턴 제한시간(ms). 각 클라는 currentTurn 바뀔 때 로컬 시계로 카운트다운 */
   turnMs: number;
   /** 최근 행동 안내 문구 (UI 토스트) */
-  lastAction: string;
+  lastAction: Phrase;
 }
 
 const T_HELLO = 'oc:hello';

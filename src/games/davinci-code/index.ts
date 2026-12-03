@@ -11,6 +11,7 @@
 
 import { randomStartIndex } from '../_shared/turnOrder';
 import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
   JOKER, buildDeck, shuffle, startHandSize, insertIndexFor, insertAt,
@@ -49,7 +50,8 @@ export function createDavinciCode(): GameModule {
    * forcedIndex: 숫자 타일은 규칙으로 자리가 정해져 있고(주인은 확인만), 조커는 null(주인이 고름).
    */
   let placeQueue: { peerId: string; tile: Tile; forcedIndex: number | null }[] = [];
-  let news = '';
+  // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
+  let news: Phrase = '';
   let turnLimit = 0;
   let turnStartedAt = 0;
   let turnTimer: number | undefined;
@@ -96,7 +98,7 @@ export function createDavinciCode(): GameModule {
       phase = 'place';
       // 시작 때만은 이름을 안 부른다 — 이때 place 는 조커 임자에게만 생기니까
       // "〇〇 님이 놓는 중" 이라고 하면 누가 조커를 받았는지 알려주는 꼴이 된다.
-      news = t('타일을 정리하는 중이에요');
+      news = '타일을 정리하는 중이에요';
     } else {
       beginTurn();
     }
@@ -135,7 +137,7 @@ export function createDavinciCode(): GameModule {
   function onTimeout(): void {
     if (destroyed || phase === 'done') return;
     const cur = current();
-    news = t('{0} 님의 시간이 다 됐어요', cur?.nickname ?? '');
+    news = ['{0} 님의 시간이 다 됐어요', cur?.nickname ?? ''];
     endTurn(true);
   }
 
@@ -172,7 +174,7 @@ export function createDavinciCode(): GameModule {
       if (!p.out && !hasHidden(p)) {
         p.out = true;
         bustOrder.push({ peerId: p.peerId, nickname: p.nickname });
-        news = t('{0} 님 탈락!', p.nickname);
+        news = ['{0} 님 탈락!', p.nickname];
       }
     }
 
@@ -190,7 +192,7 @@ export function createDavinciCode(): GameModule {
   function finish(winner: DvPlayer | null): void {
     clearTimer();
     phase = 'done';
-    news = winner ? t('{0} 님이 이겼어요!', winner.nickname) : t('게임이 끝났어요');
+    news = winner ? ['{0} 님이 이겼어요!', winner.nickname] : '게임이 끝났어요';
     broadcast();
 
     // 늦게 탈락할수록 상위. 승자가 1등.
@@ -239,8 +241,8 @@ export function createDavinciCode(): GameModule {
 
     if (placeQueue.length > 0) {
       news = turnStartedAt === 0
-        ? t('타일을 정리하는 중이에요')
-        : t('{0} 님이 타일을 놓는 중이에요', placerName());
+        ? '타일을 정리하는 중이에요'
+        : ['{0} 님이 타일을 놓는 중이에요', placerName()];
       broadcast();
       return;
     }
@@ -270,7 +272,7 @@ export function createDavinciCode(): GameModule {
 
     if (isGuessRight(tile, num)) {
       tile.revealed = true;
-      news = t('{0} 님이 {1} 님의 타일을 맞혔어요', cur.nickname, target.nickname);
+      news = ['{0} 님이 {1} 님의 타일을 맞혔어요', cur.nickname, target.nickname];
       sound.play('button_click');
       // 맞혀서 상대가 탈락했어도 턴은 계속 쥔다(원작). 다만 승자가 갈렸으면 바로 끝.
       for (const p of players) {
@@ -283,7 +285,7 @@ export function createDavinciCode(): GameModule {
       if (winner) { finish(winner); return; }
       phase = 'continue';
     } else {
-      news = t('{0} 님이 틀렸어요', cur.nickname);
+      news = ['{0} 님이 틀렸어요', cur.nickname];
       // 뽑은 게 있으면 그걸 공개, 풀이 비어 못 뽑았으면 내 타일 중 하나를 고르게 한다
       if (drawn) { endTurn(true); return; }
       phase = 'reveal';
@@ -435,7 +437,7 @@ export function createDavinciCode(): GameModule {
       const i = players.findIndex((p) => p.peerId === peerId);
       if (i < 0) return;
       const left = players[i]!;
-      news = t('{0} 님이 나갔어요', left.nickname);
+      news = ['{0} 님이 나갔어요', left.nickname];
       players.splice(i, 1);
       placeQueue = placeQueue.filter((q) => q.peerId !== peerId);
 

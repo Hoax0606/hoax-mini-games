@@ -15,7 +15,8 @@
  * 남이 대답할 때마다 새로 그리면 내가 치던 글자가 날아간다.
  */
 
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import type { Round, PlayerState } from './rules';
 import { NO_ANSWER } from './rules';
 import type { CnPhase } from './netSync';
@@ -29,7 +30,7 @@ export interface CnRenderState {
   rounds: Round[];
   /** 대답 제한이 끝나는 시각(Date.now 기준). 0 이면 무제한 */
   answerDeadline: number;
-  news: string;
+  news: Phrase;
   myPeerId: string;
   isSpectator: boolean;
   notice: string;
@@ -143,8 +144,9 @@ export class CallMyNameRenderer {
       this.drawAction(s, me, myTurn, { amAnswerer, answered: iAnswered !== '' });
     }
 
-    this.newsEl.textContent = s.news;
-    this.newsEl.hidden = !s.news;
+    const newsText = tp(s.news);
+    this.newsEl.textContent = newsText;
+    this.newsEl.hidden = !newsText;
     this.noticeEl.textContent = s.notice;
     this.noticeEl.hidden = !s.notice;
   }

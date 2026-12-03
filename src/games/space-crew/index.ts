@@ -14,6 +14,7 @@
  */
 
 import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
   buildDeck, shuffle, dealCounts, trickCount, sortHand, commanderOf,
@@ -70,8 +71,9 @@ export function createSpaceCrew(): GameModule {
   let comms: CommView[] = [];
   /** 아직 통신을 안 쓴 사람 */
   let commLeft = new Set<string>();
-  let result: { ok: boolean; reason: string } | null = null;
-  let news = '';
+  let result: { ok: boolean; reason: Phrase } | null = null;
+  // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
+  let news: Phrase = '';
   /** brief/over 단계에서 "다음" 을 누른 사람들 — 전원이 눌러야 넘어간다 */
   let readySet = new Set<string>();
   let clearedCount = 0;
@@ -133,7 +135,7 @@ export function createSpaceCrew(): GameModule {
     pickCount = 0;
 
     phase = 'brief';
-    news = t('미션 {0}', mission);
+    news = ['미션 {0}', mission];
     broadcast();
   }
 
@@ -141,7 +143,7 @@ export function createSpaceCrew(): GameModule {
     phase = 'pick';
     pickCount = 0;
     turnPeerId = commanderId;
-    news = t('임무를 고르세요');
+    news = '임무를 고르세요';
     broadcast();
   }
 
@@ -174,7 +176,7 @@ export function createSpaceCrew(): GameModule {
     if (!task) return;
     task.ownerId = from;
     taskPool.splice(index, 1);
-    news = t('{0} 님이 임무를 맡았어요', nickOf(from));
+    news = ['{0} 님이 임무를 맡았어요', nickOf(from)];
     advancePicker();
   }
 
@@ -209,22 +211,22 @@ export function createSpaceCrew(): GameModule {
     if (outcome.failed) {
       for (const t of outcome.completed) t.done = true;
       news = outcome.failed === 'wrong-winner'
-        ? t('{0} 님이 남의 임무 카드를 가져갔어요', nickOf(winner))
-        : t('임무 순서가 틀렸어요');
+        ? ['{0} 님이 남의 임무 카드를 가져갔어요', nickOf(winner)]
+        : '임무 순서가 틀렸어요';
       finishMission(false, news);
       return;
     }
     for (const t of outcome.completed) t.done = true;
     if (outcome.completed.length > 0) sound.play('button_click');
 
-    news = t('{0} 님이 가져갔어요', nickOf(winner));
+    news = ['{0} 님이 가져갔어요', nickOf(winner)];
     broadcast();
 
     // 카드를 바로 걷으면 뭐가 나왔는지 볼 틈이 없다
     holdTimer = window.setTimeout(() => {
       if (destroyed) return;
-      if (outcome.allDone) { finishMission(true, t('임무를 모두 끝냈어요!')); return; }
-      if (trickNo >= trickTotal) { finishMission(false, t('트릭이 다 끝났는데 임무가 남았어요')); return; }
+      if (outcome.allDone) { finishMission(true, '임무를 모두 끝냈어요!'); return; }
+      if (trickNo >= trickTotal) { finishMission(false, '트릭이 다 끝났는데 임무가 남았어요'); return; }
       trick = [];
       led = null;
       trickNo += 1;
@@ -233,7 +235,7 @@ export function createSpaceCrew(): GameModule {
     }, TRICK_HOLD_MS);
   }
 
-  function finishMission(ok: boolean, reason: string): void {
+  function finishMission(ok: boolean, reason: Phrase): void {
     phase = 'over';
     result = { ok, reason };
     readySet = new Set();
@@ -259,7 +261,7 @@ export function createSpaceCrew(): GameModule {
 
     commLeft.delete(from);
     comms.push({ peerId: from, card, slot: spec.deadZone ? null : slot, spent: false });
-    news = t('{0} 님이 통신했어요', nickOf(from));
+    news = ['{0} 님이 통신했어요', nickOf(from)];
     broadcast();
   }
 
@@ -418,7 +420,7 @@ export function createSpaceCrew(): GameModule {
       seats.splice(i, 1);
       if (seats.length < 3) { endCampaign(); return; }
       if (holdTimer !== undefined) window.clearTimeout(holdTimer);
-      news = t('한 명이 나가서 미션을 다시 시작해요');
+      news = '한 명이 나가서 미션을 다시 시작해요';
       setupMission();
     },
 

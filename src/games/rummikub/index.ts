@@ -11,6 +11,7 @@
  */
 
 import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
@@ -62,7 +63,8 @@ class RummikubModule implements GameModule {
   private myHand: Tile[] = [];
   private poolLeft = 0;
   private turnDeadline = 0;
-  private news = '';
+  // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
+  private news: Phrase = '';
 
   // --- 바닥 중계 (턴 중인 사람 → 나머지) ---
   private workTimer: number | null = null;
@@ -108,7 +110,7 @@ class RummikubModule implements GameModule {
       // 선은 매판 무작위. 자리 순서는 그대로라 도는 방향은 같다
       this.turnIdx = randomStartIndex(this.seats.length);
       this.turnPeerId = this.seats[this.turnIdx]?.peerId ?? null;
-      this.news = t('첫 등록은 30점 이상이어야 해요');
+      this.news = '첫 등록은 30점 이상이어야 해요';
       this.armTurn();
       this.broadcast();
     } else {
@@ -140,7 +142,7 @@ class RummikubModule implements GameModule {
     // 제한 시간이 끝나면 그 턴은 '한 장 가져가기' 로 닫는다 (고민하다 판이 멈추지 않게)
     if (this.isHost && !this.ended && this.turnDeadline > 0 && Date.now() >= this.turnDeadline) {
       const who = this.turnPeerId;
-      if (who) { this.news = t('{0} 님 시간이 다 됐어요', this.nameOf(who)); this.handleDraw(who); }
+      if (who) { this.news = ['{0} 님 시간이 다 됐어요', this.nameOf(who)]; this.handleDraw(who); }
     }
 
     this.renderer?.render({
@@ -222,7 +224,7 @@ class RummikubModule implements GameModule {
   }
 
   /** 퇴짜 — 나한테면 바로 띄우고, 게스트면 사유만 돌려준다 */
-  private reject(to: string, reason: string): void {
+  private reject(to: string, reason: Phrase): void {
     if (to === this.myPeerId) this.renderer?.showReject(reason);
     else this.ctx.sendToPeer(encodeReject(reason), { target: to });
   }
@@ -240,7 +242,7 @@ class RummikubModule implements GameModule {
     const next: Placed[] = [];
     for (const raw of proposed) {
       const tile = raw && raw.tile ? known.get(raw.tile.id) : undefined;
-      if (!tile) { this.reject(from, t('내 것이 아닌 타일이 올라갔어요')); return; }
+      if (!tile) { this.reject(from, '내 것이 아닌 타일이 올라갔어요'); return; }
       next.push({ tile, row: raw.row, col: raw.col });
     }
     const placeErr = placementError(next);
@@ -264,7 +266,7 @@ class RummikubModule implements GameModule {
     sound.play('pop');
 
     if (seat.hand.length === 0) { this.finish(seat.peerId); return; }
-    this.news = t('{0} 님이 {1}장 냈어요', seat.nickname, used.size);
+    this.news = ['{0} 님이 {1}장 냈어요', seat.nickname, used.size];
     this.nextTurn();
   }
 
@@ -276,11 +278,11 @@ class RummikubModule implements GameModule {
     const drawn = this.pool.pop();
     if (drawn) {
       seat.hand.push(drawn);
-      this.news = t('{0} 님이 한 장 가져갔어요', seat.nickname);
+      this.news = ['{0} 님이 한 장 가져갔어요', seat.nickname];
       this.passStreak = 0;
     } else {
       // 더미가 비었으면 그냥 넘긴다. 전원이 연달아 넘기면 더 진행할 수 없다
-      this.news = t('{0} 님이 넘겼어요 (더미 없음)', seat.nickname);
+      this.news = ['{0} 님이 넘겼어요 (더미 없음)', seat.nickname];
       this.passStreak += 1;
       if (this.passStreak >= this.activeSeats().length) { this.finish(null); return; }
     }
@@ -345,7 +347,7 @@ class RummikubModule implements GameModule {
     this.ended = true;
     this.turnPeerId = null;
     this.turnDeadline = 0;
-    this.news = winnerId ? t('{0} 님이 손패를 다 냈어요!', this.nameOf(winnerId)) : t('더 낼 수 있는 사람이 없어요');
+    this.news = winnerId ? ['{0} 님이 손패를 다 냈어요!', this.nameOf(winnerId)] : '더 낼 수 있는 사람이 없어요';
     this.broadcast();
 
     // 순위 — 남은 타일 벌점이 적은 순. 다 낸 사람은 0점이라 자동으로 1등
@@ -442,7 +444,7 @@ class RummikubModule implements GameModule {
       this.pool.push(...seat.hand);
       this.pool = shuffle(this.pool);
       seat.hand = [];
-      this.news = t('{0} 님이 나갔어요', seat.nickname);
+      this.news = ['{0} 님이 나갔어요', seat.nickname];
     }
     if (this.activeSeats().length === 0) { this.finish(null); return; }
     if (this.turnPeerId === peerId) this.nextTurn();

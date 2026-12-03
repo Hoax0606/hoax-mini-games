@@ -86,14 +86,34 @@ function walk(dir, out = []) {
  */
 function calls(src) {
   const out = [];
-  const re = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
-  let m;
-  while ((m = re.exec(src)) !== null) {
-    const raw = m[2];
+  const push = (raw) => {
     const text = raw
       .replace(/\\n/g, '\n').replace(/\\t/g, '\t')
       .replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\\\/g, '\\');
     out.push({ raw, text });
+  };
+
+  const re = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
+  let m;
+  while ((m = re.exec(src)) !== null) push(m[2]);
+
+  // Phrase — 전선에 싣는 문구는 t() 로 감싸지 않고 ['키', 값…] 모양으로 둔다.
+  // 그 첫 칸도 사전 키라서 같이 긁는다 (core/i18n 의 Phrase 주석 참고).
+  const reArr = /\[\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*[,\]]/g;
+  while ((m = reArr.exec(src)) !== null) {
+    if (HANGUL.test(m[2])) push(m[2]);
+  }
+
+  // 값이 안 끼는 Phrase 는 민낯 문자열로 둔다. 대입하거나 넘기는 자리를 보고 집는다.
+  // 이 둘은 문맥만 보고 집는 거라 주석에 적힌 사용 예시까지 긁어온다. 주석은 미리 지운다
+  const bare = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+  const reBare = /(?:news|reason|message|text)\s*[:=]\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
+  while ((m = reBare.exec(bare)) !== null) {
+    if (HANGUL.test(m[2])) push(m[2]);
+  }
+  const reArg = /\b(?:say|reject|showReject|finishMission)\(\s*(?:[A-Za-z0-9_$.]+\s*,\s*)?(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
+  while ((m = reArg.exec(bare)) !== null) {
+    if (HANGUL.test(m[2])) push(m[2]);
   }
   return out;
 }

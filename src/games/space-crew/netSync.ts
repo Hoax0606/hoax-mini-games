@@ -15,6 +15,7 @@
 import type { GameMessage, GameResult } from '../types';
 import type { Card, CommSlot, Suit } from './rules';
 import type { OrderMode } from './missions';
+import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'sc:hello';
 const T_PICK = 'sc:pickTask';
@@ -94,8 +95,8 @@ export interface SyncPayload {
   comms: CommView[];
 
   /** 미션 결과 — phase 가 over 일 때만 */
-  result: null | { ok: boolean; reason: string };
-  news: string;
+  result: null | { ok: boolean; reason: Phrase };
+  news: Phrase;
 }
 
 // ---- 게스트 → 호스트 ----

@@ -13,6 +13,7 @@
 
 import type { GameMessage, GameResult } from '../types';
 import type { MaskedTile } from './rules';
+import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'dv:hello';
 const T_DRAW = 'dv:draw';
@@ -63,7 +64,7 @@ export interface SyncPayload {
    */
   myPlacing: { num: number; color: 'black' | 'white'; forcedIndex: number | null } | null;
   /** 한 줄 소식. "영희 님이 민수 님의 3을 맞혔어요" 같은 것 */
-  news: string;
+  news: Phrase;
   /** 제한 시간(초). 0 이면 무제한 */
   turnLimit: number;
   /** 이 턴이 시작된 시각(Date.now). 남은 시간은 각자 계산한다 */

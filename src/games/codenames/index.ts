@@ -21,6 +21,8 @@ import {
   type SyncPayload, type SyncPlayer, type MaskedCard, type CdPhase,
 } from './netSync';
 import { sound } from '../../core/sound';
+import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 const HELLO_RETRY_MS = 1_500;
 const END_DELAY_MS = 2_200;
@@ -53,7 +55,8 @@ class CodenamesModule implements GameModule {
   private guessesLeft = 0;
   private left = { red: 0, blue: 0 };
   private deadline = 0;
-  private news = '';
+  // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
+  private news: Phrase = '';
   private winner: Team | null = null;
 
   private lastHelloAt = 0;
@@ -106,7 +109,7 @@ class CodenamesModule implements GameModule {
     }
     // 시간이 다 되면 그 턴은 그냥 넘긴다 (한 사람이 고민하다 판이 멈추지 않게)
     if (this.isHost && !this.ended && this.deadline > 0 && Date.now() >= this.deadline) {
-      this.news = t('{0} 팀 시간이 다 됐어요', t(TEAM_LABEL[this.turnTeam]));
+      this.news = ['{0} 팀 시간이 다 됐어요', [TEAM_LABEL[this.turnTeam]]];
       this.endTurn();
     }
 
@@ -151,7 +154,7 @@ class CodenamesModule implements GameModule {
     this.phase = 'hint';
     this.hint = null;
     this.guessesLeft = 0;
-    this.news = t('{0} 팀 먼저 — 스파이마스터가 힌트를 생각하는 중', t(TEAM_LABEL[first]));
+    this.news = ['{0} 팀 먼저 — 스파이마스터가 힌트를 생각하는 중', [TEAM_LABEL[first]]];
     this.armTurn();
     this.broadcast();
   }
@@ -213,7 +216,7 @@ class CodenamesModule implements GameModule {
     // 숫자+1 까지 찍을 수 있다 (원작 규칙 — 지난 턴에 못 찾은 걸 주우라고 준 여유)
     this.guessesLeft = n + 1;
     this.phase = 'guess';
-    this.news = t('{0} 팀 힌트: {1} {2}', t(TEAM_LABEL[seat.team]), this.hint.word, n);
+    this.news = ['{0} 팀 힌트: {1} {2}', [TEAM_LABEL[seat.team]], this.hint.word, n];
     this.armTurn();
     sound.play('pop');
     this.broadcast();
@@ -230,28 +233,28 @@ class CodenamesModule implements GameModule {
     const res = guessResult(card.color, seat.team);
 
     if (res === 'assassin') {
-      this.news = t('{0} 은(는) 암살자! {1} 팀 패배', t(card.word), t(TEAM_LABEL[seat.team]));
+      this.news = ['{0} 은(는) 암살자! {1} 팀 패배', [card.word], [TEAM_LABEL[seat.team]]];
       sound.play('tetris_topout');
       this.finish(otherTeam(seat.team));
       return;
     }
 
     if (res === 'hit') {
-      this.news = t('{0} 적중!', t(card.word));
+      this.news = ['{0} 적중!', [card.word]];
       sound.play('tetris_tetris');
       this.guessesLeft -= 1;
       if (remaining(this.board, seat.team) === 0) { this.finish(seat.team); return; }
-      if (this.guessesLeft <= 0) { this.news = t('{0} 적중 — 기회를 다 썼어요', t(card.word)); this.endTurn(); return; }
+      if (this.guessesLeft <= 0) { this.news = ['{0} 적중 — 기회를 다 썼어요', [card.word]]; this.endTurn(); return; }
       this.broadcast();
       return;
     }
 
     if (res === 'opponent') {
-      this.news = t('{0} 은(는) {1} 팀 카드였어요', t(card.word), t(TEAM_LABEL[otherTeam(seat.team)]));
+      this.news = ['{0} 은(는) {1} 팀 카드였어요', [card.word], [TEAM_LABEL[otherTeam(seat.team)]]];
       sound.play('tetris_lock');
       if (remaining(this.board, otherTeam(seat.team)) === 0) { this.finish(otherTeam(seat.team)); return; }
     } else {
-      this.news = t('{0} 은(는) 행인이었어요', t(card.word));
+      this.news = ['{0} 은(는) 행인이었어요', [card.word]];
       sound.play('tetris_lock');
     }
     this.endTurn();
@@ -261,7 +264,7 @@ class CodenamesModule implements GameModule {
     if (this.ended || this.phase !== 'guess') return;
     const seat = this.seatOf(from);
     if (!seat || seat.spymaster || seat.team !== this.turnTeam) return;
-    this.news = t('{0} 팀이 넘겼어요', t(TEAM_LABEL[seat.team]));
+    this.news = ['{0} 팀이 넘겼어요', [TEAM_LABEL[seat.team]]];
     this.endTurn();
   }
 
@@ -394,7 +397,7 @@ class CodenamesModule implements GameModule {
     this.gone.add(peerId);
     const seat = this.seatOf(peerId);
     if (!seat) { this.broadcast(); return; }
-    this.news = t('{0} 님이 나갔어요', seat.nickname);
+    this.news = ['{0} 님이 나갔어요', seat.nickname];
 
     // 스파이마스터가 나가면 같은 팀의 남은 사람에게 넘긴다 — 아니면 그 팀은 힌트를 못 준다
     if (seat.spymaster) {
@@ -402,7 +405,7 @@ class CodenamesModule implements GameModule {
       const heir = this.seats.find((s) => s.team === seat.team && !this.gone.has(s.peerId));
       if (heir) {
         heir.spymaster = true;
-        this.news = t('{0} 님이 나가서 {1} 님이 스파이마스터를 맡아요', seat.nickname, heir.nickname);
+        this.news = ['{0} 님이 나가서 {1} 님이 스파이마스터를 맡아요', seat.nickname, heir.nickname];
       }
     }
     // 한 팀이 통째로 비면 더 진행할 수 없다 — 남은 팀 승리

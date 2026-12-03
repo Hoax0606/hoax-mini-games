@@ -10,6 +10,7 @@
  */
 
 import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import { CATEGORIES } from '../liar-game/words';
 
 export type Team = 'red' | 'blue';
@@ -98,17 +99,18 @@ export function remaining(cards: Card[], team: Team): number {
  * 포함 관계도 막는다 — '사과' 가 판에 있으면 '사과나무' 도 안 된다.
  * 나머지(합성어·외국어·발음 장난)는 사람이 판단한다. 원작도 심판은 사람이다.
  */
-export function validateHint(raw: string, cards: Card[]): string | null {
+// 퇴짜 사유는 전선을 타니 받는 쪽 언어로 풀도록 Phrase 로 돌려준다 (core/i18n 참고)
+export function validateHint(raw: string, cards: Card[]): Phrase | null {
   const word = raw.trim();
-  if (!word) return t('힌트를 입력해주세요');
-  if (word.length > 12) return t('힌트가 너무 길어요');
-  if (/\s/.test(word)) return t('힌트는 한 단어로 해주세요');
+  if (!word) return '힌트를 입력해주세요';
+  if (word.length > 12) return '힌트가 너무 길어요';
+  if (/\s/.test(word)) return '힌트는 한 단어로 해주세요';
   const norm = (s: string): string => s.replace(/\s+/g, '');
   const w = norm(word);
   for (const c of cards) {
     const bw = norm(c.word);
     if (w === bw || w.includes(bw) || bw.includes(w)) {
-      return t('판에 있는 「{0}」 는 힌트로 쓸 수 없어요', t(c.word));
+      return ['판에 있는 「{0}」 는 힌트로 쓸 수 없어요', [c.word]];
     }
   }
   return null;

@@ -10,7 +10,7 @@
 
 import { commSlotsFor, legalPlays, sameCard, SUIT_LABEL, type Card, type CommSlot } from './rules';
 import type { SyncPayload } from './netSync';
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
 
 export interface ScCallbacks {
   onPickTask(index: number): void;
@@ -302,7 +302,7 @@ export class ScRenderer {
           ${s.led ? `<span>${t('선 색 {0}', t(SUIT_LABEL[s.led]))}</span>` : ''}
         </div>
         <div class="sc-trick">${trickHTML || `<span class="sc-label">${t('첫 카드를 기다리는 중')}</span>`}</div>
-        <div class="sc-news">${esc(s.news)}</div>
+        <div class="sc-news">${esc(tp(s.news))}</div>
       </div>
       <div class="sc-label">${s.specHands ? t('전원 손패') : t('내 손패')}</div>
       <div class="sc-hand">${this.handHTML(s)}</div>

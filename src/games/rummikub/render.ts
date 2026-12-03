@@ -18,7 +18,8 @@
  * (serverBoardIds) 기억해두고 내 판으로 돌아가는 건 내 타일만 허용한다.
  */
 
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import type { Placed, Tile } from './rules';
 import {
   sortByColor, sortByNumber, validateSet, setScore, deriveGroups, cellKey,
@@ -46,7 +47,7 @@ export interface RkRenderState {
   myHand: Tile[];
   poolLeft: number;
   turnDeadline: number;
-  news: string;
+  news: Phrase;
   myPeerId: string;
   isSpectator: boolean;
 }
@@ -115,7 +116,7 @@ export class RummikubRenderer {
   private ch = 42;
 
   private sortMode: 'color' | 'number' = loadSortMode();
-  private rejectText = '';
+  private rejectText: Phrase = '';
   private rejectUntil = 0;
   private myTurnBefore = false;
   private viewKey = '';
@@ -192,7 +193,7 @@ export class RummikubRenderer {
     this.viewKey = '';
   }
 
-  showReject(reason: string): void {
+  showReject(reason: Phrase): void {
     this.rejectText = reason;
     this.rejectUntil = performance.now() + 4_000;
   }
@@ -268,7 +269,7 @@ export class RummikubRenderer {
     }
 
     if (this.rejectText && performance.now() > this.rejectUntil) this.rejectText = '';
-    const notice = this.rejectText || s.news;
+    const notice = tp(this.rejectText || s.news);
     this.noticeEl.textContent = notice;
     this.noticeEl.classList.toggle('is-bad', !!this.rejectText);
   }
@@ -498,7 +499,7 @@ export class RummikubRenderer {
   private moveTo(ids: number[], zone: Zone, row: number, col: number): void {
     if (ids.length === 0) return;
     if (zone === 'rack' && ids.some((id) => this.serverBoardIds.has(id))) {
-      this.showReject(t('바닥 타일은 내 판으로 가져올 수 없어요'));
+      this.showReject('바닥 타일은 내 판으로 가져올 수 없어요');
       return;
     }
     // 내 차례가 아니면 바닥은 못 건드린다 (내 판 안에서 정리하는 건 언제든 된다)
@@ -546,7 +547,7 @@ export class RummikubRenderer {
     if (!ok) {
       // 원래 있던 자리로 되돌려 놓는다 — 빈손으로 사라지면 타일을 잃은 것처럼 보인다
       for (const x of picks) (x.from === 'board' ? this.board : this.rack).push(x.at);
-      this.showReject(t('놓을 자리가 없어요'));
+      this.showReject('놓을 자리가 없어요');
       this.viewKey = '';
       return;
     }

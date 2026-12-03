@@ -11,6 +11,8 @@
 
 import type { GameMessage, GameResult } from '../types';
 import type { LiarGame } from './rules';
+import { isPhrase } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'lg:hello';
 const T_SYNC = 'lg:sync';
@@ -115,13 +117,13 @@ export function decodeReveal(msg: GameMessage): { votes: Record<string, string> 
 }
 
 // --- rejected (호스트 → 힌트 송신자: 거절 사유) ---
-export function encodeRejected(message: string): GameMessage {
+export function encodeRejected(message: Phrase): GameMessage {
   return { type: T_REJECTED, payload: { message } };
 }
-export function decodeRejected(msg: GameMessage): { message: string } | null {
+export function decodeRejected(msg: GameMessage): { message: Phrase } | null {
   if (msg.type !== T_REJECTED) return null;
   const p = msg.payload as { message?: unknown } | null;
-  if (!p || typeof p.message !== 'string') return null;
+  if (!p || !isPhrase(p.message)) return null;
   return { message: p.message };
 }
 

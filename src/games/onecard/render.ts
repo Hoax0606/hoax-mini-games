@@ -11,7 +11,7 @@
 import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
 import { isWild, type Card, type Color } from './rules';
 import type { OneCardPublic } from './netSync';
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
 
 const W = 800;
 const H = 400;
@@ -155,7 +155,7 @@ export class OneCardRenderer {
       ctx.font = `600 13px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(pub.lastAction, W / 2, 286);
+      ctx.fillText(tp(pub.lastAction), W / 2, 286);
     }
 
     // 기권 버튼 (내가 아직 안 끝났고 관전 아니면)

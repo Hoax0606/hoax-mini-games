@@ -8,6 +8,7 @@
  */
 
 import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 export type Phase = 'hint' | 'vote' | 'guess' | 'result' | 'ended';
 
@@ -131,17 +132,18 @@ export function advanceHinter(game: LiarGame): { done: boolean } {
   return { done: game.hintPass > game.totalPasses };
 }
 
-export type HintCheck = { ok: true } | { ok: false; message: string };
+// message 는 전선을 타니 받는 쪽 언어로 풀도록 Phrase 로 둔다 (core/i18n 참고)
+export type HintCheck = { ok: true } | { ok: false; message: Phrase };
 
 /** 힌트 검증 (호스트). 빈칸/길이/진짜 제시어 직접언급 금지. */
 export function validateHint(text: string, realKeyword: string): HintCheck {
   const hint = text.trim();
-  if (!hint) return { ok: false, message: t('설명을 입력해주세요') };
-  if (hint.length > HINT_MAXLEN) return { ok: false, message: t('{0}자 이하로 입력해주세요', HINT_MAXLEN) };
+  if (!hint) return { ok: false, message: '설명을 입력해주세요' };
+  if (hint.length > HINT_MAXLEN) return { ok: false, message: ['{0}자 이하로 입력해주세요', HINT_MAXLEN] };
   // 제시어를 그대로 포함하면 게임이 무의미 → 거절 (공백 제거 후 비교)
   const norm = hint.replace(/\s/g, '');
   if (realKeyword && norm.includes(realKeyword)) {
-    return { ok: false, message: t('제시어를 직접 말하면 안 돼요') };
+    return { ok: false, message: '제시어를 직접 말하면 안 돼요' };
   }
   return { ok: true };
 }

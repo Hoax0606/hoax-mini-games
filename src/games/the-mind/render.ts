@@ -12,7 +12,7 @@
 import type { MindPlayer, NewsLine } from './rules';
 import type { Phase } from './netSync';
 import { escapeHtml } from '../../ui/escape';
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
 
 export interface TmRenderState {
   phase: Phase;
@@ -131,7 +131,7 @@ export class TheMindRenderer {
       + `|${me?.wantsStar ?? false}|${s.stars > 0}|${(me?.left ?? 0) > 0}|${cleared}`;
     if (actionKey !== this.actionKey) { this.actionKey = actionKey; this.drawAction(s, me, cleared); }
 
-    const newsKey = `${s.news.text}|${s.news.bad}|${s.burned.join(',')}|${cleared}`;
+    const newsKey = `${JSON.stringify(s.news.text)}|${s.news.bad}|${s.burned.join(',')}|${cleared}`;
     if (newsKey !== this.newsKey) { this.newsKey = newsKey; this.drawNews(s, cleared); }
 
     this.noticeEl.textContent = s.notice;
@@ -174,7 +174,7 @@ export class TheMindRenderer {
       : `<div class="tm-burned">${t('버려진 카드 {0}', s.burned.join(' · '))}</div>`;
     // 클리어 순간엔 가운데에 큰 글씨가 이미 떠 있다 — 같은 말을 두 번 쓰지 않는다
     const line = cleared ? ''
-      : `<div class="tm-news-line${s.news.bad ? ' is-bad' : ''}">${escapeHtml(s.news.text)}</div>`;
+      : `<div class="tm-news-line${s.news.bad ? ' is-bad' : ''}">${escapeHtml(tp(s.news.text))}</div>`;
     this.newsEl.innerHTML = line + burned;
   }
 

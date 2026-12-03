@@ -14,6 +14,8 @@
 
 import type { GameMessage, GameResult } from '../types';
 import type { Round, PlayerState } from './rules';
+import { isPhrase } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'cn:hello';
 const T_SYNC = 'cn:sync';
@@ -44,7 +46,7 @@ export interface SyncPayload {
   /** 대답 제한 시간이 끝나는 시각(Date.now 기준). 0 이면 무제한 */
   answerDeadline: number;
   /** 한 줄 소식 (정답·퇴장 같은 알림) */
-  news: string;
+  news: Phrase;
 }
 
 export function encodeHello(peerId: string): GameMessage {
@@ -71,7 +73,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
       ? (p.phase as CnPhase) : 'ask',
     rounds: Array.isArray(p.rounds) ? (p.rounds as Round[]) : [],
     answerDeadline: typeof p.answerDeadline === 'number' ? p.answerDeadline : 0,
-    news: typeof p.news === 'string' ? p.news : '',
+    news: isPhrase(p.news) ? p.news : '',
   };
 }
 

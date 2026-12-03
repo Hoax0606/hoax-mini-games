@@ -11,7 +11,8 @@
  * 스파이마스터와 관전자에겐 전부 온다 (가리는 건 호스트 몫 — netSync 주석 참고).
  */
 
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import type { MaskedCard, SyncPlayer, CdPhase } from './netSync';
 import { TEAM_LABEL, COLS, type Team } from './rules';
 import { escapeHtml } from '../../ui/escape';
@@ -25,7 +26,7 @@ export interface CdRenderState {
   guessesLeft: number;
   left: { red: number; blue: number };
   deadline: number;
-  news: string;
+  news: Phrase;
   winner: Team | null;
   myPeerId: string;
   isSpectator: boolean;
@@ -51,7 +52,7 @@ export class CodenamesRenderer {
 
   private gridKey = '';
   private actionKey = '';
-  private rejectText = '';
+  private rejectText: Phrase = '';
   private rejectUntil = 0;
 
   constructor(canvas: HTMLCanvasElement, cb: CdCallbacks) {
@@ -98,7 +99,7 @@ export class CodenamesRenderer {
     this.canvas.style.display = '';
   }
 
-  showReject(reason: string): void {
+  showReject(reason: Phrase): void {
     this.rejectText = reason;
     this.rejectUntil = performance.now() + 4_000;
   }
@@ -127,7 +128,7 @@ export class CodenamesRenderer {
     if (actionKey !== this.actionKey) { this.actionKey = actionKey; this.drawAction(s, me, myTurn); }
 
     if (this.rejectText && performance.now() > this.rejectUntil) this.rejectText = '';
-    const notice = this.rejectText || s.news;
+    const notice = tp(this.rejectText || s.news);
     this.noticeEl.textContent = notice;
     this.noticeEl.classList.toggle('is-bad', !!this.rejectText);
     this.noticeEl.hidden = !notice;

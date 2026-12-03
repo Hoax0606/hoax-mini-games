@@ -109,3 +109,49 @@ export function t(ko: string, ...args: Array<string | number>): string {
     return v === undefined ? whole : String(v);
   });
 }
+
+/**
+ * 전선에 싣는 문구.
+ *
+ * 호스트가 `t()` 로 **완성한 문장**을 그대로 보내면, 한국어로 보는 친구 화면에도
+ * 호스트 언어가 그대로 뜬다. 그래서 문장을 만들지 말고 **원문 키와 값만** 싣고,
+ * 번역은 받는 쪽에서 각자 한다.
+ *
+ *   보내는 쪽:  this.news = ['{0} 님이 {1}장 냈어요', nick, 3]
+ *   받는 쪽:    tp(s.news)
+ *
+ * 값 중에도 번역해야 하는 게 있다(팀 이름·제시어 같은 것). 그건 **배열로 감싸면**
+ * 받는 쪽에서 한 번 더 푼다. 값 자리에 Phrase 를 통째로 넣어도 되니 문장을 겹쳐
+ * 쓸 수도 있다.
+ *
+ *   ['{0} 팀 힌트: {1}', ['빨강'], word]   →   赤 チームのヒント: …
+ *   ['{0}  ·  {1}', 앞소식, ['{0}라운드', 3]]
+ *
+ * 인자가 없으면 그냥 문자열이어도 된다. 기존 코드가 거의 그대로 산다.
+ */
+export type Arg = string | number | Phrase;
+export type Phrase = string | [string, ...Arg[]];
+
+/** Phrase 를 지금 보는 언어로 푼다. 빈 값은 빈 문자열 */
+export function tp(p: Phrase | null | undefined): string {
+  if (!p) return '';
+  if (typeof p === 'string') return t(p);
+  // 전선에서 온 값이라 모양이 틀어져 있을 수 있다. 화면에 undefined 를 찍느니 빈 칸이 낫다
+  if (!Array.isArray(p) || typeof p[0] !== 'string') return '';
+  const [key, ...args] = p;
+  return t(key, ...args.map((a) => (typeof a === 'object' ? tp(a) : a)));
+}
+
+/**
+ * 남이 보낸 값이 Phrase 인지 확인. netSync 의 경계 검증용 —
+ * 전선으로 들어온 건 믿지 않는다.
+ */
+export function isPhrase(v: unknown, depth = 0): v is Phrase {
+  if (typeof v === 'string') return true;
+  // 깊이 제한 — 남이 보낸 값이라 끝없이 중첩된 배열이 올 수도 있다
+  if (depth > 4) return false;
+  if (!Array.isArray(v) || typeof v[0] !== 'string') return false;
+  return v.slice(1).every(
+    (a) => typeof a === 'number' || isPhrase(a, depth + 1),
+  );
+}

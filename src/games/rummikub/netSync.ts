@@ -18,6 +18,8 @@
 
 import type { GameMessage, GameResult } from '../types';
 import type { Placed, Tile } from './rules';
+import { isPhrase } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'rk:hello';
 const T_SYNC = 'rk:sync';
@@ -51,7 +53,7 @@ export interface SyncPayload {
   /** 턴이 끝나는 시각(Date.now 기준). 0 이면 무제한 */
   turnDeadline: number;
   /** 한 줄 소식 */
-  news: string;
+  news: Phrase;
 }
 
 export function encodeHello(peerId: string): GameMessage {
@@ -77,7 +79,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
     myHand: Array.isArray(p.myHand) ? (p.myHand as Tile[]) : [],
     poolLeft: typeof p.poolLeft === 'number' ? p.poolLeft : 0,
     turnDeadline: typeof p.turnDeadline === 'number' ? p.turnDeadline : 0,
-    news: typeof p.news === 'string' ? p.news : '',
+    news: isPhrase(p.news) ? p.news : '',
   };
 }
 
@@ -117,13 +119,13 @@ export function decodeDraw(msg: GameMessage): { from: string } | null {
 }
 
 /** 퇴짜 — 보낸 사람에게만. 테이블은 그대로 두고 사유만 알려준다 */
-export function encodeReject(reason: string): GameMessage {
+export function encodeReject(reason: Phrase): GameMessage {
   return { type: T_REJECT, payload: { reason } };
 }
-export function decodeReject(msg: GameMessage): string | null {
+export function decodeReject(msg: GameMessage): Phrase | null {
   if (msg.type !== T_REJECT) return null;
   const p = msg.payload as { reason?: unknown } | null;
-  return p && typeof p.reason === 'string' ? p.reason : null;
+  return p && isPhrase(p.reason) ? p.reason : null;
 }
 
 export function encodeEnd(result: GameResult): GameMessage {

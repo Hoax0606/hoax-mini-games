@@ -11,7 +11,8 @@
  * `counts` 가 들어 있는 자리 = 내 자리이거나 내가 관전자라는 뜻.
  */
 
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import type { SyncSeat, KrPhase } from './netSync';
 import { ROLE_LABEL, ROUNDS, type CardKind, type Role } from './rules';
 import { escapeHtml } from '../../ui/escape';
@@ -25,7 +26,7 @@ export interface KrRenderState {
   found: { treasure: number; futile: number; kraken: number };
   totalTreasure: number;
   deadline: number;
-  news: string;
+  news: Phrase;
   winner: Role | null;
   myPeerId: string;
   isSpectator: boolean;
@@ -99,8 +100,9 @@ export class KrakenRenderer {
     ).join('|') + `#${s.turn}#${canFlip}#${s.phase}`;
     if (key !== this.tableKey) { this.tableKey = key; this.drawTable(s, canFlip); }
 
-    this.noticeEl.textContent = s.news;
-    this.noticeEl.hidden = !s.news;
+    const noticeText = tp(s.news);
+    this.noticeEl.textContent = noticeText;
+    this.noticeEl.hidden = !noticeText;
   }
 
   // ------------------------------------------------

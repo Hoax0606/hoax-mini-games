@@ -11,6 +11,8 @@
 
 import type { GameMessage, GameResult } from '../types';
 import type { MindPlayer, NewsLine } from './rules';
+import { isPhrase } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'tm:hello';
 const T_SYNC = 'tm:sync';
@@ -68,7 +70,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
 }
 
 function isNews(v: unknown): v is NewsLine {
-  return !!v && typeof (v as NewsLine).text === 'string';
+  return !!v && isPhrase((v as NewsLine).text);
 }
 
 export function encodeReady(from: string): GameMessage {

@@ -7,8 +7,7 @@
  *
  * 흐름: 역할배정 → 힌트 2바퀴(타이핑) → 비밀투표 → (지목=라이어면)추측 → 결과 → 다음 라운드.
  */
-
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
@@ -171,7 +170,7 @@ class LiarGameModule implements GameModule {
 
     const rejected = decodeRejected(msg);
     if (rejected) {
-      this.showMessage(`❌ ${rejected.message}`);
+      this.showMessage(`❌ ${tp(rejected.message)}`);
       this.setHintEnabled(true); // 다시 입력 허용
       return;
     }
@@ -379,7 +378,7 @@ class LiarGameModule implements GameModule {
     if (fromPeerId !== currentHinter(this.game)) return; // 차례 아님
     const check = validateHint(text, this.realKeyword);
     if (!check.ok) {
-      if (fromPeerId === this.myPeerId) { this.showMessage(`❌ ${check.message}`); this.setHintEnabled(true); }
+      if (fromPeerId === this.myPeerId) { this.showMessage(`❌ ${tp(check.message)}`); this.setHintEnabled(true); }
       else this.ctx.sendToPeer(encodeRejected(check.message), { target: fromPeerId });
       return;
     }

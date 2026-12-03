@@ -11,7 +11,7 @@
 
 import { JOKER, JOKER_LABEL, tileLabel, MAX_NUM } from './rules';
 import type { SyncPayload, SyncPlayer } from './netSync';
-import { t } from '../../core/i18n';
+import { t, tp } from '../../core/i18n';
 
 export interface DvCallbacks {
   onDraw(): void;
@@ -197,7 +197,7 @@ export class DvRenderer {
     if (s.phase === 'place' && s.turnPeerId === this.myId) {
       return s.myPlacing?.forcedIndex === null ? t('조커를 어디에 둘지 정하세요') : t('뽑은 타일을 열에 넣으세요');
     }
-    return s.news;
+    return tp(s.news);
   }
 
   private oppHTML(p: SyncPlayer, s: SyncPayload): string {

@@ -17,6 +17,7 @@
  */
 
 import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 
 export type TileColor = 'red' | 'blue' | 'black' | 'orange';
 
@@ -227,15 +228,15 @@ export function deriveSets(board: Placed[]): TileSet[] {
 }
 
 /** 판 자체가 말이 되나 — 범위 밖이거나 한 칸에 두 장이면 안 된다. 문제없으면 null */
-export function placementError(board: Placed[]): string | null {
+export function placementError(board: Placed[]): Phrase | null {
   const seen = new Set<number>();
   for (const p of board) {
-    if (!Number.isInteger(p.row) || !Number.isInteger(p.col)) return t('타일 자리가 이상해요');
+    if (!Number.isInteger(p.row) || !Number.isInteger(p.col)) return '타일 자리가 이상해요';
     if (p.row < 0 || p.row >= BOARD_ROWS || p.col < 0 || p.col >= BOARD_COLS) {
-      return t('판 밖에 놓인 타일이 있어요');
+      return '판 밖에 놓인 타일이 있어요';
     }
     const k = cellKey(p.row, p.col);
-    if (seen.has(k)) return t('같은 칸에 두 장이 겹쳐 있어요');
+    if (seen.has(k)) return '같은 칸에 두 장이 겹쳐 있어요';
     seen.add(k);
   }
   return null;
@@ -252,7 +253,7 @@ export interface CommitOk {
 }
 export interface CommitNo {
   ok: false;
-  reason: string;
+  reason: Phrase;
 }
 
 function idsOf(table: TileSet[]): number[] {
@@ -287,12 +288,12 @@ export function validateCommit(
   isFirstMeld: boolean,
 ): CommitOk | CommitNo {
   for (const s of nextTable) {
-    if (s.length === 0) return { ok: false, reason: t('빈 조합이 있어요') };
+    if (s.length === 0) return { ok: false, reason: '빈 조합이 있어요' };
   }
 
   const nextIds = idsOf(nextTable);
   if (new Set(nextIds).size !== nextIds.length) {
-    return { ok: false, reason: t('같은 타일이 두 번 올라갔어요') };
+    return { ok: false, reason: '같은 타일이 두 번 올라갔어요' };
   }
 
   const prevIds = new Set(idsOf(prevTable));
@@ -301,35 +302,35 @@ export function validateCommit(
   for (const id of nextIds) {
     if (prevIds.has(id)) continue;
     if (handIds.has(id)) { used.push(id); continue; }
-    return { ok: false, reason: t('내 것이 아닌 타일이 올라갔어요') };
+    return { ok: false, reason: '내 것이 아닌 타일이 올라갔어요' };
   }
   // 테이블에 있던 타일은 하나도 빠지면 안 된다 (가져가는 건 금지)
   const nextSet = new Set(nextIds);
   for (const id of prevIds) {
-    if (!nextSet.has(id)) return { ok: false, reason: t('테이블에서 타일을 가져갈 수 없어요') };
+    if (!nextSet.has(id)) return { ok: false, reason: '테이블에서 타일을 가져갈 수 없어요' };
   }
 
-  if (used.length === 0) return { ok: false, reason: t('최소 한 장은 내야 해요') };
+  if (used.length === 0) return { ok: false, reason: '최소 한 장은 내야 해요' };
 
   const bad = nextTable.find((s) => !validateSet(s));
-  if (bad) return { ok: false, reason: t('아직 완성되지 않은 조합이 있어요') };
+  if (bad) return { ok: false, reason: '아직 완성되지 않은 조합이 있어요' };
 
   if (isFirstMeld) {
     // 기존 조합이 그대로 남아 있어야 한다 (첫 등록 전엔 남의 조합 조작 금지)
     const prevKeys = prevTable.map(setKey).sort();
     const keptKeys = nextTable.map(setKey).filter((k) => prevKeys.includes(k)).sort();
     if (prevKeys.join('|') !== keptKeys.join('|')) {
-      return { ok: false, reason: t('첫 등록 때는 테이블을 건드릴 수 없어요') };
+      return { ok: false, reason: '첫 등록 때는 테이블을 건드릴 수 없어요' };
     }
     // 새로 깐 조합만 점수를 센다
     const usedSet = new Set(used);
     const fresh = nextTable.filter((s) => s.every((tile) => usedSet.has(tile.id)));
     const mixed = nextTable.some((s) =>
       !prevKeys.includes(setKey(s)) && s.some((tile) => !usedSet.has(tile.id)));
-    if (mixed) return { ok: false, reason: t('첫 등록 때는 테이블을 건드릴 수 없어요') };
+    if (mixed) return { ok: false, reason: '첫 등록 때는 테이블을 건드릴 수 없어요' };
     const score = fresh.reduce((sum, s) => sum + setScore(s), 0);
     if (score < FIRST_MELD_MIN) {
-      return { ok: false, reason: t('첫 등록은 {0}점 이상이어야 해요 (지금 {1}점)', FIRST_MELD_MIN, score) };
+      return { ok: false, reason: ['첫 등록은 {0}점 이상이어야 해요 (지금 {1}점)', FIRST_MELD_MIN, score] };
     }
   }
 

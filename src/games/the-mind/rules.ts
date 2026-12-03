@@ -9,6 +9,8 @@
  * 그래서 규칙에 타이머가 없다. 언제 내든 자유고, 그 눈치가 게임 전부다.
  */
 
+import type { Phrase } from '../../core/i18n';
+
 /** 카드는 1~100, 중복 없음 */
 export const DECK_MAX = 100;
 
@@ -21,7 +23,7 @@ export const MAX_STARS = 3;
  * 말이 금지된 게임이라 화면도 조용해야 한다 — 로그가 쌓이면 그쪽으로 눈이 간다.
  */
 export interface NewsLine {
-  text: string;
+  text: Phrase;
   /** 실수처럼 나쁜 소식이면 true — 색이 달라진다 */
   bad: boolean;
 }

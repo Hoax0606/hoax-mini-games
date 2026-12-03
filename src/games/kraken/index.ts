@@ -9,6 +9,7 @@
  */
 
 import { t } from '../../core/i18n';
+import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
   buildDeck, dealRoles, handSizeForRound, shuffle, setupFor,
@@ -58,7 +59,8 @@ class KrakenModule implements GameModule {
   private found = { treasure: 0, futile: 0, kraken: 0 };
   private totalTreasure = 0;
   private deadline = 0;
-  private news = '';
+  // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
+  private news: Phrase = '';
   private winner: Role | null = null;
 
   private lastHelloAt = 0;
@@ -146,7 +148,7 @@ class KrakenModule implements GameModule {
     this.phase = 'play';
     this.found = { treasure: 0, futile: 0, kraken: 0 };
     this.turn = this.seats[randomStartIndex(n)]!.peerId;
-    this.news = t('1라운드 — 각자 채팅으로 내 패 구성을 말해요 (거짓말해도 됩니다)');
+    this.news = '1라운드 — 각자 채팅으로 내 패 구성을 말해요 (거짓말해도 됩니다)';
 
     // 역할은 화면에 안 그려지니 관전자용 통로로 따로 넘긴다. 손패 구성은 sync 로 전부 간다.
     this.ctx.publishSpectatorInfo(
@@ -200,10 +202,10 @@ class KrakenModule implements GameModule {
     owner.opened.push(card);
     this.found[card] += 1;
     const who = auto ? t('시간 초과로 {0} 님 대신', actor.nickname) : t('{0} 님이', actor.nickname);
-    this.news = t('{0} {1} 님의 카드를 뒤집었어요 — {2}', who, owner.nickname, t(KIND_LABEL[card]));
+    this.news = ['{0} {1} 님의 카드를 뒤집었어요 — {2}', who, owner.nickname, [KIND_LABEL[card]]];
 
     if (card === 'kraken') {
-      this.news = t('크라켄이 깨어났어요! {0} 님의 카드였습니다', owner.nickname);
+      this.news = ['크라켄이 깨어났어요! {0} 님의 카드였습니다', owner.nickname];
       sound.play('tetris_topout');
       this.finish('pirate');
       return;
@@ -212,7 +214,7 @@ class KrakenModule implements GameModule {
     else sound.play('tetris_lock');
 
     if (this.found.treasure >= this.totalTreasure) {
-      this.news = t('보물을 전부 찾았어요! 탐험대 승리');
+      this.news = '보물을 전부 찾았어요! 탐험대 승리';
       this.finish('crew');
       return;
     }
@@ -237,11 +239,13 @@ class KrakenModule implements GameModule {
     this.handleFlip(this.turn, victim.peerId, i, true);
   }
 
-  private nextRound(lead = ''): void {
+  private nextRound(lead: Phrase = ''): void {
     if (this.ended) return;
     // 마지막 라운드까지 버텼으면 여기서 끝. round 를 올려버리면 화면에 "5/4 라운드" 가 뜬다
     if (this.round >= ROUNDS) {
-      this.news = (lead ? lead + '  ·  ' : '') + t('{0}라운드가 다 지났어요 — 보물을 못 찾았으니 해적 승리', ROUNDS);
+      this.news = lead
+        ? ['{0}  ·  {1}', lead, ['{0}라운드가 다 지났어요 — 보물을 못 찾았으니 해적 승리', ROUNDS]]
+        : ['{0}라운드가 다 지났어요 — 보물을 못 찾았으니 해적 승리', ROUNDS];
       this.finish('pirate');
       return;
     }
@@ -268,7 +272,8 @@ class KrakenModule implements GameModule {
     if (!this.seatOf(this.turn) || this.seatOf(this.turn)!.gone) {
       this.turn = alive[0]?.peerId ?? this.turn;
     }
-    this.news = (lead ? lead + '  ·  ' : '') + t('{0}라운드 — 카드를 다시 섞어 {1}장씩 나눴어요', this.round, handSizeForRound(this.round));
+    const roundLine: Phrase = ['{0}라운드 — 카드를 다시 섞어 {1}장씩 나눴어요', this.round, handSizeForRound(this.round)];
+    this.news = lead ? ['{0}  ·  {1}', lead, roundLine] : roundLine;
     sound.play('pop');
     this.armTurn();
     this.broadcast();
@@ -402,21 +407,21 @@ class KrakenModule implements GameModule {
     // 그냥 빼버리면 그 안에 있던 보물을 영영 못 찾아서 탐험대가 이길 방법이 사라진다.
     const left = seat.hand.splice(0, seat.hand.length);
     for (const c of left) { seat.opened.push(c); this.found[c] += 1; }
-    this.news = t('{0} 님이 나갔어요 — 들고 있던 카드 {1}장이 공개됩니다', seat.nickname, left.length);
+    this.news = ['{0} 님이 나갔어요 — 들고 있던 카드 {1}장이 공개됩니다', seat.nickname, left.length];
 
     if (left.includes('kraken')) {
-      this.news = t('{0} 님이 크라켄을 들고 나갔어요 — 해적 승리', seat.nickname);
+      this.news = ['{0} 님이 크라켄을 들고 나갔어요 — 해적 승리', seat.nickname];
       this.finish('pirate');
       return;
     }
     if (this.found.treasure >= this.totalTreasure) {
-      this.news = t('보물을 전부 찾았어요! 탐험대 승리');
+      this.news = '보물을 전부 찾았어요! 탐험대 승리';
       this.finish('crew');
       return;
     }
 
     const alive = this.active();
-    if (alive.length < 2) { this.news = t('사람이 너무 많이 나갔어요'); this.finish(null); return; }
+    if (alive.length < 2) { this.news = '사람이 너무 많이 나갔어요'; this.finish(null); return; }
 
     if (this.turn === peerId) this.turn = alive[0]!.peerId;
     // 뒤집을 카드가 한 장도 안 남았으면 라운드를 앞당겨 끝낸다
