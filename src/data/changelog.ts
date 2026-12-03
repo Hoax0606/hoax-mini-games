@@ -41,6 +41,17 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-03-spectator-stays',
+    date: '2026-12-03',
+    kind: 'fix',
+    title: '관전 중이었는데 다음 판에 끌려 들어가던 것',
+    items: [
+      '구경만 하고 있었는데 한 판 끝나고 다시하기를 누르면 다음 판에 참가자로 들어가 있었어요. 이제 관전은 그대로 관전이에요.',
+      '게임을 중단하고 대기실로 돌아갈 때도 마찬가지예요.',
+      '참가하고 싶어지면 대기실에서 참가하기를 누르면 돼요.',
+    ],
+  },
+  {
     id: '2026-12-03-japanese',
     date: '2026-12-03',
     kind: 'feature',

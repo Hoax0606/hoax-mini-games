@@ -179,9 +179,11 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
   // 결과 화면에서 관전자를 전부 참가자로 올려버려서 끊긴 옆 항목까지 같이 살아나버렸다
   // (같은 사람이 두 번 보이던 이유). 유예 중인 끊김은 acceptedConns 에 남아 있어서 안 사라진다.
   const liveGuestIds = new Set(args.host.listGuestPeerIds());
+  // 역할은 넘어온 그대로 둔다. 여기서 전원을 'player' 로 덮던 탓에, 결과 화면이나
+  // 게임 화면에서 관전을 지켜 보내줘도 대기실에 들어오는 순간 참가자가 돼 버렸다.
   let guestPlayers: Player[] = (args.initialPlayers ?? [])
     .filter((p) => !p.isHost && liveGuestIds.has(p.peerId))
-    .map((p) => ({ ...p, role: 'player', ready: false }));
+    .map((p) => ({ ...p, ready: false }));
 
   // 게임이 아직 안 정해졌을 수 있음(gameId='') → 그때 정원은 전체 상한.
   /** 실제 판에 앉는 게스트 수 (관전자 제외) */

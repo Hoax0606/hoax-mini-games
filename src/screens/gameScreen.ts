@@ -845,8 +845,9 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
       };
       const doReturnToLobby = (): void => {
         if (disposed) return;
-        // 게임 중단 → 전원 대기실 복귀(연결 유지). 관전자 승격 + 준비 리셋.
-        const players = snapshotRoomState().players.map((p) => ({ ...p, role: 'player' as const, ready: false }));
+        // 게임 중단 → 전원 대기실 복귀(연결 유지). 준비만 리셋한다.
+        // 관전은 본인이 고른 자리라 건드리지 않는다 — 대기실에서 '참가하기'를 누르면 된다.
+        const players = snapshotRoomState().players.map((p) => ({ ...p, ready: false }));
         const lobbyState: RoomState = { ...snapshotRoomState(), players, status: 'waiting' };
         host.send({ type: 'return_to_lobby', roomState: lobbyState });
         closeOnDispose = false; // 연결 유지한 채 대기실로

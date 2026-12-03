@@ -2721,10 +2721,12 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
             gomoku_hostSide: prev === 'B' ? 'W' : 'B',
           };
         }
-        // 게임 중 합류한 관전자를 이번 판부터 플레이어로 승격(대기→참여)
-        const promoted = roomState.players.map((p) => ({ ...p, role: 'player' as const }));
-        const rs: RoomState = { ...roomState, players: promoted, roomOptions: nextRoomOptions, status: 'playing' };
-        // 역할(관전→플레이어)/옵션 변경을 게스트에 반드시 알림 (game_start 전에)
+        // 관전은 본인이 고른 자리라 다음 판으로 넘어가도 그대로 둔다.
+        // 예전엔 여기서 전원을 플레이어로 올렸는데, 구경만 하려던 사람이
+        // 다시하기 한 번에 판에 끌려 들어갔다. 참가하려면 대기실에서 '참가하기'.
+        const next = roomState.players.map((p) => ({ ...p }));
+        const rs: RoomState = { ...roomState, players: next, roomOptions: nextRoomOptions, status: 'playing' };
+        // 옵션 변경을 게스트에 반드시 알림 (game_start 전에)
         host.send({ type: 'room_state', roomState: rs });
         host.send({ type: 'game_start' });
         closeOnDispose = false;
