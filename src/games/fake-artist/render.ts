@@ -12,6 +12,7 @@
 import type { FakeArtistGame, StrokeData } from './rules';
 import { currentDrawer, currentLap } from './rules';
 import type { RolePayload } from './netSync';
+import { t } from '../../core/i18n';
 
 const FA_W = 760;
 const FA_H = 480;
@@ -163,7 +164,7 @@ export class FakeArtistRenderer {
       <div class="fa-top">
         <span class="fa-phase" id="fa-phase"></span>
         <span class="fa-timer" id="fa-timer" hidden></span>
-        <button class="fa-help-btn" id="fa-help" title="도움말">?</button>
+        <button class="fa-help-btn" id="fa-help" title="${t('도움말')}">?</button>
       </div>
       <div class="fa-side">
         <div class="fa-role" id="fa-role" hidden></div>
@@ -293,10 +294,10 @@ export class FakeArtistRenderer {
   private renderTop(rs: FaRenderState): void {
     const g = rs.game;
     let label = '';
-    if (g.phase === 'draw') label = `<span class="r">그리기</span> · ${currentLap(g)}/${g.laps}바퀴`;
-    else if (g.phase === 'vote') label = '투표 · 가짜 화가를 지목';
-    else if (g.phase === 'guess') label = '가짜 화가의 제시어 추측';
-    this.hud.querySelector('#fa-phase')!.innerHTML = `라운드 ${g.round}/${g.totalRounds} · ${label}`;
+    if (g.phase === 'draw') label = `<span class="r">${t('그리기')}</span> · ${t('{0}/{1}바퀴', currentLap(g), g.laps)}`;
+    else if (g.phase === 'vote') label = t('투표 · 가짜 화가를 지목');
+    else if (g.phase === 'guess') label = t('가짜 화가의 제시어 추측');
+    this.hud.querySelector('#fa-phase')!.innerHTML = t('라운드 {0}/{1} · {2}', g.round, g.totalRounds, label);
 
     const timer = this.hud.querySelector<HTMLSpanElement>('#fa-timer')!;
     const secs = rs.remainMs > 0 ? Math.ceil(rs.remainMs / 1000) : 0;
@@ -315,12 +316,12 @@ export class FakeArtistRenderer {
     const chip = `<span class="mychip" style="background:${r.color}"></span>`;
     if (r.role === 'fake') {
       el.className = 'fa-role fake';
-      el.innerHTML = `<div class="rl">내 역할${chip}</div><div class="wd">가짜 화가</div>` +
-        `<div class="cat">제시어를 몰라요! 주제 <b>${esc(r.category)}</b> 만 보고 아는 척하세요.</div>`;
+      el.innerHTML = `<div class="rl">${t('내 역할')}${chip}</div><div class="wd">${t('가짜 화가')}</div>` +
+        `<div class="cat">${t('제시어를 몰라요! 주제 <b>{0}</b> 만 보고 아는 척하세요.', esc(t(r.category)))}</div>`;
     } else {
       el.className = 'fa-role citizen';
-      el.innerHTML = `<div class="rl">제시어${chip}</div><div class="wd">${esc(r.word)}</div>` +
-        `<div class="cat">주제 · ${esc(r.category)}</div>`;
+      el.innerHTML = `<div class="rl">${t('제시어')}${chip}</div><div class="wd">${esc(t(r.word))}</div>` +
+        `<div class="cat">${t('주제 · {0}', esc(t(r.category)))}</div>`;
     }
   }
 
@@ -334,7 +335,7 @@ export class FakeArtistRenderer {
       const score = g.scores[p.peerId] ?? 0;
       return `<div class="fa-prow ${me ? 'me' : ''} ${isTurn ? 'turn' : ''} ${fakeReveal ? 'fake-reveal' : ''}">` +
         `<span class="chip" style="background:${g.colors[p.peerId] ?? '#999'}"></span>` +
-        `<span class="nm">${esc(p.nickname)}${me ? ' (나)' : ''}</span>` +
+        `<span class="nm">${esc(p.nickname)}${me ? ` ${t('(나)')}` : ''}</span>` +
         `<span class="sc">${score}</span></div>`;
     }).join('');
   }
@@ -353,27 +354,27 @@ export class FakeArtistRenderer {
     this.actionKey = key;
 
     if (rs.isSpectator) {
-      el.innerHTML = g.phase === 'draw' ? `<div class="fa-hint">관전 중 · 그림을 지켜봐요</div>` : '';
+      el.innerHTML = g.phase === 'draw' ? `<div class="fa-hint">${t('관전 중 · 그림을 지켜봐요')}</div>` : '';
       return;
     }
 
     if (g.phase === 'draw') {
       if (drawer === rs.myPeerId) {
         const chip = rs.myRole ? `<span class="c" style="background:${rs.myRole.color}"></span>` : '';
-        el.innerHTML = `<div class="fa-hint">내 차례! ${chip} 한 획 그려요</div>`;
+        el.innerHTML = `<div class="fa-hint">${t('내 차례!')} ${chip} ${t('한 획 그려요')}</div>`;
       } else {
         const nick = g.players.find((p) => p.peerId === drawer)?.nickname ?? '?';
         const chip = `<span class="c" style="background:${g.colors[drawer ?? ''] ?? '#999'}"></span>`;
-        el.innerHTML = `<div class="fa-hint">${chip} ${esc(nick)} 차례</div>`;
+        el.innerHTML = `<div class="fa-hint">${chip} ${t('{0} 차례', esc(nick))}</div>`;
       }
       return;
     }
 
     if (g.phase === 'vote') {
-      if (rs.iVoted) { el.innerHTML = `<div class="fa-hint">투표 완료! 다른 사람들을 기다려요</div>`; return; }
+      if (rs.iVoted) { el.innerHTML = `<div class="fa-hint">${t('투표 완료! 다른 사람들을 기다려요')}</div>`; return; }
       const btns = g.players.filter((p) => p.peerId !== rs.myPeerId).map((p) =>
         `<button class="fa-vbtn" data-v="${p.peerId}"><span class="chip" style="background:${g.colors[p.peerId] ?? '#999'}"></span>${esc(p.nickname)}</button>`).join('');
-      el.innerHTML = `<div class="fa-vote"><div class="fa-vote-title">가짜 화가는 누구?</div>${btns}</div>`;
+      el.innerHTML = `<div class="fa-vote"><div class="fa-vote-title">${t('가짜 화가는 누구?')}</div>${btns}</div>`;
       el.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) => b.addEventListener('click', () => {
         el.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((x) => { x.disabled = true; });
         b.classList.add('voted');
@@ -383,11 +384,11 @@ export class FakeArtistRenderer {
     }
 
     if (g.phase === 'guess') {
-      if (!amFake) { el.innerHTML = `<div class="fa-hint">가짜 화가가 제시어를 추측하는 중…</div>`; return; }
-      if (rs.iGuessed) { el.innerHTML = `<div class="fa-hint">추측 제출! 결과를 기다려요</div>`; return; }
+      if (!amFake) { el.innerHTML = `<div class="fa-hint">${t('가짜 화가가 제시어를 추측하는 중…')}</div>`; return; }
+      if (rs.iGuessed) { el.innerHTML = `<div class="fa-hint">${t('추측 제출! 결과를 기다려요')}</div>`; return; }
       el.innerHTML = `<form class="fa-guess" id="fa-gf" autocomplete="off">` +
-        `<input id="fa-gi" maxlength="16" placeholder="제시어를 맞혀보세요!" />` +
-        `<button type="submit">제출</button></form>`;
+        `<input id="fa-gi" maxlength="16" placeholder="${t('제시어를 맞혀보세요!')}" />` +
+        `<button type="submit">${t('제출')}</button></form>`;
       el.querySelector<HTMLFormElement>('#fa-gf')!.addEventListener('submit', (e) => {
         e.preventDefault();
         const inp = el.querySelector<HTMLInputElement>('#fa-gi')!;
@@ -408,33 +409,33 @@ export class FakeArtistRenderer {
     const el = this.hud.querySelector<HTMLDivElement>('#fa-result')!;
     const nick = (pid: string | null): string => g.players.find((p) => p.peerId === pid)?.nickname ?? '?';
     const fakeWon = g.fakeWon === true;
-    const banner = fakeWon ? '🎭 가짜 화가 승리!' : '🖼️ 시민 승리!';
+    const banner = fakeWon ? `🎭 ${t('가짜 화가 승리!')}` : `🖼️ ${t('시민 승리!')}`;
     let out = '';
-    if (fakeWon && g.fakeGuess) out = `가짜 화가가 제시어를 맞혔어요! ("${esc(g.fakeGuess)}") — 역전승`;
-    else if (fakeWon) out = '가짜 화가가 들키지 않았어요';
-    else if (g.fakeGuess) out = `가짜 화가를 잡았어요! (추측 "${esc(g.fakeGuess)}" 오답)`;
-    else out = '가짜 화가를 정확히 지목했어요';
+    if (fakeWon && g.fakeGuess) out = t('가짜 화가가 제시어를 맞혔어요! (「{0}」) — 역전승', esc(g.fakeGuess));
+    else if (fakeWon) out = t('가짜 화가가 들키지 않았어요');
+    else if (g.fakeGuess) out = t('가짜 화가를 잡았어요! (추측 「{0}」 오답)', esc(g.fakeGuess));
+    else out = t('가짜 화가를 정확히 지목했어요');
     const last = g.round >= g.totalRounds || g.phase === 'ended';
     el.innerHTML =
       `<div class="fa-banner ${fakeWon ? 'fake' : 'citizen'}">${banner}</div>` +
-      `<div class="who">가짜 화가는 <b>${esc(nick(g.revealedFakePeerId))}</b> 였어요</div>` +
-      `<div class="ans">정답 제시어 · <b>${esc(g.revealedWord ?? '')}</b></div>` +
+      `<div class="who">${t('가짜 화가는 <b>{0}</b> 였어요', esc(nick(g.revealedFakePeerId)))}</div>` +
+      `<div class="ans">${t('정답 제시어 · <b>{0}</b>', esc(t(g.revealedWord ?? '')))}</div>` +
       `<div class="out">${out}</div>` +
-      `<div class="foot">${last ? '최종 결과로…' : '다음 라운드 준비 중…'}</div>`;
+      `<div class="foot">${last ? t('최종 결과로…') : t('다음 라운드 준비 중…')}</div>`;
   }
 
   private showHelp(): void {
     const el = this.hud.querySelector<HTMLDivElement>('#fa-help-panel')!;
-    el.innerHTML = `<h3>🎭 가짜 화가 게임 방법</h3>
+    el.innerHTML = `<h3>🎭 ${t('가짜 화가 게임 방법')}</h3>
       <ol>
-        <li>한 명이 <b>가짜 화가</b>(제시어를 모름). 나머지는 같은 제시어를 알아요. 주제는 전원 공개.</li>
-        <li>순서대로 <b>각자 정해진 색</b>으로 캔버스에 <b>한 획씩</b> 이어 그려요 (제시어에 대해). 두 바퀴.</li>
-        <li>가짜 화가는 모른 채 자연스럽게 그려서 섞여야 해요.</li>
-        <li>다 그리면 <b>가짜 화가가 누군지 투표</b>해요.</li>
-        <li>잡히면 시민 승 — 단 가짜 화가가 <b>제시어를 맞히면 역전승!</b> 못 잡으면 가짜 화가 승.</li>
+        <li>${t('한 명이 <b>가짜 화가</b>(제시어를 모름). 나머지는 같은 제시어를 알아요. 주제는 전원 공개.')}</li>
+        <li>${t('순서대로 <b>각자 정해진 색</b>으로 캔버스에 <b>한 획씩</b> 이어 그려요 (제시어에 대해). 두 바퀴.')}</li>
+        <li>${t('가짜 화가는 모른 채 자연스럽게 그려서 섞여야 해요.')}</li>
+        <li>${t('다 그리면 <b>가짜 화가가 누군지 투표</b>해요.')}</li>
+        <li>${t('잡히면 시민 승 — 단 가짜 화가가 <b>제시어를 맞히면 역전승!</b> 못 잡으면 가짜 화가 승.')}</li>
       </ol>
-      <div class="win">점수: 가짜 화가 승 → 가짜 화가 +2 / 시민 승 → 가짜를 지목한 시민 각 +1. 5라운드 누적 최고점 승.</div>
-      <button class="fa-help-close" id="fa-help-close">닫기</button>`;
+      <div class="win">${t('점수: 가짜 화가 승 → 가짜 화가 +2 / 시민 승 → 가짜를 지목한 시민 각 +1. 5라운드 누적 최고점 승.')}</div>
+      <button class="fa-help-close" id="fa-help-close">${t('닫기')}</button>`;
     el.querySelector<HTMLButtonElement>('#fa-help-close')!.addEventListener('click', () => { el.hidden = true; });
     el.hidden = false;
   }

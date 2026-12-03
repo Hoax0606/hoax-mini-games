@@ -23,6 +23,7 @@ import {
   encodeEnd, decodeEnd, type Phase,
 } from './netSync';
 import { sound } from '../../core/sound';
+import { t } from '../../core/i18n';
 
 /** 게스트가 hello 를 보내고 sync 가 안 오면 재시도하는 간격 */
 const HELLO_RETRY_MS = 1_500;
@@ -181,7 +182,7 @@ class TheMindModule implements GameModule {
       // 이미 나간 사람까지 기다리면 레벨이 영영 안 시작된다
       p.ready = this.leftPeers.has(p.peerId);
     });
-    this.say(`레벨 ${level} — 한 사람당 ${level}장`);
+    this.say(t('레벨 {0} — 한 사람당 {1}장', level, level));
     this.broadcastSync();
   }
 
@@ -192,7 +193,7 @@ class TheMindModule implements GameModule {
     p.ready = true;
     if (allReady(this.players)) {
       this.phase = 'play';
-      this.say('시작! 작은 숫자부터, 말은 금지');
+      this.say(t('시작! 작은 숫자부터, 말은 금지'));
       sound.play('tetris_harddrop');
     }
     this.broadcastSync();
@@ -221,11 +222,11 @@ class TheMindModule implements GameModule {
       lost.sort((a, b) => a - b);
       this.lives--;
       this.burned = [...this.burned, ...lost].slice(-BURNED_KEEP);
-      this.say(`${me.nickname} 님이 조금 빨랐어요 — 더 작은 카드가 ${lost.length}장 남아 있었어요`, true);
+      this.say(t('{0} 님이 조금 빨랐어요 — 더 작은 카드가 {1}장 남아 있었어요', me.nickname, lost.length), true);
       sound.play('tetris_topout');
       this.clearStarFlags();
     } else {
-      this.say(`${me.nickname} 님이 냈어요`);
+      this.say(t('{0} 님이 냈어요', me.nickname));
       sound.play('tetris_lock');
     }
 
@@ -259,7 +260,7 @@ class TheMindModule implements GameModule {
     thrown.sort((a, b) => a - b);
     this.burned = [...this.burned, ...thrown].slice(-BURNED_KEEP);
     this.clearStarFlags();
-    this.say('수리검! 각자 제일 작은 카드를 버렸어요');
+    this.say(t('수리검! 각자 제일 작은 카드를 버렸어요'));
     sound.play('tetris_clear');
 
     if (isLevelClear(this.players)) { this.clearLevel(); return; }
@@ -276,10 +277,10 @@ class TheMindModule implements GameModule {
     if (bonus.lives > 0) this.lives = Math.min(MAX_LIVES, this.lives + bonus.lives);
     if (bonus.stars > 0) this.stars = Math.min(MAX_STARS, this.stars + bonus.stars);
     const extra = [
-      bonus.lives > 0 ? '생명 +1' : '',
-      bonus.stars > 0 ? '수리검 +1' : '',
+      bonus.lives > 0 ? t('생명 +1') : '',
+      bonus.stars > 0 ? t('수리검 +1') : '',
     ].filter(Boolean).join(' · ');
-    this.say(`레벨 ${this.level} 클리어!${extra ? ` (${extra})` : ''}`);
+    this.say(t('레벨 {0} 클리어!', this.level) + (extra ? ` (${extra})` : ''));
     sound.play('tetris_tetris');
 
     if (this.level >= this.goal) { this.finishAsHost(true); return; }
@@ -323,7 +324,7 @@ class TheMindModule implements GameModule {
     if (this.ended) return;
     this.ended = true;
     this.phase = 'done';
-    this.say(won ? `레벨 ${this.goal} 까지 전부 클리어!` : '생명을 다 썼어요…', !won);
+    this.say(won ? t('레벨 {0} 까지 전부 클리어!', this.goal) : t('생명을 다 썼어요…'), !won);
     this.broadcastSync();
 
     const rankings = [...this.players]
@@ -406,12 +407,12 @@ class TheMindModule implements GameModule {
     // 나간 사람 카드는 테이블에서 치운다 — 영영 안 나올 카드를 기다릴 순 없다
     this.burned = [...this.burned, ...gone.cards].slice(-BURNED_KEEP);
     this.players.splice(idx, 1);
-    this.say(`${gone.nickname} 님이 나갔어요`, true);
+    this.say(t('{0} 님이 나갔어요', gone.nickname), true);
 
     if (this.players.length === 0) { this.finishAsHost(false); return; }
     if (this.phase === 'ready' && allReady(this.players)) {
       this.phase = 'play';
-      this.say('시작! 작은 숫자부터, 말은 금지');
+      this.say(t('시작! 작은 숫자부터, 말은 금지'));
     }
     if (this.phase === 'play' && isLevelClear(this.players)) { this.clearLevel(); return; }
     this.broadcastSync();

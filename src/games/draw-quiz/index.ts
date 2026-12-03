@@ -25,6 +25,7 @@
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
+import { t } from '../../core/i18n';
 import { focusSoon } from '../../ui/focus';
 import {
   createInitialGame,
@@ -469,8 +470,8 @@ class DrawQuizGameModule implements GameModule {
     this.realWord = word; // 호스트 전용 실제 단어 (힌트/판정/정답공개용)
     // 관전자는 정답을 알고 본다 — 그림만 보고 뭐가 뭔지 모르면 구경이 안 된다
     this.ctx.publishSpectatorInfo([
-      { label: '정답', value: word, hot: true },
-      { label: '출제자', value: this.ctx.players.find((p) => p.peerId === this.game.drawerPeerId)?.nickname ?? '' },
+      { label: t('정답'), value: t(word), hot: true },
+      { label: t('출제자'), value: this.ctx.players.find((p) => p.peerId === this.game.drawerPeerId)?.nickname ?? '' },
     ]);
     this.game.usedWords.add(word);
     this.game.phase = 'drawing';
@@ -755,17 +756,17 @@ class DrawQuizGameModule implements GameModule {
         <div class="dq-tool-group" id="dq-shapes"></div>
         <div class="dq-tool-group" id="dq-widths"></div>
         <div class="dq-tool-group dq-color-group">
-          <input type="color" id="dq-color-picker" class="dq-color-picker" title="색 선택" />
+          <input type="color" id="dq-color-picker" class="dq-color-picker" title="${t('색 선택')}" />
           <div class="dq-swatches" id="dq-colors"></div>
         </div>
-        <button class="dq-tool-btn" id="dq-undo" type="button" title="실행 취소 (Ctrl+Z)">${icon('undo', { size: 19, hue: '#8b93a7' })}</button>
-        <button class="dq-tool-btn" id="dq-clear" type="button" title="전체 지우기">${icon('trash', { size: 19, hue: '#ff6b6b' })}</button>
+        <button class="dq-tool-btn" id="dq-undo" type="button" title="${t('실행 취소 (Ctrl+Z)')}">${icon('undo', { size: 19, hue: '#8b93a7' })}</button>
+        <button class="dq-tool-btn" id="dq-clear" type="button" title="${t('전체 지우기')}">${icon('trash', { size: 19, hue: '#ff6b6b' })}</button>
       </div>
       <div class="dq-guessbar" id="dq-guessbar" style="display:none">
         <form class="dq-guess-form" id="dq-guess-form" autocomplete="off">
           <input type="text" class="dq-guess-input" id="dq-guess-input" maxlength="20"
-                 placeholder="정답을 입력하고 Enter" />
-          <button type="submit" class="dq-guess-submit">추측</button>
+                 placeholder="${t('정답을 입력하고 Enter')}" />
+          <button type="submit" class="dq-guess-submit">${t('추측')}</button>
         </form>
       </div>
     `;
@@ -857,11 +858,11 @@ class DrawQuizGameModule implements GameModule {
     const wrap = root.querySelector('#dq-tools');
     if (!wrap) return;
     const tools: Array<{ id: DrawTool | 'eyedropper'; icon: string; title: string }> = [
-      { id: 'pen', icon: icon('pen', { size: 19, hue: '#2a9488' }), title: '펜' },
-      { id: 'marker', icon: icon('marker', { size: 19, hue: '#ffb020' }), title: '형광펜' },
-      { id: 'eraser', icon: icon('eraser', { size: 19, hue: '#8b93a7' }), title: '지우개' },
-      { id: 'fill', icon: icon('fill', { size: 19, hue: '#3fb98f' }), title: '채우기' },
-      { id: 'eyedropper', icon: icon('dropper', { size: 19, hue: '#9c7aeb' }), title: '스포이드 (색 추출)' },
+      { id: 'pen', icon: icon('pen', { size: 19, hue: '#2a9488' }), title: t('펜') },
+      { id: 'marker', icon: icon('marker', { size: 19, hue: '#ffb020' }), title: t('형광펜') },
+      { id: 'eraser', icon: icon('eraser', { size: 19, hue: '#8b93a7' }), title: t('지우개') },
+      { id: 'fill', icon: icon('fill', { size: 19, hue: '#3fb98f' }), title: t('채우기') },
+      { id: 'eyedropper', icon: icon('dropper', { size: 19, hue: '#9c7aeb' }), title: t('스포이드 (색 추출)') },
     ];
     tools.forEach((t) => {
       const b = document.createElement('button');

@@ -11,6 +11,7 @@
 import type { LiarGame } from './rules';
 import type { RolePayload } from './netSync';
 import { icon } from '../../ui/icons';
+import { t } from '../../core/i18n';
 
 export interface RenderState {
   game: LiarGame;
@@ -86,7 +87,7 @@ export class LiarRenderer {
     const g = state.game;
 
     // ---- 상단 필 ----
-    this.roundEl.innerHTML = `라운드 <b>${g.round}</b> / ${g.totalRounds}`;
+    this.roundEl.innerHTML = t('라운드 <b>{0}</b> / {1}', g.round, g.totalRounds);
     this.phaseTextEl.textContent = this.phaseText(state);
     const secs = state.remainMs > 0 ? Math.ceil(state.remainMs / 1000) : 0;
     if (secs > 0) {
@@ -97,7 +98,7 @@ export class LiarRenderer {
       this.timerEl.hidden = true;
     }
     this.topicEl.hidden = !g.category;
-    if (g.category) this.topicEl.textContent = `주제 · ${g.category}`;
+    if (g.category) this.topicEl.textContent = t('주제 · {0}', t(g.category));
 
     // ---- 역할 카드 (관전자/미배정 제외) ----
     if (!state.isSpectator && state.myRole) {
@@ -106,10 +107,11 @@ export class LiarRenderer {
       this.roleEl.className = `lg-role ${isLiar ? 'liar' : 'citizen'}`;
       if (isLiar) {
         this.roleEl.innerHTML =
-          `당신은 <b>라이어</b>예요<span class="lg-role-sub">제시어를 몰라요 — 들키지 않게 자연스럽게!</span>`;
+          t('당신은 <b>라이어</b>예요') + `<span class="lg-role-sub">${t('제시어를 몰라요 — 들키지 않게 자연스럽게!')}</span>`;
       } else {
         this.roleEl.innerHTML =
-          `제시어 · <b class="lg-role-word">${escapeHtml(state.myRole.word)}</b><span class="lg-role-sub">라이어가 누군지 설명으로 찾아내세요</span>`;
+          t('제시어 · <b class="lg-role-word">{0}</b>', escapeHtml(t(state.myRole.word)))
+            + `<span class="lg-role-sub">${t('라이어가 누군지 설명으로 찾아내세요')}</span>`;
       }
     } else {
       this.roleEl.hidden = true;
@@ -136,7 +138,7 @@ export class LiarRenderer {
       const cls = ['lg-prow', isTurn ? 'turn' : '', isLiar ? 'liar' : ''].filter(Boolean).join(' ');
       const score = g.scores[p.peerId] ?? 0;
       return `<div class="${cls}"><span class="lg-pdot"></span>` +
-        `<span class="lg-pnm">${escapeHtml(p.nickname)}${isMe ? ' (나)' : ''}</span>` +
+        `<span class="lg-pnm">${escapeHtml(p.nickname)}${isMe ? ` ${t('(나)')}` : ''}</span>` +
         `<span class="lg-psc">${score}</span></div>`;
     }).join('');
     // players 는 매 프레임 갱신해도 스크롤/포커스 이슈 없음(고정 높이 카드)
@@ -156,7 +158,7 @@ export class LiarRenderer {
       if (this.renderedHints !== 0) { this.feedEl.innerHTML = ''; this.renderedHints = 0; }
       if (!this.feedEl.querySelector('.lg-feed-empty')) {
         this.feedEl.innerHTML = g.phase === 'hint'
-          ? `<div class="lg-feed-empty">첫 설명을 기다리는 중</div>` : '';
+          ? `<div class="lg-feed-empty">${t('첫 설명을 기다리는 중')}</div>` : '';
       }
       return;
     }
@@ -168,7 +170,7 @@ export class LiarRenderer {
       const mine = h.peerId === state.myPeerId;
       const row = document.createElement('div');
       row.className = `lg-hint${mine ? ' mine' : ''}`;
-      row.innerHTML = `<span class="lg-hint-who">${escapeHtml(h.nickname)}${mine ? ' (나)' : ''}</span>` +
+      row.innerHTML = `<span class="lg-hint-who">${escapeHtml(h.nickname)}${mine ? ` ${t('(나)')}` : ''}</span>` +
         `<span class="lg-hint-txt">${escapeHtml(h.text)}</span>`;
       this.feedEl.appendChild(row);
     }
@@ -184,16 +186,16 @@ export class LiarRenderer {
       g.players.find((p) => p.peerId === pid)?.nickname ?? '?';
     let outcome = '';
     if (g.liarWon === true) {
-      outcome = g.liarGuess ? '라이어 역전승! (제시어 맞힘)' : '라이어 승리! (안 들킴)';
+      outcome = g.liarGuess ? t('라이어 역전승! (제시어 맞힘)') : t('라이어 승리! (안 들킴)');
     } else if (g.liarWon === false) {
-      outcome = g.liarGuess ? `시민 승리! (라이어 추측 "${g.liarGuess}" 오답)` : '시민 승리! 라이어를 잡았어요';
+      outcome = g.liarGuess ? t('시민 승리! (라이어 추측 「{0}」 오답)', g.liarGuess) : t('시민 승리! 라이어를 잡았어요');
     }
-    const next = g.round >= g.totalRounds ? '최종 결과로' : '다음 라운드 준비 중';
+    const next = g.round >= g.totalRounds ? t('최종 결과로') : t('다음 라운드 준비 중');
     this.resultEl.hidden = false;
     this.resultEl.innerHTML = `
       <div class="lg-result-card">
-        <div class="lg-result-liar">라이어는 <b>${escapeHtml(nick(g.revealedLiarPeerId))}</b> 였어요!</div>
-        ${g.revealedWord ? `<div class="lg-result-word">정답 제시어 · <b>${escapeHtml(g.revealedWord)}</b></div>` : ''}
+        <div class="lg-result-liar">${t('라이어는 <b>{0}</b> 였어요!', escapeHtml(nick(g.revealedLiarPeerId)))}</div>
+        ${g.revealedWord ? `<div class="lg-result-word">${t('정답 제시어 · <b>{0}</b>', escapeHtml(t(g.revealedWord)))}</div>` : ''}
         <div class="lg-result-outcome ${g.liarWon ? 'liar' : 'citizen'}">${escapeHtml(outcome)}</div>
         <div class="lg-result-next">${next}</div>
       </div>`;
@@ -206,17 +208,17 @@ export class LiarRenderer {
       case 'hint': {
         const cur = g.order[g.hintIndex];
         const mine = cur === state.myPeerId && !state.isSpectator;
-        const who = mine ? '내 차례!' : `${nick(cur ?? '')} 차례`;
-        return `설명 ${g.hintPass}/${g.totalPasses}바퀴 · ${who}`;
+        const who = mine ? t('내 차례!') : t('{0} 차례', nick(cur ?? ''));
+        return t('설명 {0}/{1}바퀴 · {2}', g.hintPass, g.totalPasses, who);
       }
       case 'vote':
-        return '라이어를 지목하세요';
+        return t('라이어를 지목하세요');
       case 'guess': {
         const acc = g.accusedPeerId ? nick(g.accusedPeerId) : '?';
-        return `${acc} 지목! 라이어 추측 중`;
+        return t('{0} 지목! 라이어 추측 중', acc);
       }
       case 'result':
-        return '라운드 결과';
+        return t('라운드 결과');
       default:
         return '';
     }

@@ -12,6 +12,7 @@
 import type { MindPlayer, NewsLine } from './rules';
 import type { Phase } from './netSync';
 import { escapeHtml } from '../../ui/escape';
+import { t } from '../../core/i18n';
 
 export interface TmRenderState {
   phase: Phase;
@@ -142,17 +143,17 @@ export class TheMindRenderer {
   private drawHead(s: TmRenderState): void {
     const hearts = Array.from({ length: Math.max(0, s.lives) }, () => HEART_SVG).join('');
     this.headEl.innerHTML = `
-      <span class="tm-pill">레벨 ${s.level} / ${s.goal}</span>
-      <span class="tm-pill tm-pill-life">${hearts || '<span class="tm-none">없음</span>'}</span>
+      <span class="tm-pill">${t('레벨 {0} / {1}', s.level, s.goal)}</span>
+      <span class="tm-pill tm-pill-life">${hearts || `<span class="tm-none">${t('없음')}</span>`}</span>
       <span class="tm-pill tm-pill-star">${
-        s.stars > 0 ? `${'★'.repeat(s.stars)} 수리검` : '<span class="tm-none">수리검 없음</span>'
+        s.stars > 0 ? `${'★'.repeat(s.stars)} ${t('수리검')}` : `<span class="tm-none">${t('수리검 없음')}</span>`
       }</span>`;
   }
 
   /** 중앙 — 마지막에 나온 카드가 주인공. 그 앞의 카드들은 뒤로 작게 깔린다 */
   private drawPile(s: TmRenderState, cleared: boolean): void {
     if (cleared) {
-      this.pileEl.innerHTML = `<div class="tm-clear">레벨 ${s.level} 클리어!</div>`;
+      this.pileEl.innerHTML = `<div class="tm-clear">${t('레벨 {0} 클리어!', s.level)}</div>`;
       return;
     }
     const top = s.pile[s.pile.length - 1];
@@ -170,7 +171,7 @@ export class TheMindRenderer {
    */
   private drawNews(s: TmRenderState, cleared: boolean): void {
     const burned = s.burned.length === 0 ? ''
-      : `<div class="tm-burned">버려진 카드 ${s.burned.join(' · ')}</div>`;
+      : `<div class="tm-burned">${t('버려진 카드 {0}', s.burned.join(' · '))}</div>`;
     // 클리어 순간엔 가운데에 큰 글씨가 이미 떠 있다 — 같은 말을 두 번 쓰지 않는다
     const line = cleared ? ''
       : `<div class="tm-news-line${s.news.bad ? ' is-bad' : ''}">${escapeHtml(s.news.text)}</div>`;
@@ -181,11 +182,11 @@ export class TheMindRenderer {
   private drawOthers(s: TmRenderState): void {
     const others = s.players.filter((p) => p.peerId !== s.myPeerId);
     this.othersEl.innerHTML = others.length === 0
-      ? '<div class="tm-empty">혼자서는 맞춰볼 상대가 없어요</div>'
+      ? `<div class="tm-empty">${t('혼자서는 맞춰볼 상대가 없어요')}</div>`
       : others.map((p) => {
         const mark = s.phase === 'ready'
-          ? (p.ready ? '<span class="tm-ok">준비</span>' : '<span class="tm-wait">대기</span>')
-          : (p.wantsStar ? '<span class="tm-starred">★ 쓰자</span>' : `${p.left}장`);
+          ? (p.ready ? `<span class="tm-ok">${t('준비')}</span>` : `<span class="tm-wait">${t('대기')}</span>`)
+          : (p.wantsStar ? `<span class="tm-starred">★ ${t('쓰자')}</span>` : t('{0}장', p.left));
         return `
           <div class="tm-who${p.left === 0 ? ' is-done' : ''}${
             p.wantsStar ? ' is-starred' : ''}">
@@ -200,7 +201,7 @@ export class TheMindRenderer {
       // 관전자는 전원의 손패를 한눈에 본다 — 누가 나야 하는지 보이는 게 구경의 전부다
       const rows = s.players.map((p) => {
         const cards = p.cards.length === 0
-          ? '<span class="tm-spec-none">다 냈어요</span>'
+          ? `<span class="tm-spec-none">${t('다 냈어요')}</span>`
           : p.cards.map((c) => `<span class="tm-spec-card">${c}</span>`).join('');
         return `
           <div class="tm-spec-row">
@@ -213,7 +214,7 @@ export class TheMindRenderer {
     }
     if (s.myCards.length === 0) {
       this.handEl.innerHTML = `<div class="tm-empty">${
-        cleared ? '' : '내 카드를 다 냈어요 · 남은 사람을 기다려요'
+        cleared ? '' : t('내 카드를 다 냈어요 · 남은 사람을 기다려요')
       }</div>`;
       return;
     }
@@ -230,22 +231,22 @@ export class TheMindRenderer {
 
   private drawAction(s: TmRenderState, me: MindPlayer | null, cleared: boolean): void {
     if (s.isSpectator) {
-      this.actionEl.innerHTML = '<p class="tm-hint">관전 중이에요</p>';
+      this.actionEl.innerHTML = `<p class="tm-hint">${t('관전 중이에요')}</p>`;
       return;
     }
     if (s.phase === 'done') {
-      this.actionEl.innerHTML = '<p class="tm-hint">곧 결과가 나와요…</p>';
+      this.actionEl.innerHTML = `<p class="tm-hint">${t('곧 결과가 나와요…')}</p>`;
       return;
     }
     if (cleared) {
-      this.actionEl.innerHTML = '<p class="tm-hint">다음 레벨 카드를 나누는 중…</p>';
+      this.actionEl.innerHTML = `<p class="tm-hint">${t('다음 레벨 카드를 나누는 중…')}</p>`;
       return;
     }
     if (s.phase === 'ready') {
       this.actionEl.innerHTML = me?.ready
-        ? '<p class="tm-hint">다른 사람들을 기다리는 중…</p>'
-        : `<p class="tm-hint">카드를 확인하고, 다 같이 시작해요</p>
-           <button type="button" class="tm-btn" id="tm-ready">준비</button>`;
+        ? `<p class="tm-hint">${t('다른 사람들을 기다리는 중…')}</p>`
+        : `<p class="tm-hint">${t('카드를 확인하고, 다 같이 시작해요')}</p>
+           <button type="button" class="tm-btn" id="tm-ready">${t('준비')}</button>`;
       this.actionEl.querySelector<HTMLButtonElement>('#tm-ready')
         ?.addEventListener('click', () => this.cb.onReady());
       return;
@@ -253,14 +254,14 @@ export class TheMindRenderer {
 
     // 진행 중 — 수리검만 누를 수 있다. 카드는 위에서 직접 누른다
     if (s.stars <= 0 || (me?.left ?? 0) === 0) {
-      this.actionEl.innerHTML = '<p class="tm-hint">작은 숫자부터 · 말은 금지</p>';
+      this.actionEl.innerHTML = `<p class="tm-hint">${t('작은 숫자부터 · 말은 금지')}</p>`;
       return;
     }
     const on = me?.wantsStar === true;
     this.actionEl.innerHTML = `
-      <p class="tm-hint">작은 숫자부터 · 말은 금지</p>
+      <p class="tm-hint">${t('작은 숫자부터 · 말은 금지')}</p>
       <button type="button" class="tm-btn tm-btn-star${on ? ' is-on' : ''}" id="tm-star">${
-        on ? '수리검 기다리는 중 (취소)' : '★ 수리검 쓰자'
+        on ? t('수리검 기다리는 중 (취소)') : `★ ${t('수리검 쓰자')}`
       }</button>`;
     this.actionEl.querySelector<HTMLButtonElement>('#tm-star')
       ?.addEventListener('click', () => this.cb.onStar(!on));

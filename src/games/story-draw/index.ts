@@ -21,6 +21,7 @@ import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import { icon } from '../../ui/icons';
+import { t } from '../../core/i18n';
 import {
   createInitialGame, decideTotalTurns, assignmentFor, bookForSeat,
   type StoryDrawGame, type StoryBook, type StrokeData, type StrokePoint,
@@ -352,18 +353,18 @@ class StoryDrawGameModule implements GameModule {
     const frac = dur > 0 ? Math.max(0, Math.min(1, left / dur)) : 0;
     const warn = left <= TIMER_WARN_MS;
 
-    if (this.tbCut) this.tbCut.textContent = `${this.game.turn + 1} / ${this.game.totalTurns} 컷`;
+    if (this.tbCut) this.tbCut.textContent = t('{0} / {1} 컷', this.game.turn + 1, this.game.totalTurns);
     if (this.tbFill) {
       this.tbFill.style.width = `${(frac * 100).toFixed(1)}%`;
       this.tbFill.classList.toggle('warn', warn);
     }
-    if (this.tbSecNum) this.tbSecNum.textContent = `${Math.ceil(left / 1000)}초`;
+    if (this.tbSecNum) this.tbSecNum.textContent = t('{0}초', Math.ceil(left / 1000));
     if (this.tbSec) this.tbSec.classList.toggle('warn', warn);
 
     // 오른쪽: 턴0=제시어 칩 / 그 외=이어그리기. 값이 바뀔 때만 innerHTML 갱신.
     const right = this.promptText
-      ? `<span class="sd-prompt">제시어 · ${escapeHtml(this.promptText)}</span>`
-      : `<span class="sd-cont">${icon('pen', { size: 13 })} 이어 그리기</span>`;
+      ? `<span class="sd-prompt">${t('제시어 · {0}', escapeHtml(t(this.promptText)))}</span>`
+      : `<span class="sd-cont">${icon('pen', { size: 13 })} ${t('이어 그리기')}</span>`;
     if (this.tbRight && right !== this.lastTopRight) {
       this.tbRight.innerHTML = right;
       this.lastTopRight = right;
@@ -573,23 +574,23 @@ class StoryDrawGameModule implements GameModule {
       const cover = b.cuts.length > 0
         ? `<img class="sd-cover-img" src="${this.cutThumb(i, 0)}" alt="">`
         : icon('pen', { size: 28, hue: '#b89aff' });
-      const seen = this.seenBooks.has(i) ? '<span class="sd-seen">봤어요</span>' : '';
+      const seen = this.seenBooks.has(i) ? `<span class="sd-seen">${t('봤어요')}</span>` : '';
       return `<button class="sd-book" type="button" data-i="${i}">
         <span class="sd-cover">${cover}</span>
         <span class="sd-meta">
-          <span class="sd-who">${escapeHtml(b.ownerNickname)} 님의 이야기</span>
-          <span class="sd-ttl">제시어 · ${escapeHtml(b.prompt)}</span>
+          <span class="sd-who">${t('{0} 님의 이야기', escapeHtml(b.ownerNickname))}</span>
+          <span class="sd-ttl">${t('제시어 · {0}', escapeHtml(t(b.prompt)))}</span>
           ${seen}
         </span>
       </button>`;
     }).join('');
     // 호스트만: 모두 감상했다 싶으면 게임을 끝낸다(감상 리듬은 자유라 자동 종료가 없음).
     const endBtn = this.isHost
-      ? `<button class="sd-end-btn" type="button" id="sd-end">감상 끝 · 로비로</button>`
-      : `<div class="sd-gwait">호스트가 마무리하면 로비로 돌아가요</div>`;
+      ? `<button class="sd-end-btn" type="button" id="sd-end">${t('감상 끝 · 로비로')}</button>`
+      : `<div class="sd-gwait">${t('호스트가 마무리하면 로비로 돌아가요')}</div>`;
     this.galleryEl.innerHTML = `
-      <div class="sd-gtitle">완성! 이야기 감상</div>
-      <div class="sd-gsub">책을 골라보세요</div>
+      <div class="sd-gtitle">${t('완성! 이야기 감상')}</div>
+      <div class="sd-gsub">${t('책을 골라보세요')}</div>
       <div class="sd-gbooks">${cards}</div>
       ${endBtn}`;
     this.galleryEl.querySelectorAll<HTMLElement>('.sd-book').forEach((el) => {
@@ -625,9 +626,9 @@ class StoryDrawGameModule implements GameModule {
     /** 컷 하나를 큰 화면으로 그림(수동 컷 뷰/몽타주 공용). cutIdx 는 0-base. */
     const bigCut = (cutIdx: number): string => {
       const cut = book.cuts[cutIdx];
-      return `<div class="sd-cut-top">제시어 · "${escapeHtml(book.prompt)}"</div>
+      return `<div class="sd-cut-top">${t('제시어 · 「{0}」', escapeHtml(t(book.prompt)))}</div>
         <img class="sd-cut-img" src="${this.cutThumb(bookIdx, cutIdx)}" alt="">
-        <div class="sd-cut-badge">${icon('pen', { size: 14 })} ${escapeHtml(cut?.drawerNickname ?? '')} · ${cutIdx + 1}/${total}컷</div>`;
+        <div class="sd-cut-badge">${icon('pen', { size: 14 })} ${escapeHtml(cut?.drawerNickname ?? '')} · ${t('{0}/{1}컷', cutIdx + 1, total)}</div>`;
     };
 
     /** 몽타주 스테이지/진행 표시만 갱신(카드 전체 재생성 X → 핸들러 유지). */
@@ -646,12 +647,12 @@ class StoryDrawGameModule implements GameModule {
       if (slide === last) {
         const mdots = Array.from({ length: total }, (_v, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('');
         ov.innerHTML = `<div class="sd-vcard">
-          <div class="sd-vtop"><span class="sd-vt">전체 이야기</span><button class="sd-vx" type="button" aria-label="닫기">${icon('xmark', { size: 18 })}</button></div>
+          <div class="sd-vtop"><span class="sd-vt">${t('전체 이야기')}</span><button class="sd-vx" type="button" aria-label="닫기">${icon('xmark', { size: 18 })}</button></div>
           <div class="sd-vstage cut" id="sd-montage"></div>
           <div class="sd-vnav">
-            <button class="sd-vbtn ghost" type="button" data-act="prev">이전</button>
-            <span class="sd-montage-info"><span class="sd-montage-label">자동 재생</span><span class="sd-dots" id="sd-montage-dots">${mdots}</span></span>
-            <button class="sd-vbtn" type="button" data-act="close">갤러리로</button>
+            <button class="sd-vbtn ghost" type="button" data-act="prev">${t('이전')}</button>
+            <span class="sd-montage-info"><span class="sd-montage-label">${t('자동 재생')}</span><span class="sd-dots" id="sd-montage-dots">${mdots}</span></span>
+            <button class="sd-vbtn" type="button" data-act="close">${t('갤러리로')}</button>
           </div>
         </div>`;
         ov.querySelector('.sd-vx')?.addEventListener('click', close);
@@ -672,7 +673,7 @@ class StoryDrawGameModule implements GameModule {
       if (slide === 0) {
         body = `<div class="sd-vstage">
           <div class="sd-cover-box">
-            <div class="sd-cover-who">${escapeHtml(book.ownerNickname)} 님의 이야기</div>
+            <div class="sd-cover-who">${t('{0} 님의 이야기', escapeHtml(book.ownerNickname))}</div>
             <div class="sd-cover-ttl">"${escapeHtml(book.prompt)}"</div>
           </div>
         </div>`;
@@ -680,14 +681,14 @@ class StoryDrawGameModule implements GameModule {
         body = `<div class="sd-vstage cut">${bigCut(slide - 1)}</div>`;
       }
       const dots = Array.from({ length: last + 1 }, (_v, k) => `<i class="${k === slide ? 'on' : ''}"></i>`).join('');
-      const label = slide === 0 ? '표지' : `${slide}번째 컷`;
+      const label = slide === 0 ? t('표지') : t('{0}번째 컷', slide);
       ov.innerHTML = `<div class="sd-vcard">
         <div class="sd-vtop"><span class="sd-vt">${label}</span><button class="sd-vx" type="button" aria-label="닫기">${icon('xmark', { size: 18 })}</button></div>
         ${body}
         <div class="sd-vnav">
           <button class="sd-vbtn ghost" type="button" data-act="prev" ${slide === 0 ? 'disabled' : ''}>이전</button>
           <span class="sd-dots">${dots}</span>
-          <button class="sd-vbtn" type="button" data-act="next">다음</button>
+          <button class="sd-vbtn" type="button" data-act="next">${t('다음')}</button>
         </div>
       </div>`;
       ov.querySelector('.sd-vx')?.addEventListener('click', close);
@@ -845,7 +846,7 @@ class StoryDrawGameModule implements GameModule {
 
   private myNickname(): string {
     return this.game?.seats.find((s) => s.peerId === this.myPeerId)?.nickname
-      ?? this.ctx.myNickname ?? '나';
+      ?? this.ctx.myNickname ?? t('나');
   }
 
   // ============================================
@@ -861,10 +862,10 @@ class StoryDrawGameModule implements GameModule {
     topbar.className = 'sd-topbar';
     topbar.hidden = true;
     topbar.innerHTML = `
-      <span class="sd-cut" id="sd-cut">1 / 1 컷</span>
+      <span class="sd-cut" id="sd-cut">${t('{0} / {1} 컷', 1, 1)}</span>
       <span class="sd-mid">
         <span class="sd-tbar"><i id="sd-tbar-fill"></i></span>
-        <span class="sd-tsec" id="sd-tsec">${icon('clock', { size: 14 })}<span id="sd-tsec-num">60초</span></span>
+        <span class="sd-tsec" id="sd-tsec">${icon('clock', { size: 14 })}<span id="sd-tsec-num">${t('{0}초', 60)}</span></span>
       </span>
       <span class="sd-right" id="sd-right"></span>
     `;
@@ -884,11 +885,11 @@ class StoryDrawGameModule implements GameModule {
         <div class="dq-tool-group" id="sd-shapes"></div>
         <div class="dq-tool-group" id="sd-widths"></div>
         <div class="dq-tool-group dq-color-group">
-          <input type="color" id="sd-color-picker" class="dq-color-picker" title="색 선택" />
+          <input type="color" id="sd-color-picker" class="dq-color-picker" title="${t('색 선택')}" />
           <div class="dq-swatches" id="sd-colors"></div>
         </div>
-        <button class="dq-tool-btn" id="sd-undo" type="button" title="실행 취소 (Ctrl+Z)">${icon('undo', { size: 19, hue: '#8b93a7' })}</button>
-        <button class="dq-tool-btn" id="sd-clear" type="button" title="전체 지우기">${icon('trash', { size: 19, hue: '#ff6b6b' })}</button>
+        <button class="dq-tool-btn" id="sd-undo" type="button" title="${t('실행 취소 (Ctrl+Z)')}">${icon('undo', { size: 19, hue: '#8b93a7' })}</button>
+        <button class="dq-tool-btn" id="sd-clear" type="button" title="${t('전체 지우기')}">${icon('trash', { size: 19, hue: '#ff6b6b' })}</button>
         <button class="dq-submit-btn" id="sd-submit" type="button">완성</button>
       </div>
       <div class="sd-gallery" id="sd-gallery" hidden></div>

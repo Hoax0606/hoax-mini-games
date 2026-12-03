@@ -10,6 +10,7 @@
 
 import { commSlotsFor, legalPlays, sameCard, SUIT_LABEL, type Card, type CommSlot } from './rules';
 import type { SyncPayload } from './netSync';
+import { t } from '../../core/i18n';
 
 export interface ScCallbacks {
   onPickTask(index: number): void;
@@ -152,7 +153,7 @@ export class ScRenderer {
 
   private cardHTML(c: Card, cls = '', attrs = ''): string {
     const color = SUIT_COLOR[c.suit] ?? '#2f4a46';
-    const label = c.suit === 'rocket' ? '로켓' : SUIT_LABEL[c.suit];
+    const label = c.suit === 'rocket' ? t('로켓') : t(SUIT_LABEL[c.suit]);
     return `<button class="sc-card ${cls}" style="border-color:${color};color:${color}"${attrs}
       ${cls.includes('pickable') ? '' : 'disabled'}>
       <span class="n">${c.num}</span><span class="s">${label}</span></button>`;
@@ -163,26 +164,26 @@ export class ScRenderer {
       const mine = p.peerId === this.myId;
       const turn = p.peerId === s.turnPeerId && (s.phase === 'play' || s.phase === 'pick');
       return `<div class="sc-peer ${turn ? 'is-turn' : ''}">
-        <div class="sc-peer-name">${esc(p.nickname)}${mine ? ' (나)' : ''}
-          ${p.peerId === s.commanderId ? '<span class="sc-cmd">사령관</span>' : ''}</div>
-        <div class="sc-peer-sub">${p.handCount}장 · ${commLabel(s, p.commLeft)}</div>
+        <div class="sc-peer-name">${esc(p.nickname)}${mine ? ` ${t('(나)')}` : ''}
+          ${p.peerId === s.commanderId ? `<span class="sc-cmd">${t('사령관')}</span>` : ''}</div>
+        <div class="sc-peer-sub">${t('{0}장', p.handCount)} · ${commLabel(s, p.commLeft)}</div>
       </div>`;
     }).join('');
   }
 
   private tasksHTML(s: SyncPayload): string {
     const picking = s.phase === 'pick' && s.turnPeerId === this.myId;
-    const open = s.tasks.filter((t) => t.ownerId === null);
-    return s.tasks.map((t) => {
-      const openIdx = open.findIndex((o) => sameCard(o.card, t.card));
-      const canPick = picking && t.ownerId === null;
-      const who = t.ownerId === null ? '미정'
-        : (s.players.find((p) => p.peerId === t.ownerId)?.nickname ?? '');
-      return `<div class="sc-task ${t.done ? 'is-done' : ''} ${canPick ? 'pickable' : ''}"
+    const open = s.tasks.filter((task) => task.ownerId === null);
+    return s.tasks.map((task) => {
+      const openIdx = open.findIndex((o) => sameCard(o.card, task.card));
+      const canPick = picking && task.ownerId === null;
+      const who = task.ownerId === null ? t('미정')
+        : (s.players.find((p) => p.peerId === task.ownerId)?.nickname ?? '');
+      return `<div class="sc-task ${task.done ? 'is-done' : ''} ${canPick ? 'pickable' : ''}"
         ${canPick ? `data-task="${openIdx}"` : ''}>
-        ${t.order !== null ? `<span class="sc-task-ord">${t.order}</span>` : ''}
-        ${this.cardHTML(t.card, 'sm')}
-        <span class="sc-task-who">${t.done ? '완료' : esc(who)}</span>
+        ${task.order !== null ? `<span class="sc-task-ord">${task.order}</span>` : ''}
+        ${this.cardHTML(task.card, 'sm')}
+        <span class="sc-task-who">${task.done ? t('완료') : esc(who)}</span>
       </div>`;
     }).join('');
   }
@@ -219,7 +220,7 @@ export class ScRenderer {
 
   private commsHTML(s: SyncPayload): string {
     if (s.comms.length === 0) return '';
-    const slotLabel: Record<string, string> = { top: '▲ 최고', middle: '● 하나뿐', bottom: '▼ 최저' };
+    const slotLabel: Record<string, string> = { top: `▲ ${t('최고')}`, middle: `● ${t('하나뿐')}`, bottom: `▼ ${t('최저')}` };
     return `<div class="sc-comms">${s.comms.map((c) => {
       const who = s.players.find((p) => p.peerId === c.peerId)?.nickname ?? '';
       return `<div class="sc-comm ${c.spent ? 'spent' : ''}">
@@ -233,42 +234,42 @@ export class ScRenderer {
   private actionsHTML(s: SyncPayload): string {
     // 관전자는 버튼을 누를 수 없다 — specHands 가 오는 것 = 내가 관전 중이라는 뜻
     if (s.specHands) {
-      if (s.phase === 'brief') return `<div class="sc-note">크루가 시작하기를 기다리는 중이에요</div>`;
-      if (s.phase === 'over') return `<div class="sc-note">다음 미션을 기다리는 중이에요</div>`;
+      if (s.phase === 'brief') return `<div class="sc-note">${t('크루가 시작하기를 기다리는 중이에요')}</div>`;
+      if (s.phase === 'over') return `<div class="sc-note">${t('다음 미션을 기다리는 중이에요')}</div>`;
       return '';
     }
     if (s.phase === 'brief') {
       return `<div class="sc-actions">
-        <button class="sc-btn" data-next="1">시작</button>
+        <button class="sc-btn" data-next="1">${t('시작')}</button>
         <button class="sc-btn ghost" data-next="0">그만하기</button></div>`;
     }
     if (s.phase === 'over') {
       const ok = s.result?.ok === true;
       return `<div class="sc-actions">
-        <button class="sc-btn" data-next="1">${ok ? '다음 미션' : '다시 도전'}</button>
+        <button class="sc-btn" data-next="1">${ok ? t('다음 미션') : t('다시 도전')}</button>
         <button class="sc-btn ghost" data-next="0">그만하기</button></div>`;
     }
     if (this.commPick) {
       const slots = commSlotsFor(s.myHand, this.commPick);
-      const label: Record<string, string> = { top: '이 색 중 최고', middle: '이 색은 이것뿐', bottom: '이 색 중 최저' };
+      const label: Record<string, string> = { top: t('이 색 중 최고'), middle: t('이 색은 이것뿐'), bottom: t('이 색 중 최저') };
       // 데드존이면 위치를 못 고른다 — 아무거나 눌러도 카드만 공개된다
       const opts = s.deadZone ? (['middle'] as CommSlot[]) : slots;
       return `<div class="sc-commbar">
-        <span class="sc-label">${s.deadZone ? '위치 표시 없이 공개돼요' : '토큰을 어디에 둘까요?'}</span>
+        <span class="sc-label">${s.deadZone ? t('위치 표시 없이 공개돼요') : t('토큰을 어디에 둘까요?')}</span>
         <div class="sc-slotrow">${opts.map((sl) =>
-          `<button class="sc-slot" data-slot="${sl}">${s.deadZone ? '공개' : label[sl]}</button>`).join('')}
+          `<button class="sc-slot" data-slot="${sl}">${s.deadZone ? t('공개') : label[sl]}</button>`).join('')}
         </div>
-        <button class="sc-btn ghost" data-commcancel>취소</button>
+        <button class="sc-btn ghost" data-commcancel>${t('취소')}</button>
       </div>`;
     }
     if (s.phase === 'play' && s.turnPeerId === this.myId) {
-      return `<span class="sc-label">낼 카드를 고르세요${this.canCommunicate(s) ? ' (또는 통신할 카드)' : ''}</span>`;
+      return `<span class="sc-label">${t('낼 카드를 고르세요')}${this.canCommunicate(s) ? t(' (또는 통신할 카드)') : ''}</span>`;
     }
     if (s.phase === 'pick' && s.turnPeerId === this.myId) {
-      return `<span class="sc-label">맡을 임무를 고르세요</span>`;
+      return `<span class="sc-label">${t('맡을 임무를 고르세요')}</span>`;
     }
     const who = s.players.find((p) => p.peerId === s.turnPeerId)?.nickname ?? '';
-    return `<span class="sc-label">${esc(who)} 님 차례예요</span>`;
+    return `<span class="sc-label">${t('{0} 님 차례예요', esc(who))}</span>`;
   }
 
   private paint(): void {
@@ -278,7 +279,7 @@ export class ScRenderer {
     if (s.phase === 'brief') {
       this.root.innerHTML = `
         <div class="sc-brief">
-          <div class="sc-brief-no">미션 ${s.mission}</div>
+          <div class="sc-brief-no">${t('미션 {0}', s.mission)}</div>
           <div class="sc-brief-sum">${esc(briefText(s))}</div>
         </div>
         ${this.actionsHTML(s)}`;
@@ -286,9 +287,9 @@ export class ScRenderer {
       return;
     }
 
-    const trickHTML = s.trick.map((t) => {
-      const who = s.players.find((p) => p.peerId === t.peerId)?.nickname ?? '';
-      return `<div class="sc-trickslot">${this.cardHTML(t.card)}<span class="sc-trickwho">${esc(who)}</span></div>`;
+    const trickHTML = s.trick.map((play) => {
+      const who = s.players.find((p) => p.peerId === play.peerId)?.nickname ?? '';
+      return `<div class="sc-trickslot">${this.cardHTML(play.card)}<span class="sc-trickwho">${esc(who)}</span></div>`;
     }).join('');
 
     this.root.innerHTML = `
@@ -297,13 +298,13 @@ export class ScRenderer {
       ${this.commsHTML(s)}
       <div class="sc-mid">
         <div class="sc-info">
-          <span>트릭 ${s.trickNo} / ${s.trickTotal}</span>
-          ${s.led ? `<span>선 색 ${SUIT_LABEL[s.led]}</span>` : ''}
+          <span>${t('트릭 {0} / {1}', s.trickNo, s.trickTotal)}</span>
+          ${s.led ? `<span>${t('선 색 {0}', t(SUIT_LABEL[s.led]))}</span>` : ''}
         </div>
-        <div class="sc-trick">${trickHTML || '<span class="sc-label">첫 카드를 기다리는 중</span>'}</div>
+        <div class="sc-trick">${trickHTML || `<span class="sc-label">${t('첫 카드를 기다리는 중')}</span>`}</div>
         <div class="sc-news">${esc(s.news)}</div>
       </div>
-      <div class="sc-label">${s.specHands ? '전원 손패' : '내 손패'}</div>
+      <div class="sc-label">${s.specHands ? t('전원 손패') : t('내 손패')}</div>
       <div class="sc-hand">${this.handHTML(s)}</div>
       ${this.actionsHTML(s)}
     `;
@@ -348,15 +349,15 @@ export class ScRenderer {
  * 토큰을 안 썼을 뿐 쓸 수 있는 게 아니다.
  */
 function commLabel(s: SyncPayload, left: boolean): string {
-  if (s.commBanned) return '통신 금지';
-  return left ? '통신 가능' : '통신 씀';
+  if (s.commBanned) return t('통신 금지');
+  return left ? t('통신 가능') : t('통신 씀');
 }
 
 function briefText(s: SyncPayload): string {
-  const bits = [`임무 ${s.taskCount}개`];
-  if (s.orderMode === 'arrow') bits.push('일부는 순서대로');
-  if (s.orderMode === 'strict') bits.push('번호 순서대로');
-  if (s.commBanned) bits.push('통신 금지');
+  const bits = [t('임무 {0}개', s.taskCount)];
+  if (s.orderMode === 'arrow') bits.push(t('일부는 순서대로'));
+  if (s.orderMode === 'strict') bits.push(t('번호 순서대로'));
+  if (s.commBanned) bits.push(t('통신 금지'));
   else if (s.deadZone) bits.push('통신은 되지만 위치 표시 없음');
   else if (s.commBlockTricks > 0) bits.push(`${s.commBlockTricks}트릭 동안 통신 금지`);
   return bits.join(' · ');
