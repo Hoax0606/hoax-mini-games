@@ -9,7 +9,8 @@
  * 끝. 다른 파일 건드릴 필요 없음.
  */
 
-import type { GameEntry } from './types';
+import type { GameEntry, GameMeta } from './types';
+import { getLang, type Lang } from '../core/i18n';
 import airHockeyThumbnail from './air-hockey/thumbnail.svg';
 import battleTetrisThumbnail from './battle-tetris/thumbnail.svg';
 import appleGameThumbnail from './apple-game/thumbnail.svg';
@@ -317,6 +318,8 @@ export const games: GameEntry[] = [
   {
     meta: {
       id: 'word-chain',
+      // 한국어 사전으로 끝말을 잇는 게임이라 번역으로는 안 된다
+      langs: ['ko'],
       categories: ['단어'],
       name: '끝말잇기',
       description: '이전 단어의 마지막 글자로 시작하는 단어를 입력! 30초 안에 못 내면 탈락. 최후 1인 승.',
@@ -582,6 +585,8 @@ export const games: GameEntry[] = [
   {
     meta: {
       id: 'bomb-wordchain',
+      // 끝말잇기와 같은 이유
+      langs: ['ko'],
       categories: ['단어', '순발력'],
       name: '폭탄 끝말잇기',
       description: '숨겨진 폭탄이 30초~3분 사이 언제 터질지 몰라요! 랜덤으로 시작해 끝말잇기로 폭탄을 넘기고, 터질 때 들고 있는 사람이 패배.',
@@ -848,6 +853,8 @@ export const games: GameEntry[] = [
   {
     meta: {
       id: 'kordle',
+      // 한글 자모를 맞히는 게임이다
+      langs: ['ko'],
       categories: ['단어', '두뇌'],
       name: '꼬들',
       description: '한국어 워들! 단어를 자모로 풀어쓴 칸을 6번 안에 맞혀요. 초록은 자리까지 정답, 노랑은 자리만 틀림. 혼자서는 랜덤 문제, 여럿이면 돌아가며 문제를 내고 시도 횟수와 시간으로 점수를 겨뤄요.',
@@ -1356,6 +1363,25 @@ export const games: GameEntry[] = [
     },
   },
 ];
+
+/**
+ * 이 언어로 할 수 있는 게임인가.
+ * `langs` 를 안 적은 게임은 전부 된다 — 거의 모든 게임이 그렇다.
+ */
+export function supportsLang(meta: GameMeta, lang: Lang): boolean {
+  return !meta.langs || meta.langs.includes(lang);
+}
+
+/**
+ * 지금 언어로 고를 수 있는 게임만.
+ *
+ * 숨기는 건 **고르는 자리**(게임 목록·방장의 게임 선택)뿐이다. 이미 그 게임으로
+ * 열린 방에 들어가는 것까지 막지는 않는다 — 한국어 쓰는 방장이 끝말잇기를 골라둔
+ * 방에 일본어로 보는 친구가 구경하러 들어오는 건 막을 이유가 없다.
+ */
+export function gamesForLang(lang: Lang = getLang()): GameEntry[] {
+  return games.filter((g) => supportsLang(g.meta, lang));
+}
 
 /** 게임 ID로 레지스트리 엔트리 조회 (없으면 undefined) */
 export function getGameById(id: string): GameEntry | undefined {

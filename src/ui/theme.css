@@ -602,6 +602,39 @@ input {
   letter-spacing: 0.3px;
 }
 
+/* 언어 칩 — 이 게임을 어떤 말로 할 수 있는지 (KO / JP).
+   보통은 둘 다라서 흐리게 둔다. 하나뿐인 게임(끝말잇기·꼬들처럼 한국어가
+   규칙 자체인 것)만 색을 입혀서, 눈에 걸리는 쪽이 진짜 알려줄 게 있는 쪽이 되게. */
+.lang-chip {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+.lang-chip b {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  line-height: 1;
+  padding: 3px 4px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-soft);
+}
+
+.lang-chip.is-only .lc-ko {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--teal-200);
+}
+
+.lang-chip.is-only .lc-ja {
+  color: var(--text-main);
+  background: var(--lavender-100);
+  border-color: var(--lavender-200);
+}
+
 .game-card-desc {
   font-size: 13px;
   color: var(--text-muted);

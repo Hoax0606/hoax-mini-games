@@ -20,6 +20,8 @@ export type Lang = 'ko' | 'ja';
 
 export const LANGS: Lang[] = ['ko', 'ja'];
 export const LANG_LABEL: Record<Lang, string> = { ko: '한국어', ja: '日本語' };
+/** 게임 카드의 언어 칩에 쓰는 두 글자. 카드가 좁아서 이름은 안 들어간다 */
+export const LANG_CODE: Record<Lang, string> = { ko: 'KO', ja: 'JP' };
 
 const KEY = 'hoax:lang';
 

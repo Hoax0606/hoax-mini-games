@@ -1,8 +1,9 @@
-import { games, getGameById } from '../games/registry';
+import { games, gamesForLang, getGameById } from '../games/registry';
 import { GAME_CATEGORIES, type GameRoomOption, type GameCategory } from '../games/types';
 import { escapeHtml, escapeAttr } from './escape';
 import { t } from '../core/i18n';
 import { icon } from './icons';
+import { langChipHTML } from './langChip';
 
 /**
  * 게임 선택 오버레이 (공용).
@@ -202,7 +203,8 @@ export function buildGameTilesHTML(
   const enforceMin = opts?.enforceMin ?? true;
   const filter = opts?.filter ?? null;
   const category = opts?.category ?? null;
-  const shown = games.filter((g) => playableBy(g.meta, filter) && inCategory(g.meta, category));
+  // 지금 언어로 못 하는 게임은 고를 수 없게 아예 뺀다
+  const shown = gamesForLang().filter((g) => playableBy(g.meta, filter) && inCategory(g.meta, category));
   if (shown.length === 0) {
     // 두 필터가 겹쳐 0개가 될 수 있어서 어느 조건 때문인지 같이 알려준다
     const why = [category ? t(category) : null, filter === null ? null : t('{0}명', filter)]
@@ -226,6 +228,7 @@ export function buildGameTilesHTML(
         <img class="change-game-card-thumb" src="${escapeAttr(g.meta.thumbnail)}" alt="" />
         <div class="change-game-card-name">${escapeHtml(t(g.meta.name))}</div>
         <span class="change-game-card-players">${escapeHtml(playerLabel)}</span>
+        ${langChipHTML(g.meta)}
         ${note ? `<div class="change-game-card-meta">${escapeHtml(note)}</div>` : ''}
       </button>
     `;
@@ -252,6 +255,7 @@ export function buildPickedGameHTML(gameId: string): string {
       <div class="game-card-name">
         ${escapeHtml(t(m.name))}
         <span class="game-card-players">${escapeHtml(playerLabel)}</span>
+        ${langChipHTML(m)}
       </div>
       <div class="game-card-desc">${escapeHtml(t(m.description))}</div>
       <button type="button" class="help-btn" id="picked-help-btn">${icon('question', { size: 14, hue: '#2a9488' })}${t('도움말')}</button>

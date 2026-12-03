@@ -1,10 +1,11 @@
 import type { Screen } from '../core/screen';
 import { router } from '../core/screen';
-import { games } from '../games/registry';
+import { gamesForLang } from '../games/registry';
 import { escapeHtml, escapeAttr } from '../ui/escape';
 import { icon } from '../ui/icons';
 import { t } from '../core/i18n';
 import { showGameHelp } from '../ui/helpDialog';
+import { langChipHTML } from '../ui/langChip';
 import {
   buildPlayerFilterHTML, wirePlayerFilter, playableBy, type PlayerFilter,
   buildCategoryFilterHTML, wireCategoryFilter, inCategory, type CategoryFilter,
@@ -26,7 +27,8 @@ export function createGameListScreen(): Screen {
       let cat: CategoryFilter = null;
 
       const gridHTML = (n: PlayerFilter): string => {
-        const shown = games.filter((g) => playableBy(g.meta, n) && inCategory(g.meta, cat));
+        // 지금 언어로 못 하는 게임은 아예 안 보여준다
+        const shown = gamesForLang().filter((g) => playableBy(g.meta, n) && inCategory(g.meta, cat));
         if (shown.length === 0) {
           // 두 필터가 겹쳐 0개가 될 수 있어서 어느 조건 때문인지 같이 알려준다
           const why = [cat ? t(cat) : null, n === null ? null : t('{0}명', n)]
@@ -39,6 +41,7 @@ export function createGameListScreen(): Screen {
             <div class="game-card-name">
               ${escapeHtml(t(g.meta.name))}
               <span class="game-card-players">${playersBadge(g.meta.minPlayers, g.meta.maxPlayers)}</span>
+              ${langChipHTML(g.meta)}
             </div>
             <div class="game-card-desc">${escapeHtml(t(g.meta.description))}</div>
             <button type="button" class="help-btn" data-help="${escapeAttr(g.meta.id)}">${icon('question', { size: 14, hue: '#2a9488' })}${t('도움말')}</button>
@@ -74,7 +77,7 @@ export function createGameListScreen(): Screen {
       gridEl.addEventListener('click', (e) => {
         const id = (e.target as HTMLElement).closest<HTMLElement>('[data-help]')?.dataset['help'];
         if (!id) return;
-        const g = games.find((x) => x.meta.id === id);
+        const g = gamesForLang().find((x) => x.meta.id === id);
         if (g) showGameHelp(g.meta);
       });
 
