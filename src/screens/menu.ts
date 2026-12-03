@@ -16,6 +16,7 @@ import { showToast } from '../ui/toast';
 import { unseenEntries, takeShownFlag } from '../data/changelog';
 import { createChangelogScreen } from './changelog';
 import { sound } from '../core/sound';
+import { t } from '../core/i18n';
 
 /**
  * 메인 메뉴
@@ -31,7 +32,7 @@ export function createMenuScreen(): Screen {
       try {
         if (sessionStorage.getItem('hoax:staleReloaded') === '1') {
           sessionStorage.setItem('hoax:staleReloaded', 'told');
-          window.setTimeout(() => showToast('새 버전이 올라와서 새로고침했어요', { kind: 'info' }), 300);
+          window.setTimeout(() => showToast(t('새 버전이 올라와서 새로고침했어요'), { kind: 'info' }), 300);
         }
       } catch {
         /* 세션 저장소를 못 쓰면 안내만 못 하는 것뿐이라 무시 */
@@ -53,29 +54,29 @@ export function createMenuScreen(): Screen {
           <div class="logo pop-in">Hoax Minigames</div>
 
           <div class="menu-card menu-list stagger-in">
-            <button class="menu-profile" id="btn-nickname" title="닉네임 변경">
-              <span class="menu-profile-label">닉네임</span>
+            <button class="menu-profile" id="btn-nickname" title="${t('닉네임 변경')}">
+              <span class="menu-profile-label">${t('닉네임')}</span>
               <span class="menu-profile-name">${escapeHtml(nickname)}</span>
-              <span class="menu-profile-edit">변경</span>
+              <span class="menu-profile-edit">${t('변경')}</span>
             </button>
             <button class="btn btn-secondary btn-lg btn-block" id="btn-create-room">
-              ${icon('home-add', { size: 22, hue: HUE.create })}<span class="btn-label">방 만들기</span>
+              ${icon('home-add', { size: 22, hue: HUE.create })}<span class="btn-label">${t('방 만들기')}</span>
             </button>
             <button class="btn btn-secondary btn-block" id="btn-public-rooms">
-              ${icon('search', { size: 22, hue: HUE.find })}<span class="btn-label">방 찾기</span>
+              ${icon('search', { size: 22, hue: HUE.find })}<span class="btn-label">${t('방 찾기')}</span>
             </button>
             <button class="btn btn-secondary btn-block" id="btn-game-list">
-              ${icon('games', { size: 22, hue: HUE.games })}<span class="btn-label">게임 목록</span>
+              ${icon('games', { size: 22, hue: HUE.games })}<span class="btn-label">${t('게임 목록')}</span>
             </button>
             <button class="btn btn-secondary btn-block" id="btn-stats">
-              ${icon('chart', { size: 22, hue: HUE.stats })}<span class="btn-label">통계</span>
+              ${icon('chart', { size: 22, hue: HUE.stats })}<span class="btn-label">${t('통계')}</span>
             </button>
             <button class="btn btn-secondary btn-block" id="btn-changelog">
-              ${icon('list', { size: 22, hue: HUE.log })}<span class="btn-label">변경 로그</span>
-              ${hasNews ? '<span class="menu-news-dot" title="새 소식"></span>' : ''}
+              ${icon('list', { size: 22, hue: HUE.log })}<span class="btn-label">${t('변경 로그')}</span>
+              ${hasNews ? `<span class="menu-news-dot" title="${t('새 소식')}"></span>` : ''}
             </button>
             <button class="btn btn-secondary btn-block" id="btn-settings">
-              ${icon('settings', { size: 22, hue: HUE.settings })}<span class="btn-label">설정</span>
+              ${icon('settings', { size: 22, hue: HUE.settings })}<span class="btn-label">${t('설정')}</span>
             </button>
           </div>
         </div>

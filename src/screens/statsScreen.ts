@@ -4,6 +4,7 @@ import { storage, type GameStats } from '../core/storage';
 import { games } from '../games/registry';
 import { escapeHtml, escapeAttr } from '../ui/escape';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 import { showConfirm } from '../ui/confirm';
 
 /**
@@ -28,17 +29,17 @@ export function createStatsScreen(): Screen {
       }).join('');
 
       el.innerHTML = `
-        <button class="back-btn" id="back-btn" title="뒤로">←</button>
+        <button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>
 
         <div style="width: 100%; max-width: 720px;">
-          <div class="screen-title">${icon('chart', { size: 24, hue: '#2eb872' })} 전체 통계</div>
+          <div class="screen-title">${icon('chart', { size: 24, hue: '#2eb872' })} ${t('전체 통계')}</div>
 
           <div class="stats-grid">
             ${cardsHTML}
           </div>
 
           <div class="stats-footer">
-            <button class="btn btn-ghost" id="reset-btn">${icon('trash', { size: 16, hue: '#ad2f3c' })} 전체 초기화</button>
+            <button class="btn btn-ghost" id="reset-btn">${icon('trash', { size: 16, hue: '#ad2f3c' })} ${t('전체 초기화')}</button>
           </div>
         </div>
       `;
@@ -46,9 +47,9 @@ export function createStatsScreen(): Screen {
       el.querySelector('#back-btn')!.addEventListener('click', () => router.back());
       el.querySelector('#reset-btn')!.addEventListener('click', async () => {
         const ok = await showConfirm({
-          title: '전적을 초기화할까요?',
-          message: '모든 전적과 최고기록이 삭제돼요.\n되돌릴 수 없어요.',
-          confirmLabel: '초기화',
+          title: t('전적을 초기화할까요?'),
+          message: t('모든 전적과 최고기록이 삭제돼요.\n되돌릴 수 없어요.'),
+          confirmLabel: t('초기화'),
           danger: true,
         });
         if (!ok) return;
@@ -81,28 +82,28 @@ function buildStatCard(
 
   const body = hasPlays ? `
     <div class="stats-card-row">
-      <span class="stats-label">전적</span>
+      <span class="stats-label">${t('전적')}</span>
       <span class="stats-value">
-        <strong class="stats-wins">${stats.wins}승</strong>
-        · ${stats.losses}패
-        ${stats.draws > 0 ? `· ${stats.draws}무` : ''}
+        <strong class="stats-wins">${t('{0}승', stats.wins)}</strong>
+        · ${t('{0}패', stats.losses)}
+        ${stats.draws > 0 ? `· ${t('{0}무', stats.draws)}` : ''}
         ${winRate !== null ? `<span class="stats-winrate">(${winRate}%)</span>` : ''}
       </span>
     </div>
     <div class="stats-card-row">
-      <span class="stats-label">플레이</span>
-      <span class="stats-value">${stats.plays}번</span>
+      <span class="stats-label">${t('플레이')}</span>
+      <span class="stats-value">${t('{0}번', stats.plays)}</span>
     </div>
     ${recordsHTML}
   ` : `
-    <div class="stats-card-empty">아직 기록이 없어요</div>
+    <div class="stats-card-empty">${t('아직 기록이 없어요')}</div>
   `;
 
   return `
     <div class="stats-card">
       <div class="stats-card-header">
-        <img class="stats-card-thumb" src="${escapeAttr(thumbnail)}" alt="${escapeAttr(gameName)}" />
-        <div class="stats-card-name">${escapeHtml(gameName)}</div>
+        <img class="stats-card-thumb" src="${escapeAttr(thumbnail)}" alt="${escapeAttr(t(gameName))}" />
+        <div class="stats-card-name">${escapeHtml(t(gameName))}</div>
       </div>
       ${body}
     </div>
@@ -116,27 +117,27 @@ function renderBestRecords(gameId: string, best?: Record<string, number>): strin
   const items: Array<{ label: string; formatted: string }> = [];
   switch (gameId) {
     case 'battle-tetris':
-      if (best['linesCleared'] != null) items.push({ label: '최고 라인', formatted: `${best['linesCleared']}줄` });
-      if (best['tetrisCount'] != null)  items.push({ label: '최다 테트리스', formatted: `${best['tetrisCount']}회` });
-      if (best['maxCombo'] != null)     items.push({ label: '최대 콤보', formatted: `${best['maxCombo']}연속` });
+      if (best['linesCleared'] != null) items.push({ label: t('최고 라인'), formatted: `${best['linesCleared']}줄` });
+      if (best['tetrisCount'] != null)  items.push({ label: t('최다 테트리스'), formatted: `${best['tetrisCount']}회` });
+      if (best['maxCombo'] != null)     items.push({ label: t('최대 콤보'), formatted: `${best['maxCombo']}연속` });
       break;
     case 'apple-game':
-      if (best['score'] != null) items.push({ label: '최고 점수', formatted: `${best['score']}점` });
+      if (best['score'] != null) items.push({ label: t('최고 점수'), formatted: `${best['score']}점` });
       break;
     case 'ramen-shop':
-      if (best['bestEarnings'] != null) items.push({ label: '최고 매출', formatted: `${best['bestEarnings'].toLocaleString()}원` });
+      if (best['bestEarnings'] != null) items.push({ label: t('최고 매출'), formatted: `${best['bestEarnings'].toLocaleString()}원` });
       break;
     case 'reflex':
-      if (best['bestMs'] != null) items.push({ label: '최고 기록', formatted: `${best['bestMs']}ms` });
+      if (best['bestMs'] != null) items.push({ label: t('최고 기록'), formatted: `${best['bestMs']}ms` });
       break;
     case 'darts':
       // X01 모드는 승리 시 걸린 라운드 수 (적을수록 좋음)
-      if (best['bestX01_101_rounds'] != null) items.push({ label: '101 최소 라운드', formatted: `${best['bestX01_101_rounds']}R` });
-      if (best['bestX01_201_rounds'] != null) items.push({ label: '201 최소 라운드', formatted: `${best['bestX01_201_rounds']}R` });
-      if (best['bestX01_301_rounds'] != null) items.push({ label: '301 최소 라운드', formatted: `${best['bestX01_301_rounds']}R` });
-      if (best['bestCountupHigh']   != null) items.push({ label: 'Count-up 최고점', formatted: `${best['bestCountupHigh']}점` });
-      if (best['bestLowCountup']    != null) items.push({ label: 'Low Count-up 최저점', formatted: `${best['bestLowCountup']}점` });
-      if (best['bestCricketScore']  != null) items.push({ label: 'Cricket 최고점', formatted: `${best['bestCricketScore']}점` });
+      if (best['bestX01_101_rounds'] != null) items.push({ label: t('101 최소 라운드'), formatted: `${best['bestX01_101_rounds']}R` });
+      if (best['bestX01_201_rounds'] != null) items.push({ label: t('201 최소 라운드'), formatted: `${best['bestX01_201_rounds']}R` });
+      if (best['bestX01_301_rounds'] != null) items.push({ label: t('301 최소 라운드'), formatted: `${best['bestX01_301_rounds']}R` });
+      if (best['bestCountupHigh']   != null) items.push({ label: t('Count-up 최고점'), formatted: `${best['bestCountupHigh']}점` });
+      if (best['bestLowCountup']    != null) items.push({ label: t('Low Count-up 최저점'), formatted: `${best['bestLowCountup']}점` });
+      if (best['bestCricketScore']  != null) items.push({ label: t('Cricket 최고점'), formatted: `${best['bestCricketScore']}점` });
       break;
     // 에어하키/오목은 승/패만
   }

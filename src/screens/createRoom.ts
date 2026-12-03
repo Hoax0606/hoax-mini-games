@@ -4,6 +4,7 @@ import { GLOBAL_MAX_PLAYERS } from '../games/registry';
 import { HostSession, type PeerConnectError } from '../core/peer';
 import { createWaitingRoomAsHostScreen } from './waitingRoom';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 
 /**
  * 방 만들기 화면
@@ -27,13 +28,13 @@ export function createCreateRoomScreen(): Screen {
       const el = document.createElement('div');
       el.className = 'screen';
       el.innerHTML = `
-        <button class="back-btn" id="back-btn" title="뒤로">←</button>
+        <button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>
 
         <div class="card pop-in">
-          <div class="card-title">${icon('home-add', { size: 24, hue: '#2a9488' })} 방 만들기</div>
+          <div class="card-title">${icon('home-add', { size: 24, hue: '#2a9488' })} ${t('방 만들기')}</div>
 
           <div class="toggle-row">
-            <span class="toggle-label">${icon('lock', { size: 18, hue: '#9a86c0' })} 비공개방 (비밀번호)</span>
+            <span class="toggle-label">${icon('lock', { size: 18, hue: '#9a86c0' })} ${t('비공개방 (비밀번호)')}</span>
             <div class="toggle" id="private-toggle"></div>
           </div>
 
@@ -42,7 +43,7 @@ export function createCreateRoomScreen(): Screen {
               type="text"
               class="input"
               id="password-input"
-              placeholder="비밀번호 (4~12자)"
+              placeholder="${t('비밀번호 (4~12자)')}"
               maxlength="12"
               autocomplete="off"
             />
@@ -51,7 +52,7 @@ export function createCreateRoomScreen(): Screen {
           <div class="error-message" id="error-message"></div>
 
           <button class="btn btn-primary btn-lg btn-block" id="create-btn" style="margin-top: 20px;">
-            방 만들기
+            ${t('방 만들기')}
           </button>
         </div>
       `;
@@ -93,13 +94,13 @@ export function createCreateRoomScreen(): Screen {
         clearError();
 
         if (isPrivate && (password.length < 4 || password.length > 12)) {
-          showError('비밀번호는 4~12자로 입력해주세요');
+          showError(t('비밀번호는 4~12자로 입력해주세요'));
           passwordInput.focus();
           return;
         }
 
         createBtn.disabled = true;
-        createBtn.textContent = '방 만드는 중';
+        createBtn.textContent = t('방 만드는 중');
 
         try {
           const host = await HostSession.create();
@@ -126,7 +127,7 @@ export function createCreateRoomScreen(): Screen {
           if (disposed) return;
           showError(getErrorMessage(err as PeerConnectError));
           createBtn.disabled = false;
-          createBtn.textContent = '방 만들기';
+          createBtn.textContent = t('방 만들기');
         }
       });
 
@@ -145,12 +146,12 @@ export function createCreateRoomScreen(): Screen {
 function getErrorMessage(err: PeerConnectError): string {
   switch (err.kind) {
     case 'network':
-      return '네트워크 연결을 확인해주세요';
+      return t('네트워크 연결을 확인해주세요');
     case 'timeout':
-      return '응답 시간이 초과됐어요. 다시 시도해주세요';
+      return t('응답 시간이 초과됐어요. 다시 시도해주세요');
     case 'room_not_found':
-      return '방을 찾을 수 없어요';
+      return t('방을 찾을 수 없어요');
     default:
-      return err.detail || '알 수 없는 오류가 발생했어요';
+      return err.detail || t('알 수 없는 오류가 발생했어요');
   }
 }

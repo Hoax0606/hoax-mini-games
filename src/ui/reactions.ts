@@ -12,6 +12,7 @@
  */
 
 import { escapeHtml } from './escape';
+import { t } from '../core/i18n';
 
 export const REACTION_EMOJIS = [
   '👍', '👏', '🔥', '🎉', '💯', '✨', '🏆', '💪',
@@ -31,10 +32,10 @@ export type ReactionEmoji = typeof REACTION_EMOJIS[number];
 export function buildReactionBarHTML(): string {
   return `
     <div class="reaction-bar" data-reaction-bar>
-      <button class="reaction-toggle" data-reaction-toggle title="반응 보내기" aria-expanded="false">😊</button>
+      <button class="reaction-toggle" data-reaction-toggle title="${t('반응 보내기')}" aria-expanded="false">😊</button>
       <div class="reaction-picker">
         ${REACTION_EMOJIS.map((e) => `
-          <button class="reaction-btn" data-emoji="${e}" title="반응 ${e}">${e}</button>
+          <button class="reaction-btn" data-emoji="${e}" title="${t('반응 {0}', e)}">${e}</button>
         `).join('')}
       </div>
     </div>

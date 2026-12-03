@@ -15,6 +15,7 @@
  */
 
 import { escapeHtml } from './escape';
+import { t } from '../core/i18n';
 import { icon } from './icons';
 import { markChangelogSeen, KIND_LABEL, type ChangeEntry } from '../data/changelog';
 import { buildMiniGameCardHTML } from './gameCardMini';
@@ -27,25 +28,25 @@ export function showNewsPopup(entries: ChangeEntry[]): void {
   overlay.innerHTML = `
     <div class="confirm-card news-card" role="dialog" aria-modal="true">
       <div class="confirm-icon">${icon('bell', { size: 26, hue: '#ffb12e' })}</div>
-      <div class="confirm-title">새 소식</div>
+      <div class="confirm-title">${t('새 소식')}</div>
       <div class="news-body">
         ${entries.map((e) => `
           <div class="news-entry">
             <div class="news-entry-head">
-              <span class="news-kind k-${e.kind}">${KIND_LABEL[e.kind]}</span>
-              <span class="news-entry-title">${escapeHtml(e.title)}</span>
+              <span class="news-kind k-${e.kind}">${t(KIND_LABEL[e.kind])}</span>
+              <span class="news-entry-title">${escapeHtml(t(e.title))}</span>
             </div>
             ${e.gameId ? buildMiniGameCardHTML(e.gameId) : ''}
             <ul class="news-items">
-              ${e.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}
+              ${e.items.map((it) => `<li>${escapeHtml(t(it))}</li>`).join('')}
             </ul>
           </div>`).join('')}
       </div>
       <div class="news-foot">
-        <label class="news-never" title="다음 새 게임이나 버그 수정이 올라오기 전까지 안 보여요">
-          <input type="checkbox" id="news-never" /> 다시 보지 않기
+        <label class="news-never" title="${t('다음 새 게임이나 버그 수정이 올라오기 전까지 안 보여요')}">
+          <input type="checkbox" id="news-never" /> ${t('다시 보지 않기')}
         </label>
-        <button class="btn btn-primary" data-act="close">닫기</button>
+        <button class="btn btn-primary" data-act="close">${t('닫기')}</button>
       </div>
     </div>`;
 

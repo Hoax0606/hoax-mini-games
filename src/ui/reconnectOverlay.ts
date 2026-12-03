@@ -7,17 +7,21 @@
  *
  * body 에 단 하나만 존재(중복 호출 안전). 화면 전환과 무관하게 전역으로 뜬다.
  */
+import { t } from '../core/i18n';
+
 let overlayEl: HTMLDivElement | null = null;
 
-export function showReconnectOverlay(message = '연결이 불안정해요. 재연결 중'): void {
+export function showReconnectOverlay(message = ''): void {
   if (overlayEl) return;
+  // 기본 문구는 호출 시점에 번역한다 — 모듈 로드 때 굳히면 언어가 안 따라온다
+  const msg = message || t('연결이 불안정해요. 재연결 중');
   overlayEl = document.createElement('div');
   overlayEl.className = 'reconnect-overlay';
   overlayEl.innerHTML = `
     <div class="reconnect-box">
       <div class="reconnect-spinner"></div>
-      <div class="reconnect-msg">${message}</div>
-      <div class="reconnect-sub">잠깐만 기다려 주세요</div>
+      <div class="reconnect-msg">${msg}</div>
+      <div class="reconnect-sub">${t('잠깐만 기다려 주세요')}</div>
     </div>
   `;
   document.body.appendChild(overlayEl);

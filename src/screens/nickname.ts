@@ -3,6 +3,7 @@ import { router } from '../core/screen';
 import { storage } from '../core/storage';
 import { createMenuScreen } from './menu';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 
 /**
  * 닉네임 입력 화면
@@ -24,23 +25,23 @@ export function createNicknameScreen(options?: {
       const el = document.createElement('div');
       el.className = 'screen';
       el.innerHTML = `
-        ${backToMenu ? `<button class="back-btn" id="back-btn" title="뒤로">←</button>` : ''}
+        ${backToMenu ? `<button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>` : ''}
         <div class="card pop-in" style="min-width: 380px;">
-          <div class="card-title">${icon('pen', { size: 24, hue: '#ff9838' })} 닉네임을 알려주세요</div>
+          <div class="card-title">${icon('pen', { size: 24, hue: '#ff9838' })} ${t('닉네임을 알려주세요')}</div>
 
           <div class="form-group">
             <input
               type="text"
               class="input"
               id="nickname-input"
-              placeholder="예: 헨리"
+              placeholder="${t('예: 헨리')}"
               maxlength="12"
               autocomplete="off"
             />
           </div>
 
           <button class="btn btn-primary btn-block btn-lg" id="confirm-btn">
-            시작하기
+            ${t('시작하기')}
           </button>
         </div>
       `;

@@ -446,6 +446,13 @@ input {
   gap: 8px;
 }
 
+/* 언어 고르기 — 토글 행 오른쪽에 버튼 두 개가 나란히.
+   on/off 가 아니라 둘 중 하나라서 토글 스위치를 못 쓴다. */
+.lang-pick {
+  display: flex;
+  gap: 6px;
+}
+
 .toggle {
   position: relative;
   width: 48px;

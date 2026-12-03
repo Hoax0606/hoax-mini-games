@@ -1,0 +1,92 @@
+/**
+ * 아주 얇은 다국어 레이어.
+ *
+ * **키는 한국어 원문 자체다.** `t('방 만들기')` 로 쓰면 일본어 사전에서 찾아보고,
+ * 없으면 원문을 그대로 돌려준다. 키 이름을 따로 짓지 않는 데엔 이유가 있다 —
+ * 게임이 29개라 번역할 문구가 2천 개쯤 되는데 `lobby.createRoom` 같은 이름을
+ * 하나하나 붙이면 작업이 끝나지 않고 코드도 읽기 어려워진다. 원문을 키로 두면
+ * 코드만 봐도 무슨 말인지 바로 보이고, **번역이 빠져도 한국어로 나올 뿐 안 깨진다.**
+ * 그래서 게임을 한 번에 다 번역하지 않고 하나씩 옮겨갈 수 있다.
+ *
+ * 대신 원문을 고치면 그 줄의 번역이 끊긴다. `node tools/i18n.mjs` 로 사전에 없는
+ * 문구를 뽑아볼 수 있게 해뒀으니, 문구를 손봤으면 한 번 돌려볼 것.
+ *
+ * 값 끼워넣기는 `{0}`, `{1}` 로 한다. 어순이 언어마다 달라서 자리를 번호로
+ * 잡아야 번역문에서 순서를 바꿀 수 있다.
+ *   t('{0} 님이 {1}장 냈어요', nick, n)  →  '{0}さんが{1}枚出しました'
+ */
+
+export type Lang = 'ko' | 'ja';
+
+export const LANGS: Lang[] = ['ko', 'ja'];
+export const LANG_LABEL: Record<Lang, string> = { ko: '한국어', ja: '日本語' };
+
+const KEY = 'hoax:lang';
+
+let current: Lang = 'ko';
+let dict: Record<string, string> | null = null;
+
+function detect(): Lang {
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === 'ko' || saved === 'ja') return saved;
+  } catch {
+    /* 사생활 보호 모드 — 못 읽으면 브라우저 언어로 간다 */
+  }
+  // 처음 온 사람은 브라우저 언어대로. 일본 친구가 아무것도 안 눌러도 일본어로 뜬다
+  const nav = typeof navigator !== 'undefined' ? navigator.language : '';
+  return nav.toLowerCase().startsWith('ja') ? 'ja' : 'ko';
+}
+
+export function getLang(): Lang {
+  return current;
+}
+
+/**
+ * 부팅 때 딱 한 번. 첫 화면을 그리기 **전에** 끝나야 한다 —
+ * 사전이 늦게 오면 한국어로 한 번 그렸다가 바뀌는 게 보인다.
+ */
+export async function initI18n(): Promise<void> {
+  current = detect();
+  if (current === 'ja') {
+    try {
+      dict = (await import('../data/i18n/ja')).JA;
+    } catch {
+      // 사전을 못 받아도 한국어로는 멀쩡히 돌아간다. 화면이 안 뜨는 것보단 낫다
+      dict = null;
+    }
+  }
+  document.documentElement.lang = current;
+}
+
+/**
+ * 언어를 바꾸고 화면을 새로 불러온다.
+ *
+ * 살아 있는 화면을 통째로 다시 그리는 길은 일부러 안 만들었다. 게임 29개가
+ * 각자 DOM/Canvas 를 들고 있어서 다시 그리기를 지원하려면 게임마다 손을 봐야 하고,
+ * 그러면 어딘가는 반드시 옛 언어가 남는다. 새로 불러오면 그런 구멍이 없다.
+ */
+export function setLang(next: Lang): void {
+  if (next === current) return;
+  try {
+    localStorage.setItem(KEY, next);
+  } catch {
+    /* 못 저장하면 새로고침 후 원래 언어로 돌아간다 — 막을 방법이 없으니 그냥 둔다 */
+  }
+  location.reload();
+}
+
+/**
+ * 번역. 사전에 없으면 원문 그대로.
+ *
+ * 빈 문자열도 원문으로 되돌린다(`||`). 번역 도구가 아직 안 채운 칸을 `''` 로
+ * 만들어두기 때문에, 그걸 그대로 쓰면 화면에서 글자가 사라진다.
+ */
+export function t(ko: string, ...args: Array<string | number>): string {
+  const s = (dict && dict[ko]) || ko;
+  if (args.length === 0) return s;
+  return s.replace(/\{(\d+)\}/g, (whole, i: string) => {
+    const v = args[Number(i)];
+    return v === undefined ? whole : String(v);
+  });
+}

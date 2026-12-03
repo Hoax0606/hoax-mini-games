@@ -8,6 +8,7 @@ import {
 } from '../core/roomDirectory';
 import { escapeHtml, escapeAttr } from '../ui/escape';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 
 /**
  * 공개방 찾기 화면
@@ -26,13 +27,13 @@ export function createPublicRoomsScreen(): Screen {
       const el = document.createElement('div');
       el.className = 'screen screen-top';
       el.innerHTML = `
-        <button class="back-btn" id="back-btn" title="뒤로">←</button>
+        <button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>
 
         <div style="text-align: center; width: 100%; max-width: 880px;">
-          <div class="screen-title">${icon('search', { size: 24, hue: '#5b9dff' })} 방 찾기</div>
+          <div class="screen-title">${icon('search', { size: 24, hue: '#5b9dff' })} ${t('방 찾기')}</div>
 
           <div class="public-rooms-list" id="public-rooms-list">
-            <div class="public-rooms-empty">불러오는 중</div>
+            <div class="public-rooms-empty">${t('불러오는 중')}</div>
           </div>
         </div>
       `;
@@ -44,9 +45,9 @@ export function createPublicRoomsScreen(): Screen {
         listEl.innerHTML = `
           <div class="public-rooms-empty">
             <div style="margin-bottom: 8px;">${icon('settings', { size: 34, hue: '#9a86c0' })}</div>
-            <div>방 찾기 기능이 아직 설정 안 됐어요</div>
+            <div>${t('방 찾기 기능이 아직 설정 안 됐어요')}</div>
             <div class="public-rooms-empty-sub">
-              <code>src/core/firebase.config.ts</code> 에 Firebase 정보를 채워주세요.
+              <code>src/core/firebase.config.ts</code> ${t('에 Firebase 정보를 채워주세요.')}
             </div>
           </div>
         `;
@@ -74,8 +75,8 @@ function renderList(listEl: HTMLDivElement, rooms: PublicRoomEntry[]): void {
     listEl.innerHTML = `
       <div class="public-rooms-empty">
         <div style="margin-bottom: 8px;">${icon('inbox', { size: 34, hue: '#b89aff' })}</div>
-        <div>지금 열려있는 방이 없어요</div>
-        <div class="public-rooms-empty-sub">직접 방을 만들어보세요</div>
+        <div>${t('지금 열려있는 방이 없어요')}</div>
+        <div class="public-rooms-empty-sub">${t('직접 방을 만들어보세요')}</div>
       </div>
     `;
     return;
@@ -86,11 +87,11 @@ function renderList(listEl: HTMLDivElement, rooms: PublicRoomEntry[]): void {
       const isFull = r.playerCount >= r.maxPlayers;
       const inGame = r.status === 'playing';
       const statusBadge = inGame
-        ? `<span class="public-room-badge is-playing">${icon('games', { size: 14 })} 게임 중</span>`
-        : `<span class="public-room-badge is-waiting">${icon('clock', { size: 14 })} 대기 중</span>`;
+        ? `<span class="public-room-badge is-playing">${icon('games', { size: 14 })} ${t('게임 중')}</span>`
+        : `<span class="public-room-badge is-waiting">${icon('clock', { size: 14 })} ${t('대기 중')}</span>`;
       // 비공개방은 자물쇠 표시 — 클릭하면 비번 입력 화면으로 감.
       const lockBadge = r.isPrivate
-        ? `<span class="public-room-badge is-locked">${icon('lock', { size: 14 })} 비공개</span>`
+        ? `<span class="public-room-badge is-locked">${icon('lock', { size: 14 })} ${t('비공개')}</span>`
         : '';
       // 정원(활성+대기) 초과면 게임 중이든 대기든 못 들어감 → 흐림+비활성.
       //   (게임 중 방도 관전/대기 자리가 정원에 포함되어 꽉 차면 입장 불가)
@@ -100,11 +101,11 @@ function renderList(listEl: HTMLDivElement, rooms: PublicRoomEntry[]): void {
                 data-room-id="${escapeAttr(r.roomId)}"
                 data-private="${r.isPrivate ? '1' : '0'}"
                 ${blocked ? 'disabled' : ''}>
-          <div class="public-room-game-name">${escapeHtml(r.gameName)}</div>
+          <div class="public-room-game-name">${escapeHtml(t(r.gameName))}</div>
           <div class="public-room-meta-row">
             <span class="public-room-host">${escapeHtml(r.hostNickname)}</span>
             <span class="public-room-dot">·</span>
-            <span class="public-room-count">${r.playerCount} / ${r.maxPlayers}명</span>
+            <span class="public-room-count">${t('{0} / {1}명', r.playerCount, r.maxPlayers)}</span>
           </div>
           <div class="public-room-bottom-row">
             ${statusBadge}

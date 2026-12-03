@@ -1,6 +1,7 @@
 import { games, getGameById } from '../games/registry';
 import { GAME_CATEGORIES, type GameRoomOption, type GameCategory } from '../games/types';
 import { escapeHtml, escapeAttr } from './escape';
+import { t } from '../core/i18n';
 import { icon } from './icons';
 
 /**
@@ -56,7 +57,7 @@ const MAX_N = Math.max(...games.map((g) => g.meta.maxPlayers));
 
 /** 필터 값 → 버튼에 보일 글자 */
 function filterLabel(n: PlayerFilter): string {
-  return n === null ? '전체' : `${n}명`;
+  return n === null ? t('전체') : t('{0}명', n);
 }
 
 /**
@@ -72,14 +73,14 @@ export function buildPlayerFilterHTML(selected: PlayerFilter, nowN?: number): st
     const isNow = n !== null && n === nowN;
     return `<button type="button" class="pf-dd-item${n === selected ? ' is-on' : ''}" data-n="${n ?? ''}">
       <span>${filterLabel(n)}</span>
-      ${isNow ? '<em class="pf-now">지금 방 인원</em>' : ''}
+      ${isNow ? `<em class="pf-now">${t('지금 방 인원')}</em>` : ''}
     </button>`;
   });
   return `
     <div class="pf-dd">
       <button type="button" class="pf-dd-btn" aria-expanded="false" aria-haspopup="listbox">
         ${icon('users', { size: 14, hue: '#2a9488' })}
-        <span class="pf-dd-label">인원</span>
+        <span class="pf-dd-label">${t('인원')}</span>
         <b>${filterLabel(selected)}</b>
         <span class="pf-dd-caret" aria-hidden="true"></span>
       </button>
@@ -105,7 +106,7 @@ export function inCategory(meta: { categories: GameCategory[] }, c: CategoryFilt
  */
 export function buildCategoryFilterHTML(selected: CategoryFilter): string {
   const items = [null, ...GAME_CATEGORIES].map((c) => {
-    const label = c ?? '전체';
+    const label = c === null ? t('전체') : t(c);
     return `<button type="button" class="pf-dd-item${c === selected ? ' is-on' : ''}" data-cat="${escapeAttr(c ?? '')}">
       <span>${escapeHtml(label)}</span>
     </button>`;
@@ -114,8 +115,8 @@ export function buildCategoryFilterHTML(selected: CategoryFilter): string {
     <div class="pf-dd pf-dd-cat">
       <button type="button" class="pf-dd-btn" aria-expanded="false" aria-haspopup="listbox">
         ${icon('games', { size: 14, hue: '#2a9488' })}
-        <span class="pf-dd-label">분류</span>
-        <b>${escapeHtml(selected ?? '전체')}</b>
+        <span class="pf-dd-label">${t('분류')}</span>
+        <b>${escapeHtml(selected === null ? t('전체') : t(selected))}</b>
         <span class="pf-dd-caret" aria-hidden="true"></span>
       </button>
       <div class="pf-dd-menu" role="listbox" hidden>${items.join('')}</div>
@@ -204,25 +205,26 @@ export function buildGameTilesHTML(
   const shown = games.filter((g) => playableBy(g.meta, filter) && inCategory(g.meta, category));
   if (shown.length === 0) {
     // 두 필터가 겹쳐 0개가 될 수 있어서 어느 조건 때문인지 같이 알려준다
-    const why = [category, filter === null ? null : `${filter}명`].filter(Boolean).join(' · ');
-    return `<div class="pf-empty">${escapeHtml(why)} 조건에 맞는 게임이 없어요</div>`;
+    const why = [category ? t(category) : null, filter === null ? null : t('{0}명', filter)]
+      .filter(Boolean).join(' · ');
+    return `<div class="pf-empty">${t('{0} 조건에 맞는 게임이 없어요', why)}</div>`;
   }
   return shown.map((g) => {
     const overMax = playerCount > g.meta.maxPlayers;
     const underMin = enforceMin && playerCount < g.meta.minPlayers;
     const fits = !overMax && !underMin;
     const playerLabel = g.meta.minPlayers === g.meta.maxPlayers
-      ? `${g.meta.minPlayers}인 전용`
-      : `${g.meta.minPlayers}~${g.meta.maxPlayers}인`;
+      ? t('{0}인 전용', g.meta.minPlayers)
+      : t('{0}~{1}인', g.meta.minPlayers, g.meta.maxPlayers);
     const isCurrent = g.meta.id === currentGameId;
     // 썸네일 + 이름 + 인원 뱃지. 선택 표시는 ✓ 뱃지로만(텍스트 줄 추가 X → 카드 높이 균일).
     // 잠긴 게임만 '현재 N명' 사유를 한 줄 표시.
-    const note = fits ? '' : `현재 ${playerCount}명`;
+    const note = fits ? '' : t('현재 {0}명', playerCount);
     return `
       <button class="change-game-card${fits ? '' : ' is-disabled'}${isCurrent ? ' is-current' : ''}"
               data-game-id="${escapeAttr(g.meta.id)}" ${fits ? '' : 'disabled'}>
         <img class="change-game-card-thumb" src="${escapeAttr(g.meta.thumbnail)}" alt="" />
-        <div class="change-game-card-name">${escapeHtml(g.meta.name)}</div>
+        <div class="change-game-card-name">${escapeHtml(t(g.meta.name))}</div>
         <span class="change-game-card-players">${escapeHtml(playerLabel)}</span>
         ${note ? `<div class="change-game-card-meta">${escapeHtml(note)}</div>` : ''}
       </button>
@@ -239,20 +241,20 @@ export function buildGameTilesHTML(
  */
 export function buildPickedGameHTML(gameId: string): string {
   const g = games.find((x) => x.meta.id === gameId);
-  if (!g) return `<div class="pf-empty">방장이 게임을 고르는 중이에요</div>`;
+  if (!g) return `<div class="pf-empty">${t('방장이 게임을 고르는 중이에요')}</div>`;
   const m = g.meta;
   const playerLabel = m.minPlayers === m.maxPlayers
-    ? `${m.minPlayers}인 전용`
-    : `${m.minPlayers}~${m.maxPlayers}인`;
+    ? t('{0}인 전용', m.minPlayers)
+    : t('{0}~{1}인', m.minPlayers, m.maxPlayers);
   return `
     <div class="game-card is-static waiting-picked-card">
       <img class="game-card-thumb" src="${escapeAttr(m.thumbnail)}" alt="${escapeAttr(m.name)}" />
       <div class="game-card-name">
-        ${escapeHtml(m.name)}
+        ${escapeHtml(t(m.name))}
         <span class="game-card-players">${escapeHtml(playerLabel)}</span>
       </div>
-      <div class="game-card-desc">${escapeHtml(m.description)}</div>
-      <button type="button" class="help-btn" id="picked-help-btn">${icon('question', { size: 14, hue: '#2a9488' })}도움말</button>
+      <div class="game-card-desc">${escapeHtml(t(m.description))}</div>
+      <button type="button" class="help-btn" id="picked-help-btn">${icon('question', { size: 14, hue: '#2a9488' })}${t('도움말')}</button>
     </div>
   `;
 }
@@ -262,12 +264,12 @@ export function buildGameOptionsHTML(gameId: string, current?: Record<string, st
   const g = getGameById(gameId);
   // 게임 미선택 — 통일성 위해 박스는 항상 노출하고 안내만
   if (!g) {
-    return `<div class="change-game-no-options">게임을 먼저 골라주세요</div>`;
+    return `<div class="change-game-no-options">${t('게임을 먼저 골라주세요')}</div>`;
   }
   if (g.meta.roomOptions.length === 0) {
-    return `<div class="change-game-no-options">설정 없이 바로 시작할 수 있어요</div>`;
+    return `<div class="change-game-no-options">${t('설정 없이 바로 시작할 수 있어요')}</div>`;
   }
-  return `<div class="change-game-options-title">${icon('settings', { size: 15, hue: '#9a86c0' })} 게임 설정</div>${
+  return `<div class="change-game-options-title">${icon('settings', { size: 15, hue: '#9a86c0' })} ${t('게임 설정')}</div>${
     g.meta.roomOptions.map((opt) =>
       renderOption(opt, current?.[opt.key], g.meta.roomOptions, current ?? {})).join('')
   }`;
@@ -282,8 +284,8 @@ function buildOverlayHTML(o: GamePickerOptions, filter: PlayerFilter): string {
   return `
     <div class="change-game-overlay" id="change-game-overlay">
       <div class="change-game-card-wrap">
-        <div class="change-game-title">${escapeHtml(o.title ?? '게임 선택')}</div>
-        <div class="change-game-subtitle">${escapeHtml(o.subtitle ?? `현재 방 멤버 ${o.playerCount}명`)}</div>
+        <div class="change-game-title">${escapeHtml(o.title ?? t('게임 선택'))}</div>
+        <div class="change-game-subtitle">${escapeHtml(o.subtitle ?? t('현재 방 멤버 {0}명', o.playerCount))}</div>
 
         <div class="pf-wrap" id="change-game-filter">${buildPlayerFilterHTML(filter, o.playerCount)}</div>
 
@@ -292,8 +294,8 @@ function buildOverlayHTML(o: GamePickerOptions, filter: PlayerFilter): string {
         <div class="change-game-options" id="change-game-options"></div>
 
         <div class="change-game-actions">
-          <button class="btn btn-ghost" id="change-game-cancel-btn">취소</button>
-          <button class="btn btn-primary" id="change-game-start-btn" disabled>${escapeHtml(o.confirmLabel ?? '선택')}</button>
+          <button class="btn btn-ghost" id="change-game-cancel-btn">${t('취소')}</button>
+          <button class="btn btn-primary" id="change-game-start-btn" disabled>${escapeHtml(o.confirmLabel ?? t('선택'))}</button>
         </div>
       </div>
     </div>
@@ -356,11 +358,11 @@ function renderOption(
       : (choices[0]?.value ?? opt.defaultValue);
   return `
     <div class="form-group">
-      <label class="input-label">${escapeHtml(opt.label)}</label>
+      <label class="input-label">${escapeHtml(t(opt.label))}</label>
       <select class="select" id="opt-${escapeAttr(opt.key)}">
         ${choices.map((c) => `
           <option value="${escapeAttr(c.value)}"${c.value === chosen ? ' selected' : ''}>
-            ${escapeHtml(c.label)}
+            ${escapeHtml(t(c.label))}
           </option>
         `).join('')}
       </select>
@@ -408,7 +410,7 @@ export function openGamePickerOverlay(parent: HTMLElement, o: GamePickerOptions)
 
         if (game.meta.roomOptions.length > 0) {
           optsContainer.innerHTML = `
-            <div class="change-game-options-title">${icon('settings', { size: 15, hue: '#9a86c0' })} 게임 설정</div>
+            <div class="change-game-options-title">${icon('settings', { size: 15, hue: '#9a86c0' })} ${t('게임 설정')}</div>
             ${game.meta.roomOptions.map((o) =>
               renderOption(o, selectedOptions[o.key], game.meta.roomOptions, selectedOptions)).join('')}
           `;
@@ -417,7 +419,7 @@ export function openGamePickerOverlay(parent: HTMLElement, o: GamePickerOptions)
             sel?.addEventListener('change', () => { selectedOptions[opt.key] = sel.value; });
           }
         } else {
-          optsContainer.innerHTML = `<div class="change-game-no-options">설정 없이 바로 시작할 수 있어요</div>`;
+          optsContainer.innerHTML = `<div class="change-game-no-options">${t('설정 없이 바로 시작할 수 있어요')}</div>`;
         }
 
         startBtn.disabled = false;
@@ -444,7 +446,7 @@ export function openGamePickerOverlay(parent: HTMLElement, o: GamePickerOptions)
     } else {
       selectedGameId = null;
       selectedOptions = {};
-      optsContainer.innerHTML = `<div class="change-game-no-options">게임을 먼저 골라주세요</div>`;
+      optsContainer.innerHTML = `<div class="change-game-no-options">${t('게임을 먼저 골라주세요')}</div>`;
       startBtn.disabled = true;
     }
   };

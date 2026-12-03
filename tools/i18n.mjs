@@ -1,0 +1,147 @@
+/**
+ * 번역 보조 도구 — 의존성 없음, node 내장만 쓴다.
+ *
+ *   node tools/i18n.mjs          현황 (미번역 / 아직 t() 로 안 감싼 한국어)
+ *   node tools/i18n.mjs sync     t() 로 감싼 문구를 사전에 빈 칸으로 추가
+ *   node tools/i18n.mjs todo     아직 t() 로 안 감싼 한국어를 파일별로 출력
+ *
+ * 사전을 .ts 가 아니라 .json 으로 둔 건 이 도구 때문이다. 이 도구가 사전을
+ * 그대로 읽고 다시 쓸 수 있어야 손으로 옮겨 적는 일이 없다.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import url from 'node:url';
+
+const ROOT = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..');
+const SRC = path.join(ROOT, 'src');
+const DICT = path.join(SRC, 'data', 'i18n', 'ja.json');
+
+const HANGUL = /[가-힣]/;
+
+/** 소스에서 주석을 뺀 문자열 리터럴만 뽑는다 (한국어 주석이 많아서 정규식만으론 안 된다) */
+function literals(src) {
+  const out = [];
+  let i = 0, line = 1;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    if (c === '\n') { line++; i++; continue; }
+    if (c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (c === '/' && src[i + 1] === '*') {
+      i += 2;
+      while (i + 1 < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] === '\n') line++; i++; }
+      i += 2; continue;
+    }
+    if (c === '"' || c === "'") {
+      const q = c; let j = i + 1; let buf = '';
+      while (j < n && src[j] !== q) {
+        if (src[j] === '\\') { buf += src[j] + (src[j + 1] ?? ''); j += 2; continue; }
+        if (src[j] === '\n') break;
+        buf += src[j]; j++;
+      }
+      out.push({ line, text: buf, quote: q, at: i });
+      i = j + 1; continue;
+    }
+    if (c === '`') {
+      // 템플릿은 **`${}` 바깥의 글자만** 모은다. 안쪽은 식(expression)이라
+      // 거기 한국어가 있으면 이미 `${t('...')}` 로 감싼 것이고, 통째로 세면
+      // HTML 덩어리 하나가 통째로 "아직 안 감쌈" 으로 잡혀 잔량이 거짓으로 부푼다.
+      const start = line; let j = i + 1; let buf = ''; let depth = 0;
+      while (j < n) {
+        const ch = src[j];
+        if (ch === '\\') { if (depth === 0) buf += ch + (src[j + 1] ?? ''); j += 2; continue; }
+        if (ch === '`' && depth === 0) break;
+        if (ch === '$' && src[j + 1] === '{') { depth++; j += 2; continue; }
+        if (ch === '{' && depth > 0) { depth++; j++; continue; }
+        if (ch === '}' && depth > 0) { depth--; j++; continue; }
+        if (ch === '\n') line++;
+        if (depth === 0) buf += ch;
+        j++;
+      }
+      out.push({ line: start, text: buf, quote: '`', at: i });
+      i = j + 1; continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, out);
+    else if (/\.tsx?$/.test(e.name)) out.push(p);
+  }
+  return out;
+}
+
+/** t('...') 로 감싼 문구들 */
+function calls(src) {
+  const out = [];
+  const re = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    out.push(m[2].replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\n/g, '\n').replace(/\\\\/g, '\\'));
+  }
+  return out;
+}
+
+const files = walk(SRC);
+const used = new Set();
+const todo = new Map(); // file -> [{line, text}]
+
+for (const f of files) {
+  const src = fs.readFileSync(f, 'utf8');
+  const rel = path.relative(SRC, f).replace(/\\/g, '/');
+  // 사전과 i18n 모듈 자신은 세지 않는다 (주석 속 예시까지 잡힌다)
+  if (rel.startsWith('data/i18n/') || rel === 'core/i18n.ts') continue;
+  const wrapped = new Set(calls(src));
+  for (const k of wrapped) if (HANGUL.test(k)) used.add(k);
+  for (const lit of literals(src)) {
+    if (!HANGUL.test(lit.text)) continue;
+    if (wrapped.has(lit.text)) continue;      // 이미 t() 안
+    if (!todo.has(rel)) todo.set(rel, []);
+    todo.get(rel).push(lit);
+  }
+}
+
+const dict = fs.existsSync(DICT) ? JSON.parse(fs.readFileSync(DICT, 'utf8')) : {};
+const missing = [...used].filter((k) => !dict[k]);
+const stale = Object.keys(dict).filter((k) => !used.has(k));
+
+const cmd = process.argv[2] ?? 'status';
+
+if (cmd === 'sync') {
+  const next = {};
+  for (const k of [...used].sort()) next[k] = dict[k] ?? '';
+  // 아직 t() 로 안 감싼 곳에서 쓰일 수 있으니 기존 번역은 버리지 않는다
+  for (const k of Object.keys(dict)) if (!(k in next)) next[k] = dict[k];
+  fs.writeFileSync(DICT, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  console.log(`sync: ${Object.keys(next).length} keys (${missing.length} empty)`);
+} else if (cmd === 'todo') {
+  const filter = process.argv[3] ?? '';
+  const rows = [...todo.entries()]
+    .filter(([f]) => f.includes(filter))
+    .sort((a, b) => b[1].length - a[1].length);
+  for (const [f, list] of rows) {
+    console.log(`\n--- ${f} (${list.length})`);
+    for (const l of list) console.log(`  ${l.line}: ${l.text.replace(/\s+/g, ' ').slice(0, 100)}`);
+  }
+} else {
+  let left = 0;
+  for (const [, list] of todo) left += list.length;
+  console.log(`t() 적용됨      : ${used.size}`);
+  console.log(`사전 미번역     : ${missing.length}`);
+  console.log(`아직 안 감쌈    : ${left} (${todo.size} files)`);
+  if (stale.length) console.log(`안 쓰이는 번역  : ${stale.length}`);
+  if (missing.length) {
+    console.log('\n미번역 (앞 20개)');
+    for (const k of missing.slice(0, 20)) console.log('  ' + k.replace(/\s+/g, ' ').slice(0, 90));
+  }
+  const rows = [...todo.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 20);
+  if (rows.length) {
+    console.log('\n아직 안 감싼 파일 (상위 20)');
+    for (const [f, list] of rows) console.log(`  ${String(list.length).padStart(4)}  ${f}`);
+  }
+}

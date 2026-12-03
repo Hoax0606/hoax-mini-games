@@ -1,4 +1,5 @@
 import './ui/theme.css';
+import { initI18n } from './core/i18n';
 import { router } from './core/screen';
 import { installBackGuard } from './core/backGuard';
 import { storage } from './core/storage';
@@ -9,6 +10,10 @@ import { createJoinRoomScreen } from './screens/joinRoom';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app 요소를 찾을 수 없습니다');
+
+// 첫 화면을 그리기 전에 사전을 받아둔다. 늦으면 한국어로 한 번 그렸다가
+// 일본어로 바뀌는 게 눈에 보인다. (한국어면 아무것도 안 받고 바로 끝난다)
+await initI18n();
 
 router.mount(app);
 

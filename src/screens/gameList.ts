@@ -3,6 +3,7 @@ import { router } from '../core/screen';
 import { games } from '../games/registry';
 import { escapeHtml, escapeAttr } from '../ui/escape';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 import { showGameHelp } from '../ui/helpDialog';
 import {
   buildPlayerFilterHTML, wirePlayerFilter, playableBy, type PlayerFilter,
@@ -28,27 +29,28 @@ export function createGameListScreen(): Screen {
         const shown = games.filter((g) => playableBy(g.meta, n) && inCategory(g.meta, cat));
         if (shown.length === 0) {
           // 두 필터가 겹쳐 0개가 될 수 있어서 어느 조건 때문인지 같이 알려준다
-          const why = [cat, n === null ? null : `${n}명`].filter(Boolean).join(' · ');
-          return `<div class="pf-empty">${escapeHtml(why)} 조건에 맞는 게임이 없어요</div>`;
+          const why = [cat ? t(cat) : null, n === null ? null : t('{0}명', n)]
+            .filter(Boolean).join(' · ');
+          return `<div class="pf-empty">${t('{0} 조건에 맞는 게임이 없어요', why)}</div>`;
         }
         return shown.map(g => `
           <div class="game-card is-static">
-            <img class="game-card-thumb" src="${escapeAttr(g.meta.thumbnail)}" alt="${escapeAttr(g.meta.name)}" />
+            <img class="game-card-thumb" src="${escapeAttr(g.meta.thumbnail)}" alt="${escapeAttr(t(g.meta.name))}" />
             <div class="game-card-name">
-              ${escapeHtml(g.meta.name)}
+              ${escapeHtml(t(g.meta.name))}
               <span class="game-card-players">${playersBadge(g.meta.minPlayers, g.meta.maxPlayers)}</span>
             </div>
-            <div class="game-card-desc">${escapeHtml(g.meta.description)}</div>
-            <button type="button" class="help-btn" data-help="${escapeAttr(g.meta.id)}">${icon('question', { size: 14, hue: '#2a9488' })}도움말</button>
+            <div class="game-card-desc">${escapeHtml(t(g.meta.description))}</div>
+            <button type="button" class="help-btn" data-help="${escapeAttr(g.meta.id)}">${icon('question', { size: 14, hue: '#2a9488' })}${t('도움말')}</button>
           </div>
         `).join('');
       };
 
       el.innerHTML = `
-        <button class="back-btn" id="back-btn" title="뒤로">←</button>
+        <button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>
 
         <div style="text-align: center; width: 100%; max-width: 960px;">
-          <div class="screen-title">${icon('games', { size: 26, hue: '#a06bff' })} 게임 목록</div>
+          <div class="screen-title">${icon('games', { size: 26, hue: '#a06bff' })} ${t('게임 목록')}</div>
 
           <div class="pf-wrap" id="game-filter">${buildCategoryFilterHTML(cat)}${buildPlayerFilterHTML(filter)}</div>
 
@@ -84,7 +86,7 @@ export function createGameListScreen(): Screen {
 }
 
 function playersBadge(min: number, max: number): string {
-  if (min === max) return `${min}인 전용`;
-  return `${min}~${max}인`;
+  if (min === max) return t('{0}인 전용', min);
+  return t('{0}~{1}인', min, max);
 }
 

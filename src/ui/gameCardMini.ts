@@ -8,6 +8,7 @@
 
 import { getGameById } from '../games/registry';
 import { escapeHtml, escapeAttr } from './escape';
+import { t } from '../core/i18n';
 
 /** 등록 안 된 id 면 빈 문자열 — 게임이 지워져도 로그가 깨지진 않게 */
 export function buildMiniGameCardHTML(gameId: string): string {
@@ -15,15 +16,15 @@ export function buildMiniGameCardHTML(gameId: string): string {
   if (!entry) return '';
   const m = entry.meta;
   const players = m.minPlayers === m.maxPlayers
-    ? `${m.minPlayers}인 전용`
-    : `${m.minPlayers}~${m.maxPlayers}인`;
+    ? t('{0}인 전용', m.minPlayers)
+    : t('{0}~{1}인', m.minPlayers, m.maxPlayers);
 
   return `
     <div class="mini-game">
       <img class="mini-game-thumb" src="${escapeAttr(m.thumbnail)}" alt="" loading="lazy" />
       <div class="mini-game-info">
-        <div class="mini-game-name">${escapeHtml(m.name)}</div>
-        <div class="mini-game-meta">${escapeHtml(m.categories.join(' · '))} · ${players}</div>
+        <div class="mini-game-name">${escapeHtml(t(m.name))}</div>
+        <div class="mini-game-meta">${escapeHtml(m.categories.map((c) => t(c)).join(' · '))} · ${players}</div>
       </div>
     </div>`;
 }

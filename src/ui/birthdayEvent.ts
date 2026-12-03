@@ -8,6 +8,7 @@
  */
 
 import { escapeHtml } from './escape';
+import { t } from '../core/i18n';
 import { storage } from '../core/storage';
 import { sound } from '../core/sound';
 
@@ -118,7 +119,7 @@ export function showBirthdayEvent(opts: { title: string; sender: string; onClose
       <div class="birthday-emoji">🎉🎂🎉</div>
       <div class="birthday-title">${escapeHtml(opts.title)}</div>
       <div class="birthday-sender">${escapeHtml(opts.sender)}</div>
-      <button class="btn btn-primary" id="birthday-close" type="button">고마워! 🥳</button>
+      <button class="btn btn-primary" id="birthday-close" type="button">${t('고마워!')} 🥳</button>
     </div>
   `;
   document.body.appendChild(overlay);

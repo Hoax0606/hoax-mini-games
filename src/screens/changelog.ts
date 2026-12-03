@@ -13,6 +13,7 @@ import { router } from '../core/screen';
 import { CHANGELOG, KIND_LABEL, type ChangeEntry, type ChangeKind } from '../data/changelog';
 import { escapeHtml } from '../ui/escape';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 import { buildMiniGameCardHTML } from '../ui/gameCardMini';
 import { wireDropdown } from '../ui/gamePicker';
 
@@ -24,7 +25,7 @@ const KINDS: KindFilter[] = [null, 'game', 'feature', 'fix'];
 /** '2026-11-27' → { day: '11월 27일', year: '2026' } */
 function splitDate(iso: string): { day: string; year: string } {
   const [y, m, d] = iso.split('-');
-  return { day: `${Number(m)}월 ${Number(d)}일`, year: y ?? '' };
+  return { day: t('{0}월 {1}일', Number(m), Number(d)), year: y ?? '' };
 }
 
 /** 같은 날짜끼리 묶는다. 배열이 이미 최신순이라 순서는 그대로 쓰면 된다 */
@@ -43,7 +44,7 @@ function countOf(kind: KindFilter): number {
 }
 
 function labelOf(kind: KindFilter): string {
-  return kind === null ? '전체' : KIND_LABEL[kind];
+  return kind === null ? t('전체') : t(KIND_LABEL[kind]);
 }
 
 /** 게임 목록의 분류 필터와 같은 모양 (pf-dd). 옆에 개수를 붙여 뭐가 많은지 보이게 */
@@ -56,7 +57,7 @@ function buildKindFilterHTML(selected: KindFilter): string {
     <div class="pf-dd pf-dd-kind">
       <button type="button" class="pf-dd-btn" aria-expanded="false" aria-haspopup="listbox">
         ${icon('list', { size: 14, hue: '#2a9488' })}
-        <span class="pf-dd-label">종류</span>
+        <span class="pf-dd-label">${t('종류')}</span>
         <b>${labelOf(selected)}</b>
         <span class="pf-dd-caret" aria-hidden="true"></span>
       </button>
@@ -68,19 +69,19 @@ function buildEntryHTML(e: ChangeEntry): string {
   return `
     <div class="cl-entry">
       <div class="cl-entry-head">
-        <span class="news-kind k-${e.kind}">${KIND_LABEL[e.kind]}</span>
-        <span class="cl-entry-title">${escapeHtml(e.title)}</span>
+        <span class="news-kind k-${e.kind}">${t(KIND_LABEL[e.kind])}</span>
+        <span class="cl-entry-title">${escapeHtml(t(e.title))}</span>
       </div>
       ${e.gameId ? buildMiniGameCardHTML(e.gameId) : ''}
       <ul class="news-items">
-        ${e.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}
+        ${e.items.map((it) => `<li>${escapeHtml(t(it))}</li>`).join('')}
       </ul>
     </div>`;
 }
 
 function buildDaysHTML(kind: KindFilter): string {
   const entries = kind === null ? CHANGELOG : CHANGELOG.filter((e) => e.kind === kind);
-  if (entries.length === 0) return '<div class="cl-empty">해당하는 내역이 없어요</div>';
+  if (entries.length === 0) return `<div class="cl-empty">${t('해당하는 내역이 없어요')}</div>`;
   return groupByDate(entries).map(({ date, list }) => {
     const { day, year } = splitDate(date);
     return `
@@ -99,10 +100,10 @@ export function createChangelogScreen(): Screen {
       const el = document.createElement('div');
       el.className = 'screen';
       el.innerHTML = `
-        <button class="back-btn" id="back-btn" title="뒤로">←</button>
+        <button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>
 
         <div style="width: 100%; max-width: 680px;">
-          <div class="screen-title">${icon('list', { size: 24, hue: '#2a9488' })} 변경 로그</div>
+          <div class="screen-title">${icon('list', { size: 24, hue: '#2a9488' })} ${t('변경 로그')}</div>
 
           <div class="pf-wrap" id="cl-filter">${buildKindFilterHTML(kind)}</div>
 

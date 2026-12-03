@@ -6,6 +6,7 @@ import type { NetworkMessage } from '../games/types';
 import { createWaitingRoomAsGuestScreen } from './waitingRoom';
 import { createGameScreenAsGuestScreen } from './gameScreen';
 import { icon } from '../ui/icons';
+import { t } from '../core/i18n';
 
 /**
  * 방 참여 화면
@@ -57,34 +58,34 @@ export function createJoinRoomScreen(
 
       const codeFieldHTML = mode === 'manual' ? `
           <div class="form-group">
-            <label class="input-label">방 코드 (5자)</label>
+            <label class="input-label">${t('방 코드 (5자)')}</label>
             <input type="text" class="input room-code-input" id="code-input"
               placeholder="PK4M9" maxlength="5" autocomplete="off" autocapitalize="characters" />
           </div>` : '';
       const pwFieldHTML = `
           <div class="form-group" id="password-group" style="display: ${mode === 'password' ? 'block' : 'none'};">
-            <label class="input-label">${icon('lock', { size: 16, hue: '#9a86c0' })} 비밀번호</label>
+            <label class="input-label">${icon('lock', { size: 16, hue: '#9a86c0' })} ${t('비밀번호')}</label>
             <input type="text" class="input" id="password-input"
-              placeholder="비밀번호를 입력하세요" maxlength="12" autocomplete="off" />
+              placeholder="${t('비밀번호를 입력하세요')}" maxlength="12" autocomplete="off" />
           </div>`;
       const title = mode === 'auto'
-        ? `${icon('login', { size: 22, hue: '#5b9dff' })} 입장 중`
+        ? `${icon('login', { size: 22, hue: '#5b9dff' })} ${t('입장 중')}`
         : mode === 'password'
-          ? `${icon('lock', { size: 22, hue: '#9a86c0' })} 비밀방 입장`
-          : `${icon('login', { size: 22, hue: '#5b9dff' })} 방 참여하기`;
-      const subtitle = mode === 'auto' ? '방에 연결하고 있어요. 잠시만 기다려주세요.'
-        : mode === 'password' ? '이 방은 비밀번호가 필요해요.'
-          : '친구에게 받은 방 코드를 입력하세요';
+          ? `${icon('lock', { size: 22, hue: '#9a86c0' })} ${t('비밀방 입장')}`
+          : `${icon('login', { size: 22, hue: '#5b9dff' })} ${t('방 참여하기')}`;
+      const subtitle = mode === 'auto' ? t('방에 연결하고 있어요. 잠시만 기다려주세요.')
+        : mode === 'password' ? t('이 방은 비밀번호가 필요해요.')
+          : t('친구에게 받은 방 코드를 입력하세요');
       // 자동 입장 모드엔 버튼 없음(자동 연결). 그 외엔 참여/입장 버튼.
       const buttonHTML = mode === 'auto' ? '' : `
           <button class="btn btn-primary btn-lg btn-block" id="join-btn" style="margin-top: 20px;">
-            ${mode === 'password' ? '입장하기' : '참여하기'}
+            ${mode === 'password' ? t('입장하기') : t('참여하기')}
           </button>`;
 
       const el = document.createElement('div');
       el.className = 'screen';
       el.innerHTML = `
-        <button class="back-btn" id="back-btn" title="뒤로">←</button>
+        <button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>
 
         <div class="card pop-in" style="min-width: 420px;">
           <div class="card-title">${title}</div>
@@ -134,7 +135,7 @@ export function createJoinRoomScreen(
       const setBusy = (busy: boolean): void => {
         if (!joinBtn) return; // 자동 입장 모드엔 버튼이 없음
         joinBtn.disabled = busy;
-        joinBtn.textContent = busy ? '연결 중' : (mode === 'password' ? '입장하기' : '참여하기');
+        joinBtn.textContent = busy ? t('연결 중') : (mode === 'password' ? t('입장하기') : t('참여하기'));
       };
 
       const tryJoin = async (): Promise<void> => {
@@ -142,12 +143,12 @@ export function createJoinRoomScreen(
 
         // 입력 검증
         if (roomCode.length !== 5) {
-          showError('방 코드는 5자리예요');
+          showError(t('방 코드는 5자리예요'));
           codeInput?.focus();
           return;
         }
         if (needsPassword && (password.length < 4 || password.length > 12)) {
-          showError('비밀번호는 4~12자로 입력해주세요');
+          showError(t('비밀번호는 4~12자로 입력해주세요'));
           passwordInput.focus();
           return;
         }
@@ -186,7 +187,7 @@ export function createJoinRoomScreen(
           guest.close();
           pendingGuest = null;
           setBusy(false);
-          showError('호스트가 응답하지 않아요. 방 코드를 다시 확인해주세요');
+          showError(t('호스트가 응답하지 않아요. 방 코드를 다시 확인해주세요'));
           return;
         }
 
@@ -202,18 +203,18 @@ export function createJoinRoomScreen(
               setTimeout(() => passwordInput.focus(), 50);
               showError(
                 password
-                  ? '비밀번호가 틀렸어요'
-                  : '비공개방이에요. 비밀번호를 입력해주세요'
+                  ? t('비밀번호가 틀렸어요')
+                  : t('비공개방이에요. 비밀번호를 입력해주세요')
               );
               break;
             case 'room_full':
-              showError('방이 가득 찼어요');
+              showError(t('방이 가득 찼어요'));
               break;
             case 'game_in_progress':
-              showError('이미 게임이 진행 중이에요');
+              showError(t('이미 게임이 진행 중이에요'));
               break;
             case 'kicked':
-              showError('이 방에서 내보내졌어요. 다시 들어갈 수 없어요');
+              showError(t('이 방에서 내보내졌어요. 다시 들어갈 수 없어요'));
               break;
           }
           return;
@@ -312,12 +313,12 @@ function sendJoinRequestAndWait(
 function getErrorMessage(err: PeerConnectError): string {
   switch (err.kind) {
     case 'room_not_found':
-      return '방을 찾을 수 없어요. 방 코드를 다시 확인해주세요';
+      return t('방을 찾을 수 없어요. 방 코드를 다시 확인해주세요');
     case 'network':
-      return '네트워크 연결을 확인해주세요';
+      return t('네트워크 연결을 확인해주세요');
     case 'timeout':
-      return '응답 시간이 초과됐어요. 다시 시도해주세요';
+      return t('응답 시간이 초과됐어요. 다시 시도해주세요');
     default:
-      return err.detail || '알 수 없는 오류가 발생했어요';
+      return err.detail || t('알 수 없는 오류가 발생했어요');
   }
 }

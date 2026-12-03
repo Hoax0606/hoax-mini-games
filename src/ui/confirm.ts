@@ -15,6 +15,7 @@
 
 import { icon } from './icons';
 import { escapeHtml } from './escape';
+import { t } from '../core/i18n';
 
 interface ConfirmOpts {
   /** 본문. 줄바꿈(\n)은 그대로 반영된다 */
@@ -39,8 +40,8 @@ export function showConfirm(opts: ConfirmOpts): Promise<boolean> {
         ${opts.title ? `<div class="confirm-title">${escapeHtml(opts.title)}</div>` : ''}
         <div class="confirm-message">${escapeHtml(opts.message)}</div>
         <div class="confirm-actions">
-          <button class="btn btn-secondary" data-act="cancel">${escapeHtml(opts.cancelLabel ?? '취소')}</button>
-          <button class="btn ${opts.danger ? 'btn-danger' : 'btn-primary'}" data-act="ok">${escapeHtml(opts.confirmLabel ?? '확인')}</button>
+          <button class="btn btn-secondary" data-act="cancel">${escapeHtml(opts.cancelLabel ?? t('취소'))}</button>
+          <button class="btn ${opts.danger ? 'btn-danger' : 'btn-primary'}" data-act="ok">${escapeHtml(opts.confirmLabel ?? t('확인'))}</button>
         </div>
       </div>`;
 
