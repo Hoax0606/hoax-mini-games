@@ -14,7 +14,8 @@ import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
   buildDeck, shuffle, validateCommit, normalizeSet, handPenalty, START_HAND,
-  type Tile, type TileSet,
+  deriveSets, deriveGroups, placementError,
+  type Placed, type Tile,
 } from './rules';
 import { RummikubRenderer } from './render';
 import {
@@ -56,7 +57,7 @@ class RummikubModule implements GameModule {
   // --- 공개 상태 (게스트는 sync 로 통째 교체) ---
   private players: SyncPlayer[] = [];
   private turnPeerId: string | null = null;
-  private table: TileSet[] = [];
+  private board: Placed[] = [];
   private myHand: Tile[] = [];
   private poolLeft = 0;
   private turnDeadline = 0;
@@ -64,7 +65,7 @@ class RummikubModule implements GameModule {
 
   // --- 바닥 중계 (턴 중인 사람 → 나머지) ---
   private workTimer: number | null = null;
-  private pendingWork: TileSet[] | null = null;
+  private pendingWork: Placed[] | null = null;
   private lastWorkAt = 0;
 
   private lastHelloAt = 0;
@@ -87,9 +88,9 @@ class RummikubModule implements GameModule {
     this.turnLimitSec = parseTurnLimit(ctx.roomOptions['turnLimit']);
 
     this.renderer = new RummikubRenderer(ctx.canvas, {
-      onCommit: (table) => this.submitCommit(table),
+      onCommit: (board) => this.submitCommit(board),
       onDraw: () => this.submitDraw(),
-      onWorkChanged: (table) => this.queueWork(table),
+      onWorkChanged: (board) => this.queueWork(board),
     });
     sound.startBgm('menu');
 
@@ -144,7 +145,7 @@ class RummikubModule implements GameModule {
     this.renderer?.render({
       players: this.players,
       turnPeerId: this.turnPeerId,
-      table: this.table,
+      board: this.board,
       myHand: this.myHand,
       poolLeft: this.poolLeft,
       turnDeadline: this.turnDeadline,
@@ -163,19 +164,19 @@ class RummikubModule implements GameModule {
     return !this.isSpectator && this.turnPeerId === this.myPeerId;
   }
 
-  private submitCommit(table: TileSet[]): void {
+  private submitCommit(board: Placed[]): void {
     if (!this.isMyTurn()) return;
-    if (this.isHost) this.handleCommit(this.myPeerId, table);
-    else this.ctx.sendToPeer(encodeCommit(this.myPeerId, table));
+    if (this.isHost) this.handleCommit(this.myPeerId, board);
+    else this.ctx.sendToPeer(encodeCommit(this.myPeerId, board));
   }
 
   /**
    * 바닥이 바뀌었다 — 솎아내서 중계한다.
    * 마지막 상태를 놓치면 남 화면에 옛 모습이 남으니 꼬리(trailing)는 반드시 보낸다.
    */
-  private queueWork(table: TileSet[]): void {
+  private queueWork(board: Placed[]): void {
     if (this.ended || !this.isMyTurn()) return;
-    this.pendingWork = table;
+    this.pendingWork = board;
     if (this.workTimer !== null) return; // 이미 예약됨 — 그때 최신 걸로 나간다
     const wait = Math.max(0, WORK_THROTTLE_MS - (performance.now() - this.lastWorkAt));
     this.workTimer = window.setTimeout(() => {
@@ -189,15 +190,15 @@ class RummikubModule implements GameModule {
   }
 
   /** 호스트면 나머지 전원에게, 게스트면 호스트에게 (호스트가 다시 뿌린다) */
-  private pushWork(from: string, table: TileSet[]): void {
+  private pushWork(from: string, board: Placed[]): void {
     if (this.destroyed || !this.ctx) return;
     if (this.isHost) {
       for (const p of this.ctx.players) {
         if (p.peerId === from) continue;
-        this.ctx.sendToPeer(encodeWork(from, table), { target: p.peerId });
+        this.ctx.sendToPeer(encodeWork(from, board), { target: p.peerId });
       }
     } else {
-      this.ctx.sendToPeer(encodeWork(from, table));
+      this.ctx.sendToPeer(encodeWork(from, board));
     }
   }
 
@@ -219,23 +220,45 @@ class RummikubModule implements GameModule {
     this.turnDeadline = this.turnLimitSec > 0 ? Date.now() + this.turnLimitSec * 1000 : 0;
   }
 
-  private handleCommit(from: string, proposed: TileSet[]): void {
+  /** 퇴짜 — 나한테면 바로 띄우고, 게스트면 사유만 돌려준다 */
+  private reject(to: string, reason: string): void {
+    if (to === this.myPeerId) this.renderer?.showReject(reason);
+    else this.ctx.sendToPeer(encodeReject(reason), { target: to });
+  }
+
+  private handleCommit(from: string, proposed: Placed[]): void {
     if (this.ended || this.turnPeerId !== from) return;
     const seat = this.seats.find((s) => s.peerId === from);
     if (!seat) return;
 
-    const verdict = validateCommit(this.table, proposed, seat.hand, !seat.melded);
-    if (!verdict.ok) {
-      if (from === this.myPeerId) this.renderer?.showReject(verdict.reason);
-      else this.ctx.sendToPeer(encodeReject(verdict.reason), { target: from });
-      return;
+    // 보내온 타일의 **얼굴은 믿지 않는다**. id 만 받아서 내가 가진 실물로 바꿔 끼운다.
+    // 바닥에 있던 것 + 보낸 사람 손패 말고는 존재할 수 없는 id 다.
+    const known = new Map<number, Tile>();
+    for (const p of this.board) known.set(p.tile.id, p.tile);
+    for (const t of seat.hand) known.set(t.id, t);
+    const next: Placed[] = [];
+    for (const raw of proposed) {
+      const tile = raw && raw.tile ? known.get(raw.tile.id) : undefined;
+      if (!tile) { this.reject(from, '내 것이 아닌 타일이 올라갔어요'); return; }
+      next.push({ tile, row: raw.row, col: raw.col });
     }
+    const placeErr = placementError(next);
+    if (placeErr) { this.reject(from, placeErr); return; }
 
-    // 통과 — 손패에서 빼고 테이블을 보기 좋게 정리해서 확정
+    const verdict = validateCommit(deriveSets(this.board), deriveSets(next), seat.hand, !seat.melded);
+    if (!verdict.ok) { this.reject(from, verdict.reason); return; }
+
+    // 통과 — 손패에서 빼고, 조합 안 순서만 보기 좋게 다시 깔아 **같은 칸에** 내려놓는다.
+    // 자리를 건드리지 않는 게 중요하다. 확정할 때마다 판이 재배치되면
+    // 다음 사람이 보던 그림이 통째로 바뀌어 버린다.
     const used = new Set(verdict.usedTileIds);
     seat.hand = seat.hand.filter((t) => !used.has(t.id));
     seat.melded = true;
-    this.table = proposed.map((s) => normalizeSet(s));
+    this.board = deriveGroups(next).flatMap((g) => {
+      const head = g[0]!;
+      return normalizeSet(g.map((p) => p.tile))
+        .map((tile, i) => ({ tile, row: head.row, col: head.col + i }));
+    });
     this.passStreak = 0;
     sound.play('pop');
 
@@ -299,7 +322,7 @@ class RummikubModule implements GameModule {
         gone: this.gone.has(s.peerId),
       })),
       turnPeerId: this.turnPeerId,
-      table: this.table,
+      board: this.board,
       myHand: seat?.hand ?? [],
       poolLeft: this.pool.length,
       turnDeadline: this.turnDeadline,
@@ -369,7 +392,7 @@ class RummikubModule implements GameModule {
   private applySync(s: SyncPayload): void {
     this.players = s.players;
     this.turnPeerId = s.turnPeerId;
-    this.table = s.table;
+    this.board = s.board;
     this.myHand = s.myHand;
     this.poolLeft = s.poolLeft;
     this.turnDeadline = s.turnDeadline;
@@ -385,15 +408,15 @@ class RummikubModule implements GameModule {
       const hello = decodeHello(msg);
       if (hello) { this.broadcast(); return; }
       const c = decodeCommit(msg);
-      if (c) { this.handleCommit(c.from, c.table); return; }
+      if (c) { this.handleCommit(c.from, c.board); return; }
       const d = decodeDraw(msg);
       if (d) { this.handleDraw(d.from); return; }
       const w = decodeWork(msg);
       if (w) {
         // 지금 차례인 사람 것만 받는다. 검증은 안 한다 — 어차피 확정은 commit 이다
         if (w.from !== this.turnPeerId) return;
-        this.renderer?.applyPreview(w.table);
-        this.pushWork(w.from, w.table); // 나머지에게 중계
+        this.renderer?.applyPreview(w.board);
+        this.pushWork(w.from, w.board); // 나머지에게 중계
         return;
       }
       return;
@@ -402,7 +425,7 @@ class RummikubModule implements GameModule {
     const sync = decodeSync(msg);
     if (sync) { this.applySync(sync); return; }
     const w = decodeWork(msg);
-    if (w) { if (w.from !== this.myPeerId) this.renderer?.applyPreview(w.table); return; }
+    if (w) { if (w.from !== this.myPeerId) this.renderer?.applyPreview(w.board); return; }
     const reject = decodeReject(msg);
     if (reject) { this.renderer?.showReject(reject); return; }
     const end = decodeEnd(msg);

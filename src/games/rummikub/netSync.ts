@@ -1,7 +1,7 @@
 /**
  * 루미큐브 네트워크 프로토콜
  *
- * 게스트 → 호스트  rk:hello / rk:commit(테이블 제안) / rk:draw(한 장 가져오기)
+ * 게스트 → 호스트  rk:hello / rk:commit(판 제안) / rk:draw(한 장 가져오기)
  * 호스트 → 게스트  rk:sync / rk:reject(퇴짜 사유) / rk:end
  *
  * 턴 중의 조작은 `rk:work` 로 중계한다 — 남이 바닥을 어떻게 만지는지 같이 본다.
@@ -17,7 +17,7 @@
  */
 
 import type { GameMessage, GameResult } from '../types';
-import type { Tile, TileSet } from './rules';
+import type { Placed, Tile } from './rules';
 
 const T_HELLO = 'rk:hello';
 const T_SYNC = 'rk:sync';
@@ -42,8 +42,8 @@ export interface SyncPayload {
   players: SyncPlayer[];
   /** 지금 차례. 끝났으면 null */
   turnPeerId: string | null;
-  /** 테이블에 깔린 조합들 */
-  table: TileSet[];
+  /** 바닥 격자에 놓인 타일들 (붙어 있는 것끼리가 한 조합) */
+  board: Placed[];
   /** 받는 사람의 손패 (여기만 실물) */
   myHand: Tile[];
   /** 더미에 남은 장수 */
@@ -69,11 +69,11 @@ export function encodeSync(p: SyncPayload): GameMessage {
 export function decodeSync(msg: GameMessage): SyncPayload | null {
   if (msg.type !== T_SYNC) return null;
   const p = msg.payload as Partial<SyncPayload> | null;
-  if (!p || !Array.isArray(p.players) || !Array.isArray(p.table)) return null;
+  if (!p || !Array.isArray(p.players) || !Array.isArray(p.board)) return null;
   return {
     players: p.players as SyncPlayer[],
     turnPeerId: typeof p.turnPeerId === 'string' ? p.turnPeerId : null,
-    table: p.table as TileSet[],
+    board: p.board as Placed[],
     myHand: Array.isArray(p.myHand) ? (p.myHand as Tile[]) : [],
     poolLeft: typeof p.poolLeft === 'number' ? p.poolLeft : 0,
     turnDeadline: typeof p.turnDeadline === 'number' ? p.turnDeadline : 0,
@@ -81,29 +81,29 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
   };
 }
 
-/** 이 테이블로 턴을 끝내겠다 */
-export function encodeCommit(from: string, table: TileSet[]): GameMessage {
-  return { type: T_COMMIT, payload: { from, table } };
+/** 이 판으로 턴을 끝내겠다 */
+export function encodeCommit(from: string, board: Placed[]): GameMessage {
+  return { type: T_COMMIT, payload: { from, board } };
 }
-export function decodeCommit(msg: GameMessage): { from: string; table: TileSet[] } | null {
+export function decodeCommit(msg: GameMessage): { from: string; board: Placed[] } | null {
   if (msg.type !== T_COMMIT) return null;
-  const p = msg.payload as { from?: unknown; table?: unknown } | null;
-  if (!p || typeof p.from !== 'string' || !Array.isArray(p.table)) return null;
-  return { from: p.from, table: p.table as TileSet[] };
+  const p = msg.payload as { from?: unknown; board?: unknown } | null;
+  if (!p || typeof p.from !== 'string' || !Array.isArray(p.board)) return null;
+  return { from: p.from, board: p.board as Placed[] };
 }
 
 /**
  * 턴 중인 사람의 바닥 상태 (중간 과정). 보내는 쪽에서 솎아내고(throttle) 보낸다.
  * 게스트가 보내면 호스트가 나머지에게 중계한다.
  */
-export function encodeWork(from: string, table: TileSet[]): GameMessage {
-  return { type: T_WORK, payload: { from, table } };
+export function encodeWork(from: string, board: Placed[]): GameMessage {
+  return { type: T_WORK, payload: { from, board } };
 }
-export function decodeWork(msg: GameMessage): { from: string; table: TileSet[] } | null {
+export function decodeWork(msg: GameMessage): { from: string; board: Placed[] } | null {
   if (msg.type !== T_WORK) return null;
-  const p = msg.payload as { from?: unknown; table?: unknown } | null;
-  if (!p || typeof p.from !== 'string' || !Array.isArray(p.table)) return null;
-  return { from: p.from, table: p.table as TileSet[] };
+  const p = msg.payload as { from?: unknown; board?: unknown } | null;
+  if (!p || typeof p.from !== 'string' || !Array.isArray(p.board)) return null;
+  return { from: p.from, board: p.board as Placed[] };
 }
 
 /** 낼 게 없다 — 한 장 가져가고 턴 종료 */

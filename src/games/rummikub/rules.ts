@@ -159,6 +159,87 @@ export function validateTable(table: TileSet[]): boolean {
 }
 
 // ============================================
+// 판 (격자)
+// ============================================
+/**
+ * 바닥은 **격자판**이다. 조합을 상자에 담아 두는 게 아니라, 실물 루미큐브처럼
+ * 타일을 아무 칸에나 늘어놓고 **가로로 딱 붙은 것끼리가 한 조합**이 된다.
+ * 한 칸만 띄면 다른 조합이다.
+ *
+ * 이렇게 하면 "조합을 만든다" 는 조작이 따로 없다. 그냥 옮겨 놓으면 붙은 모양대로
+ * 조합이 생기고 깨진다 — 실물에서 하는 짓이 그대로 된다.
+ *
+ * 자리는 턴이 넘어가도 유지된다. 호스트가 확정할 때 조합 안 순서만 다시 깔고
+ * 같은 칸에 그대로 내려놓는다.
+ */
+/**
+ * 판 크기. 가로 24 × 세로 6 = 144칸.
+ * 106장이 전부 나와도 조합 사이 빈 칸까지 들어갈 만큼은 되면서,
+ * 1280×620 노트북에서 타일이 알아볼 수 있는 크기로 남는 선이다.
+ * 더 넓히면 타일이 작아지고, 더 좁히면 후반에 놓을 자리가 모자란다.
+ */
+export const BOARD_COLS = 24;
+export const BOARD_ROWS = 6;
+
+/** 격자 위의 타일 한 장 */
+export interface Placed {
+  tile: Tile;
+  row: number;
+  col: number;
+}
+
+/** (row,col) → 한 칸을 가리키는 키. 겹침 검사·빈칸 찾기에 쓴다 */
+export function cellKey(row: number, col: number): number {
+  return row * BOARD_COLS + col;
+}
+
+/**
+ * 붙어 있는 것끼리 묶는다. 같은 줄에서 col 이 1씩 이어지면 한 조합.
+ * 결과는 조합 안에서 **왼쪽부터** 정렬돼 있다 (= 사람이 보는 순서 그대로).
+ */
+export function deriveGroups(board: Placed[]): Placed[][] {
+  const rows = new Map<number, Placed[]>();
+  for (const p of board) {
+    const arr = rows.get(p.row);
+    if (arr) arr.push(p);
+    else rows.set(p.row, [p]);
+  }
+  const out: Placed[][] = [];
+  // 줄 번호 순으로 — 결과 순서가 매번 같아야 비교(tableKey)가 안정적이다
+  for (const row of [...rows.keys()].sort((a, b) => a - b)) {
+    const line = rows.get(row)!.slice().sort((a, b) => a.col - b.col);
+    let run: Placed[] = [];
+    for (const p of line) {
+      const prev = run[run.length - 1];
+      if (prev && p.col !== prev.col + 1) { out.push(run); run = []; }
+      run.push(p);
+    }
+    if (run.length > 0) out.push(run);
+  }
+  return out;
+}
+
+/** 조합만 (규칙 검사용) */
+export function deriveSets(board: Placed[]): TileSet[] {
+  return deriveGroups(board).map((g) => g.map((p) => p.tile));
+}
+
+/** 판 자체가 말이 되나 — 범위 밖이거나 한 칸에 두 장이면 안 된다. 문제없으면 null */
+export function placementError(board: Placed[]): string | null {
+  const seen = new Set<number>();
+  for (const p of board) {
+    if (!Number.isInteger(p.row) || !Number.isInteger(p.col)) return '타일 자리가 이상해요';
+    if (p.row < 0 || p.row >= BOARD_ROWS || p.col < 0 || p.col >= BOARD_COLS) {
+      return '판 밖에 놓인 타일이 있어요';
+    }
+    const k = cellKey(p.row, p.col);
+    if (seen.has(k)) return '같은 칸에 두 장이 겹쳐 있어요';
+    seen.add(k);
+  }
+  return null;
+}
+
+// ============================================
 // 커밋 검증 — 호스트가 턴 끝에 한 번 돌린다
 // ============================================
 
