@@ -15,6 +15,7 @@
 
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
+import { t } from '../../core/i18n';
 import {
   dealCards, setupFor, nightStepsForSetup, tallyVotes, resolveHunterDeaths, computeWin, teamOf,
   validateFreeSetup, ROLE_META, MIN_PLAYERS, CENTER_COUNT,
@@ -45,7 +46,7 @@ const DUMMY_DELAY_MS = 900;
 const MASK_MIN_MS = 2_500;
 const MASK_MAX_MS = 4_500;
 
-const DUMMY_CHATS = ['난 마을사람이야 ㅋㅋ', '음… 누가 수상한데', '난 아님 진짜로', '예언자 나와봐'];
+const DUMMY_CHATS = (): string[] => [t('난 마을사람이야 ㅋㅋ'), t('음… 누가 수상한데'), t('난 아님 진짜로'), t('예언자 나와봐')];
 
 class WerewolfModule implements GameModule {
   private ctx!: GameContext;
@@ -118,8 +119,8 @@ class WerewolfModule implements GameModule {
     this.renderer = new WerewolfRenderer(ctx.canvas, {
       onReady: () => this.doReady(),
       onNightAct: (a) => this.doNightAct(a),
-      onChat: (t) => this.doChat(t),
-      onVote: (t) => this.doVote(t),
+      onChat: (msg) => this.doChat(msg),
+      onVote: (target) => this.doVote(target),
       onSetupAdd: (r) => this.setupAdd(r),
       onSetupRemove: (r) => this.setupRemove(r),
       onSetupStart: () => this.setupStart(),
@@ -134,7 +135,7 @@ class WerewolfModule implements GameModule {
       // 솔로(AlphaTest) 프리뷰 — 최소 인원까지 더미로 채움 (자동 진행)
       let d = 1;
       while (players.length < MIN_PLAYERS) {
-        players.push({ peerId: `${DUMMY_PREFIX}${d}__`, nickname: `봇 ${String.fromCharCode(64 + d)}` });
+        players.push({ peerId: `${DUMMY_PREFIX}${d}__`, nickname: t('봇 {0}', String.fromCharCode(64 + d)) });
         d += 1;
       }
       this.pendingPlayers = players;
@@ -536,7 +537,7 @@ class WerewolfModule implements GameModule {
         const copied = this.deal.origRole[target]!; // 도플갱어가 맨 처음이라 target 의 최초 역할 = 현재 역할
         this.dgCopy[from] = copied;
         this.deal.curCard[from] = copied; // 복사 즉시 그 직업이 됨 (승패도 이 카드 기준)
-        this.hostSwapLog.push(`도플갱어가 ${this.nickOf(target)}의 직업(${ROLE_META[copied].name})을 복사했어요.`);
+        this.hostSwapLog.push(t('도플갱어가 {0}의 직업({1})을 복사했어요.', this.nickOf(target), t(ROLE_META[copied].name)));
         this.sendMemo(from, { kind: 'doppelCopied', target, role: copied });
         // 복사한 직업의 밤 행동을 "즉시" 수행. 정보/무행동 역할은 여기서 처리하고 확인 대기,
         // 행동 역할(예언자/강도/말썽쟁이/주정뱅이)은 후속 액션을 기다린다(stepChosen 안 잠금).
@@ -562,7 +563,7 @@ class WerewolfModule implements GameModule {
         if (this.actorsOf('wolf').length !== 1) return;
         const c = clampCenter(action.center);
         this.sendMemo(from, { kind: 'peeked', center: c, role: this.deal.center[c]! });
-        this.hostNightLog.push(`혼자인 늑대가 가운데 카드를 확인했어요.`);
+        this.hostNightLog.push(t('혼자인 늑대가 가운데 카드를 확인했어요.'));
         return;
       }
       case 'wolfConfirm':
@@ -573,9 +574,9 @@ class WerewolfModule implements GameModule {
       case 'seerPlayer': {
         if (this.stepChosen.has(from)) return;
         this.stepChosen.add(from);
-        const t = action.target;
-        if (this.deal.curCard[t]) this.sendMemo(from, { kind: 'seerPlayer', target: t, role: this.deal.curCard[t]! });
-        this.hostNightLog.push(`${this.nickOf(from)}(예언자)가 ${this.nickOf(t)}의 카드를 확인했어요.`);
+        const target = action.target;
+        if (this.deal.curCard[target]) this.sendMemo(from, { kind: 'seerPlayer', target: target, role: this.deal.curCard[target]! });
+        this.hostNightLog.push(t('{0}(예언자)가 {1}의 카드를 확인했어요.', this.nickOf(from), this.nickOf(target)));
         return; // 확인(skip) 기다림
       }
       case 'seerCenter': {
@@ -583,19 +584,19 @@ class WerewolfModule implements GameModule {
         this.stepChosen.add(from);
         const cs = action.centers.slice(0, 2).map(clampCenter);
         this.sendMemo(from, { kind: 'seerCenter', cards: cs.map((c) => ({ center: c, role: this.deal.center[c]! })) });
-        this.hostNightLog.push(`${this.nickOf(from)}(예언자)가 가운데 카드 2장을 확인했어요.`);
+        this.hostNightLog.push(t('{0}(예언자)가 가운데 카드 2장을 확인했어요.', this.nickOf(from)));
         return;
       }
       case 'robber': {
         if (this.stepChosen.has(from)) return;
         this.stepChosen.add(from);
-        const t = action.target;
+        const target = action.target;
         // 강도: 대상 카드와 내 카드를 맞바꾸고, 바뀐 내 카드 확인
         const mine = this.deal.curCard[from]!;
-        this.deal.curCard[from] = this.deal.curCard[t]!;
-        this.deal.curCard[t] = mine;
-        this.sendMemo(from, { kind: 'robbed', target: t, newRole: this.deal.curCard[from]! });
-        this.hostSwapLog.push(`${this.nickOf(from)}(강도)가 ${this.nickOf(t)}의 카드를 가져왔어요.`);
+        this.deal.curCard[from] = this.deal.curCard[target]!;
+        this.deal.curCard[target] = mine;
+        this.sendMemo(from, { kind: 'robbed', target: target, newRole: this.deal.curCard[from]! });
+        this.hostSwapLog.push(t('{0}(강도)가 {1}의 카드를 가져왔어요.', this.nickOf(from), this.nickOf(target)));
         return; // 확인 기다림
       }
       case 'troublemaker': {
@@ -606,7 +607,7 @@ class WerewolfModule implements GameModule {
           const tmp = this.deal.curCard[a]!;
           this.deal.curCard[a] = this.deal.curCard[b]!;
           this.deal.curCard[b] = tmp;
-          this.hostSwapLog.push(`말썽쟁이가 ${this.nickOf(a)} ↔ ${this.nickOf(b)}의 카드를 맞바꿨어요.`);
+          this.hostSwapLog.push(t('말썽쟁이가 {0} ↔ {1}의 카드를 맞바꿨어요.', this.nickOf(a), this.nickOf(b)));
         }
         this.markDone(from); // 눈 감고 하는 행동 — 즉시 완료
         return;
@@ -618,7 +619,7 @@ class WerewolfModule implements GameModule {
         const mine = this.deal.curCard[from]!;
         this.deal.curCard[from] = this.deal.center[c]!;
         this.deal.center[c] = mine;
-        this.hostSwapLog.push(`${this.nickOf(from)}(주정뱅이)가 가운데 카드와 자기 카드를 바꿨어요.`);
+        this.hostSwapLog.push(t('{0}(주정뱅이)가 가운데 카드와 자기 카드를 바꿨어요.', this.nickOf(from)));
         this.markDone(from);
         return;
       }
@@ -713,7 +714,7 @@ class WerewolfModule implements GameModule {
     const { winningTeam, winners } = computeWin(finalRoles, executed);
     // 사냥꾼 연쇄로 추가 처형이 있었으면 로그에 표시
     const extra = executed.filter((p) => !base.includes(p));
-    const hunterLog = extra.map((p) => `사냥꾼이 지목했던 ${this.nickOf(p)}도 함께 처형됐어요.`);
+    const hunterLog = extra.map((p) => t('사냥꾼이 지목했던 {0}도 함께 처형됐어요.', this.nickOf(p)));
 
     const reveal: RevealData = {
       finalRoles,
@@ -819,7 +820,7 @@ class WerewolfModule implements GameModule {
       const d = dummies[0];
       if (d && this.state.chatLog.length < 2) {
         const nm = this.state.players.find((p) => p.peerId === d)!.nickname;
-        this.relayChat(d, nm, pick(DUMMY_CHATS));
+        this.relayChat(d, nm, pick(DUMMY_CHATS()));
       }
     }
   }
@@ -876,7 +877,7 @@ class WerewolfModule implements GameModule {
   }
 
   private myNick(): string {
-    return this.ctx.players.find((p) => p.peerId === this.myPeerId)?.nickname ?? this.ctx.myNickname ?? '나';
+    return this.ctx.players.find((p) => p.peerId === this.myPeerId)?.nickname ?? this.ctx.myNickname ?? t('나');
   }
 
   /** peerId → 닉네임 (결과 로그용). */

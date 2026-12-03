@@ -89,7 +89,7 @@ function buildOptionSummary(gameId: string, roomOptions: Record<string, string>)
     .map((opt) => {
       const val = roomOptions[opt.key] ?? opt.defaultValue;
       const choice = opt.choices.find((c) => c.value === val);
-      return `${opt.label}: ${choice?.label ?? val}`;
+      return `${t(opt.label)}: ${choice ? t(choice.label) : val}`;
     })
     .join(' · ');
 }

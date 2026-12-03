@@ -15,6 +15,7 @@
  * (매 프레임 innerHTML 교체하면 버튼 클릭/채팅 입력 포커스가 날아가므로).
  */
 
+import { t } from '../../core/i18n';
 import type { PublicState, Role } from './rules';
 import { ROLE_META, teamOf, nightStepsForSetup, setupFor, validateFreeSetup } from './rules';
 import type { NightAction, NightInfo } from './netSync';
@@ -328,7 +329,7 @@ export class WerewolfRenderer {
       <div class="ww-top">
         <span class="ww-phase" id="ww-phase"></span>
         <span class="ww-timer" id="ww-timer" hidden></span>
-        <button class="ww-help-btn" id="ww-help" title="도움말">?</button>
+        <button class="ww-help-btn" id="ww-help" title="${t('도움말')}">?</button>
       </div>
       <div class="ww-steps" id="ww-steps"></div>
       <div class="ww-grid">
@@ -372,25 +373,25 @@ export class WerewolfRenderer {
     const rolesHtml = (Object.keys(ROLE_META) as Role[])
       .filter((r) => counts.has(r))
       .map((r) => {
-        const t = teamOf(r);
+        const team = teamOf(r);
         const c = counts.get(r)!;
         return `<div class="ww-help-role"><div class="ic">${ROLE_SVG[r]}</div>` +
-          `<div class="info"><div class="rn">${ROLE_META[r].name}${c > 1 ? `<span class="cnt">×${c}</span>` : ''}</div>` +
-          `<div class="ra">${ROLE_META[r].ability}</div></div>` +
-          `<span class="team ${t}">${t === 'wolf' ? '늑대' : t === 'tanner' ? '단독' : '시민'}</span></div>`;
+          `<div class="info"><div class="rn">${t(ROLE_META[r].name)}${c > 1 ? `<span class="cnt">×${c}</span>` : ''}</div>` +
+          `<div class="ra">${t(ROLE_META[r].ability)}</div></div>` +
+          `<span class="team ${team}">${team === 'wolf' ? t('늑대') : team === 'tanner' ? t('단독') : t('시민')}</span></div>`;
       }).join('');
-    this.helpEl.innerHTML = `<h3>🌙 게임 방법</h3>
-      <h4>진행 순서</h4>
-      <ol><li>역할 배정 — 각자 자기 카드를 확인해요.</li>
-      <li>밤 — 역할 순서대로 비밀 능력을 써요. (누가 무슨 역할인지는 공개되지 않아요.)</li>
-      <li>낮 토론 — 채팅으로 서로 추리하고 블러핑해요.</li>
-      <li>투표 — 가장 의심스러운 사람을 지목해요.</li>
-      <li>결과 — 처형된 사람과 모두의 카드가 공개돼요.</li></ol>
-      <h4>승패</h4>
-      <div class="win">처형된 사람 중 <b>늑대가 있으면 시민 팀 승</b> · <b>시민만 처형되면 늑대 팀 승</b> · 아무도 처형되지 않으면 플레이어 중 늑대가 없을 때만 시민 팀 승.</div>
-      <h4>이 게임의 역할 · ${this.lastPlayerCount}인 (카드 ${setup.length}장, 가운데 3장 포함)</h4>
+    this.helpEl.innerHTML = `<h3>${t('🌙 게임 방법')}</h3>
+      <h4>${t('진행 순서')}</h4>
+      <ol><li>${t('역할 배정 — 각자 자기 카드를 확인해요.')}</li>
+      <li>${t('밤 — 역할 순서대로 비밀 능력을 써요. (누가 무슨 역할인지는 공개되지 않아요.)')}</li>
+      <li>${t('낮 토론 — 채팅으로 서로 추리하고 블러핑해요.')}</li>
+      <li>${t('투표 — 가장 의심스러운 사람을 지목해요.')}</li>
+      <li>${t('결과 — 처형된 사람과 모두의 카드가 공개돼요.')}</li></ol>
+      <h4>${t('승패')}</h4>
+      <div class="win">${t('처형된 사람 중')} <b>${t('늑대가 있으면 시민 팀 승')}</b> · <b>${t('시민만 처형되면 늑대 팀 승')}</b> ${t('· 아무도 처형되지 않으면 플레이어 중 늑대가 없을 때만 시민 팀 승.')}</div>
+      <h4>${t('이 게임의 역할 · {0}인 (카드 {1}장, 가운데 3장 포함)', this.lastPlayerCount, setup.length)}</h4>
       <div class="ww-help-roles">${rolesHtml}</div>
-      <button class="ww-btn ghost ww-help-close" id="ww-help-close">닫기</button>`;
+      <button class="ww-btn ghost ww-help-close" id="ww-help-close">${t('닫기')}</button>`;
     this.helpEl.querySelector<HTMLButtonElement>('#ww-help-close')!
       .addEventListener('click', () => { this.helpEl.hidden = true; });
     this.helpEl.hidden = false;
@@ -422,10 +423,10 @@ export class WerewolfRenderer {
   private renderTop(rs: WwRenderState): void {
     const s = rs.state;
     let label = '';
-    if (s.phase === 'deal') label = '역할 배정';
-    else if (s.phase === 'night') label = `<span class="r">밤</span> · ${s.nightRole ? ROLE_META[s.nightRole].name : ''} 차례`;
-    else if (s.phase === 'day') label = '낮 · 토론';
-    else if (s.phase === 'vote') label = '투표 · 처형할 사람을 지목';
+    if (s.phase === 'deal') label = t('역할 배정');
+    else if (s.phase === 'night') label = `<span class="r">${t('밤')}</span> · ${t('{0} 차례', s.nightRole ? t(ROLE_META[s.nightRole].name) : '')}`;
+    else if (s.phase === 'day') label = t('낮 · 토론');
+    else if (s.phase === 'vote') label = t('투표 · 처형할 사람을 지목');
     this.phaseEl.innerHTML = label;
 
     const secs = rs.remainMs > 0 ? Math.ceil(rs.remainMs / 1000) : 0;
@@ -444,7 +445,7 @@ export class WerewolfRenderer {
     const steps = nightStepsForSetup(setupFor(s.players.length));
     this.stepsEl.innerHTML = steps.map((r, i) => {
       const cls = i + 1 < s.nightStep ? 'done' : (i + 1 === s.nightStep ? 'now' : '');
-      return `<span class="st ${cls}" title="${ROLE_META[r].name}">${ROLE_SVG[r]}</span>`;
+      return `<span class="st ${cls}" title="${t(ROLE_META[r].name)}">${ROLE_SVG[r]}</span>`;
     }).join('');
   }
 
@@ -453,7 +454,7 @@ export class WerewolfRenderer {
     this.playersEl.innerHTML = s.players.map((p) => {
       const me = p.peerId === rs.myPeerId;
       return `<div class="ww-prow ${me ? 'me' : ''}"><span class="dot"></span>` +
-        `<span class="nm">${esc(p.nickname)}${me ? ' (나)' : ''}</span></div>`;
+        `<span class="nm">${esc(p.nickname)}${me ? t(' (나)') : ''}</span></div>`;
     }).join('');
   }
 
@@ -468,46 +469,46 @@ export class WerewolfRenderer {
       else if (m.kind === 'doppelCopied') known = m.role;
     }
     const changed = known !== orig;
-    const t = teamOf(known);
+    const team = teamOf(known);
     this.mycardEl.hidden = false;
-    this.mycardEl.className = `ww-mycard ${t}`;
+    this.mycardEl.className = `ww-mycard ${team}`;
     this.mycardEl.innerHTML =
       `<span class="ic">${ROLE_SVG[known]}</span>` +
-      `<div><div><span class="nm">${ROLE_META[known].name}</span>` +
-      `<span class="tm ${t}">${t === 'wolf' ? '늑대' : t === 'tanner' ? '단독' : '시민'}</span></div>` +
-      `<div class="ab">${changed ? `지금 내 카드 · 처음: ${ROLE_META[orig].name}` : '처음 받은 카드'}</div></div>`;
+      `<div><div><span class="nm">${t(ROLE_META[known].name)}</span>` +
+      `<span class="tm ${team}">${team === 'wolf' ? t('늑대') : team === 'tanner' ? t('단독') : t('시민')}</span></div>` +
+      `<div class="ab">${changed ? t('지금 내 카드 · 처음: {0}', t(ROLE_META[orig].name)) : t('처음 받은 카드')}</div></div>`;
   }
 
   private renderMemo(rs: WwRenderState): void {
     if (rs.isSpectator || rs.memos.length === 0) { this.memoEl.hidden = true; return; }
     this.memoEl.hidden = false;
     const lines = rs.memos.map((m) => `<div class="m">${this.memoText(m, rs)}</div>`).join('');
-    this.memoEl.innerHTML = `<h4>밤에 알게 된 것</h4>${lines}`;
+    this.memoEl.innerHTML = `<h4>${t('밤에 알게 된 것')}</h4>${lines}`;
   }
 
   private memoText(m: NightInfo, rs: WwRenderState): string {
     const nick = (pid: string): string => rs.state.players.find((p) => p.peerId === pid)?.nickname ?? '?';
-    const rn = (r: Role): string => `<b>${ROLE_META[r].name}</b>`;
+    const rn = (r: Role): string => `<b>${t(ROLE_META[r].name)}</b>`;
     switch (m.kind) {
       case 'wolves':
-        if (m.solo) return '늑대는 나 혼자였어요. 가운데 카드를 하나 엿봤죠.';
-        return `동료 늑대: <b>${m.peerIds.map(nick).join(', ')}</b>`;
+        if (m.solo) return t('늑대는 나 혼자였어요. 가운데 카드를 하나 엿봤죠.');
+        return t('동료 늑대: <b>{0}</b>', m.peerIds.map(nick).join(', '));
       case 'peeked':
-        return `가운데 ${m.center + 1}번 카드는 ${rn(m.role)}`;
+        return t('가운데 {0}번 카드는 {1}', m.center + 1, rn(m.role));
       case 'seerPlayer':
-        return `${esc(nick(m.target))}의 카드는 ${rn(m.role)}`;
+        return t('{0}의 카드는 {1}', esc(nick(m.target)), rn(m.role));
       case 'seerCenter':
-        return '가운데 ' + m.cards.map((c) => `${c.center + 1}번=${ROLE_META[c.role].name}`).join(', ');
+        return t('가운데 ') + m.cards.map((c) => t('{0}번={1}', c.center + 1, t(ROLE_META[c.role].name))).join(', ');
       case 'robbed':
-        return `${esc(nick(m.target))}의 카드를 뺏어왔어요 → 이제 내 카드는 ${rn(m.newRole)}`;
+        return t('{0}의 카드를 뺏어왔어요 → 이제 내 카드는 {1}', esc(nick(m.target)), rn(m.newRole));
       case 'insomniac':
-        return `밤이 끝난 지금 내 카드는 ${rn(m.role)}`;
+        return t('밤이 끝난 지금 내 카드는 {0}', rn(m.role));
       case 'minionWolves':
-        return m.peerIds.length ? `늑대: <b>${m.peerIds.map(nick).join(', ')}</b>` : '플레이어 중엔 늑대가 없어요 (가운데에만).';
+        return m.peerIds.length ? t('늑대: <b>{0}</b>', m.peerIds.map(nick).join(', ')) : t('플레이어 중엔 늑대가 없어요 (가운데에만).');
       case 'masons':
-        return m.solo ? '나 혼자 메이슨이에요.' : `동료 메이슨: <b>${m.peerIds.map(nick).join(', ')}</b>`;
+        return m.solo ? t('나 혼자 메이슨이에요.') : t('동료 메이슨: <b>{0}</b>', m.peerIds.map(nick).join(', '));
       case 'doppelCopied':
-        return `${esc(nick(m.target))}의 직업을 복사 → 이제 나는 ${rn(m.role)}`;
+        return t('{0}의 직업을 복사 → 이제 나는 {1}', esc(nick(m.target)), rn(m.role));
     }
   }
 
@@ -526,7 +527,7 @@ export class WerewolfRenderer {
     if (key === this.stageKey) return;
     this.stageKey = key;
 
-    if (rs.isSpectator) { this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">👁️</div><div class="big">관전 중</div><div>플레이어들의 밤과 낮을 지켜봐요</div></div>`; return; }
+    if (rs.isSpectator) { this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">👁️</div><div class="big">${t('관전 중')}</div><div>${t('플레이어들의 밤과 낮을 지켜봐요')}</div></div>`; return; }
 
     switch (rs.state.phase) {
       case 'setup': this.buildSetup(rs); break;
@@ -561,7 +562,7 @@ export class WerewolfRenderer {
   private buildSetup(rs: WwRenderState): void {
     const s = rs.state;
     if (!rs.isHost) {
-      this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">🎴</div><div class="big">방장이 직업을 고르는 중…</div><div>잠시만 기다려요</div></div>`;
+      this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">🎴</div><div class="big">${t('방장이 직업을 고르는 중…')}</div><div>${t('잠시만 기다려요')}</div></div>`;
       return;
     }
     const need = s.players.length + 3;
@@ -571,11 +572,11 @@ export class WerewolfRenderer {
     const check = validateFreeSetup(s.setup, s.players.length);
     const rows = WerewolfRenderer.PICK_ROLES.map((r) => {
       const c = counts.get(r) ?? 0;
-      const t = teamOf(r);
-      const teamTxt = t === 'wolf' ? '늑대' : t === 'tanner' ? '단독' : '시민';
+      const team = teamOf(r);
+      const teamTxt = team === 'wolf' ? t('늑대') : team === 'tanner' ? t('단독') : t('시민');
       const addDisabled = total >= need || (r !== 'wolf' && c >= 1);
       return `<div class="ww-set-row"><span class="ic">${ROLE_SVG[r]}</span>` +
-        `<span class="nm">${ROLE_META[r].name}<span class="tm2 ${t}">${teamTxt}</span></span>` +
+        `<span class="nm">${t(ROLE_META[r].name)}<span class="tm2 ${team}">${teamTxt}</span></span>` +
         `<span class="ctl"><button class="ww-set-btn" data-rem="${r}" ${c <= 0 ? 'disabled' : ''}>−</button>` +
         `<span class="cnt">${c}</span>` +
         `<button class="ww-set-btn" data-add="${r}" ${addDisabled ? 'disabled' : ''}>＋</button></span></div>`;
@@ -585,12 +586,12 @@ export class WerewolfRenderer {
       ...check.warnings.map((w) => `<div class="ww-set-warn">⚠ ${esc(w)}</div>`),
     ].join('');
     this.stageEl.innerHTML = `<div class="ww-setup">` +
-      `<div class="ww-stage-title">직업 구성 · 랜덤 모드</div>` +
-      `<div class="ww-set-count ${total === need ? 'ok' : 'bad'}">${total} / ${need}장 · 플레이어 ${s.players.length} + 가운데 3</div>` +
-      `<div class="ww-set-sub">늑대만 여러 장, 나머지는 각 1장</div>` +
+      `<div class="ww-stage-title">${t('직업 구성 · 랜덤 모드')}</div>` +
+      `<div class="ww-set-count ${total === need ? 'ok' : 'bad'}">${t('{0} / {1}장 · 플레이어 {2} + 가운데 3', total, need, s.players.length)}</div>` +
+      `<div class="ww-set-sub">${t('늑대만 여러 장, 나머지는 각 1장')}</div>` +
       `<div class="ww-set-list">${rows}</div>` +
       (msgs ? `<div class="ww-set-msgs">${msgs}</div>` : '') +
-      `<button class="ww-btn ww-set-start" id="ww-set-start" ${check.ok ? '' : 'disabled'}>이 구성으로 시작</button></div>`;
+      `<button class="ww-btn ww-set-start" id="ww-set-start" ${check.ok ? '' : 'disabled'}>${t('이 구성으로 시작')}</button></div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) =>
       b.addEventListener('click', () => this.cb.onSetupAdd(b.dataset.add as Role)));
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-rem]').forEach((b) =>
@@ -604,19 +605,19 @@ export class WerewolfRenderer {
     const s = rs.state;
     if (rs.confirmedDeal) {
       this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">🌙</div>` +
-        `<div class="big">다른 사람들을 기다려요</div>` +
-        `<div>${s.readyCount} / ${s.players.length} 명이 카드를 확인했어요</div></div>`;
+        `<div class="big">${t('다른 사람들을 기다려요')}</div>` +
+        `<div>${t('{0} / {1} 명이 카드를 확인했어요', s.readyCount, s.players.length)}</div></div>`;
       return;
     }
     const r = rs.myOrigRole;
-    if (!r) { this.stageEl.innerHTML = `<div class="ww-wait"><div class="big">카드 받는 중…</div></div>`; return; }
-    const t = teamOf(r);
+    if (!r) { this.stageEl.innerHTML = `<div class="ww-wait"><div class="big">${t('카드 받는 중…')}</div></div>`; return; }
+    const team = teamOf(r);
     this.stageEl.innerHTML = `<div class="ww-center">
-      <div class="ww-stage-title">당신의 카드</div>
-      <div class="ww-stage-sub">이 카드는 비밀! 밤이 지나면 바뀔 수도 있어요.</div>
-      <div class="ww-big-card ${t}"><div class="ic">${ROLE_SVG[r]}</div><div class="nm">${ROLE_META[r].name}</div></div>
-      <div class="ww-stage-sub" style="margin:0 0 16px">${ROLE_META[r].ability}</div>
-      <button class="ww-btn" id="ww-ready">확인했어요 · 밤으로</button>
+      <div class="ww-stage-title">${t('당신의 카드')}</div>
+      <div class="ww-stage-sub">${t('이 카드는 비밀! 밤이 지나면 바뀔 수도 있어요.')}</div>
+      <div class="ww-big-card ${team}"><div class="ic">${ROLE_SVG[r]}</div><div class="nm">${t(ROLE_META[r].name)}</div></div>
+      <div class="ww-stage-sub" style="margin:0 0 16px">${t(ROLE_META[r].ability)}</div>
+      <button class="ww-btn" id="ww-ready">${t('확인했어요 · 밤으로')}</button>
     </div>`;
     this.stageEl.querySelector<HTMLButtonElement>('#ww-ready')!
       .addEventListener('click', () => this.cb.onReady());
@@ -627,16 +628,16 @@ export class WerewolfRenderer {
     const s = rs.state;
     const mine = s.nightRole === rs.myOrigRole && !rs.isSpectator;
     if (!mine || rs.actedNight) {
-      const roleName = s.nightRole ? ROLE_META[s.nightRole].name : '';
+      const roleName = s.nightRole ? t(ROLE_META[s.nightRole].name) : '';
       this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">🌙</div>` +
-        `<div class="big">${rs.actedNight && mine ? '행동 완료! 눈을 감고 기다려요' : '눈을 감고 기다려요'}</div>` +
-        `<div>${roleName}가 행동하는 중…</div></div>`;
+        `<div class="big">${rs.actedNight && mine ? t('행동 완료! 눈을 감고 기다려요') : t('눈을 감고 기다려요')}</div>` +
+        `<div>${t('{0}가 행동하는 중…', roleName)}</div></div>`;
       return;
     }
     switch (rs.myOrigRole) {
       case 'doppelganger': {
         const copied = rs.memos.find((m) => m.kind === 'doppelCopied') as Extract<NightInfo, { kind: 'doppelCopied' }> | undefined;
-        if (!copied) this.buildPickPlayer(rs, '도플갱어 — 복사할 상대를 골라요. (그 직업이 되고, 능력이 있으면 지금 써요)', (t) => this.cb.onNightAct({ kind: 'doppelCopy', target: t }));
+        if (!copied) this.buildPickPlayer(rs, t('도플갱어 — 복사할 상대를 골라요. (그 직업이 되고, 능력이 있으면 지금 써요)'), (target) => this.cb.onNightAct({ kind: 'doppelCopy', target }));
         else this.buildDoppelActing(rs, copied.role);
         break;
       }
@@ -647,13 +648,13 @@ export class WerewolfRenderer {
       case 'robber': {
         const robbed = rs.memos.find((m) => m.kind === 'robbed') as Extract<NightInfo, { kind: 'robbed' }> | undefined;
         if (robbed) this.buildRobberResult(rs, robbed);
-        else this.buildPickPlayer(rs, '강도 — 카드를 뺏을 상대를 골라요.', (t) => this.cb.onNightAct({ kind: 'robber', target: t }));
+        else this.buildPickPlayer(rs, t('강도 — 카드를 뺏을 상대를 골라요.'), (target) => this.cb.onNightAct({ kind: 'robber', target }));
         break;
       }
       case 'troublemaker': this.buildTroublemaker(rs); break;
-      case 'drunk': this.buildPickCenter(rs, '주정뱅이 — 가운데 카드 1장과 맞바꾸기 (내용은 안 보여요)', (c) => this.cb.onNightAct({ kind: 'drunk', center: c })); break;
+      case 'drunk': this.buildPickCenter(rs, t('주정뱅이 — 가운데 카드 1장과 맞바꾸기 (내용은 안 보여요)'), (c) => this.cb.onNightAct({ kind: 'drunk', center: c })); break;
       case 'insomniac': this.buildInsomniac(rs); break;
-      default: this.stageEl.innerHTML = `<div class="ww-wait"><div class="big">기다려요</div></div>`;
+      default: this.stageEl.innerHTML = `<div class="ww-wait"><div class="big">${t('기다려요')}</div></div>`;
     }
   }
 
@@ -668,26 +669,26 @@ export class WerewolfRenderer {
 
     if (wolvesMemo && !wolvesMemo.solo) {
       // 동료 늑대 있음 — 확인만
-      this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('늑대인간', '같은 편 늑대를 확인하세요.')}` +
+      this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('늑대인간'), t('같은 편 늑대를 확인하세요.'))}` +
         `<div class="ww-choose" style="margin-bottom:16px">` +
         wolvesMemo.peerIds.map((p) => `<div class="ww-cardface"><span class="ic">${ROLE_SVG.wolf}</span><span class="cl">${esc(nick(p))}</span></div>`).join('') +
-        `</div><button class="ww-btn" id="ww-wc">확인</button></div>`;
+        `</div><button class="ww-btn" id="ww-wc">${t('확인')}</button></div>`;
       this.stageEl.querySelector<HTMLButtonElement>('#ww-wc')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'wolfConfirm' }));
       return;
     }
     // 혼자 늑대 — 가운데 1장 엿보기 → 확인
     if (peeked) {
-      this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('늑대인간 (혼자)', '엿본 가운데 카드예요.')}` +
-        `<div class="ww-big-card ${teamOf(peeked.role)}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[peeked.role]}</div><div class="nm">${ROLE_META[peeked.role].name}</div></div>` +
-        `<div class="ww-stage-sub">가운데 ${peeked.center + 1}번 카드</div>` +
-        `<button class="ww-btn" id="ww-wc">확인</button></div>`;
+      this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('늑대인간 (혼자)'), t('엿본 가운데 카드예요.'))}` +
+        `<div class="ww-big-card ${teamOf(peeked.role)}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[peeked.role]}</div><div class="nm">${t(ROLE_META[peeked.role].name)}</div></div>` +
+        `<div class="ww-stage-sub">${t('가운데 {0}번 카드', peeked.center + 1)}</div>` +
+        `<button class="ww-btn" id="ww-wc">${t('확인')}</button></div>`;
       this.stageEl.querySelector<HTMLButtonElement>('#ww-wc')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'wolfConfirm' }));
       return;
     }
     // 아직 안 엿봄 — 가운데 3장 중 하나 선택
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('늑대인간 (혼자)', '늑대는 당신 혼자예요. 가운데 카드 1장을 골라 엿보세요.')}` +
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('늑대인간 (혼자)'), t('늑대는 당신 혼자예요. 가운데 카드 1장을 골라 엿보세요.'))}` +
       `<div class="ww-choose">` +
-      [0, 1, 2].map((i) => `<button class="ww-choice" data-c="${i}"><span>가운데 ${i + 1}번</span></button>`).join('') +
+      [0, 1, 2].map((i) => `<button class="ww-choice" data-c="${i}"><span>${t('가운데 {0}번', i + 1)}</span></button>`).join('') +
       `</div></div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => {
       b.addEventListener('click', () => this.cb.onNightAct({ kind: 'wolfPeek', center: Number(b.dataset.c) }));
@@ -701,9 +702,9 @@ export class WerewolfRenderer {
     const body = wolves.length
       ? `<div class="ww-choose" style="margin-bottom:16px">` +
         wolves.map((p) => `<div class="ww-cardface"><span class="ic">${ROLE_SVG.wolf}</span><span class="cl">${esc(nick(p))}</span></div>`).join('') + `</div>`
-      : `<div class="ww-stage-sub" style="margin-bottom:16px">플레이어 중엔 늑대가 없어요 (가운데 카드에만 있음).</div>`;
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('하수인', '늑대가 누구인지 확인하세요. 늑대는 당신을 몰라요!')}${body}` +
-      `<button class="ww-btn" id="ww-mc">확인</button></div>`;
+      : `<div class="ww-stage-sub" style="margin-bottom:16px">${t('플레이어 중엔 늑대가 없어요 (가운데 카드에만 있음).')}</div>`;
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('하수인'), t('늑대가 누구인지 확인하세요. 늑대는 당신을 몰라요!'))}${body}` +
+      `<button class="ww-btn" id="ww-mc">${t('확인')}</button></div>`;
     this.stageEl.querySelector<HTMLButtonElement>('#ww-mc')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'skip' }));
   }
 
@@ -715,9 +716,9 @@ export class WerewolfRenderer {
     const body = (!solo && others.length)
       ? `<div class="ww-choose" style="margin-bottom:16px">` +
         others.map((p) => `<div class="ww-cardface"><span class="ic">${ROLE_SVG.mason}</span><span class="cl">${esc(nick(p))}</span></div>`).join('') + `</div>`
-      : `<div class="ww-stage-sub" style="margin-bottom:16px">당신 혼자 메이슨이에요. 다른 메이슨은 없어요.</div>`;
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('메이슨', '같은 편 메이슨을 확인하세요.')}${body}` +
-      `<button class="ww-btn" id="ww-mc">확인</button></div>`;
+      : `<div class="ww-stage-sub" style="margin-bottom:16px">${t('당신 혼자 메이슨이에요. 다른 메이슨은 없어요.')}</div>`;
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('메이슨'), t('같은 편 메이슨을 확인하세요.'))}${body}` +
+      `<button class="ww-btn" id="ww-mc">${t('확인')}</button></div>`;
     this.stageEl.querySelector<HTMLButtonElement>('#ww-mc')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'skip' }));
   }
 
@@ -728,16 +729,16 @@ export class WerewolfRenderer {
       case 'robber': {
         const robbed = rs.memos.find((m) => m.kind === 'robbed') as Extract<NightInfo, { kind: 'robbed' }> | undefined;
         if (robbed) this.buildRobberResult(rs, robbed);
-        else this.buildPickPlayer(rs, '도플-강도 — 카드를 뺏을 상대를 골라요.', (t) => this.cb.onNightAct({ kind: 'robber', target: t }));
+        else this.buildPickPlayer(rs, t('도플-강도 — 카드를 뺏을 상대를 골라요.'), (target) => this.cb.onNightAct({ kind: 'robber', target }));
         return;
       }
       case 'troublemaker': this.buildTroublemaker(rs); return;
-      case 'drunk': this.buildPickCenter(rs, '도플-주정뱅이 — 가운데 1장과 맞바꾸기 (내용은 안 보여요)', (c) => this.cb.onNightAct({ kind: 'drunk', center: c })); return;
+      case 'drunk': this.buildPickCenter(rs, t('도플-주정뱅이 — 가운데 1장과 맞바꾸기 (내용은 안 보여요)'), (c) => this.cb.onNightAct({ kind: 'drunk', center: c })); return;
       default: {
         // 정보/무행동 역할 복사 — 카드 보여주고 확인만 (본 정보는 왼쪽 "밤에 알게 된 것"에)
-        this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('도플갱어 → ' + ROLE_META[copied].name, ROLE_META[copied].ability)}` +
-          `<div class="ww-big-card ${teamOf(copied)}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[copied]}</div><div class="nm">${ROLE_META[copied].name}</div></div>` +
-          `<button class="ww-btn" id="ww-dg">확인</button></div>`;
+        this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('도플갱어 → ') + t(ROLE_META[copied].name), t(ROLE_META[copied].ability))}` +
+          `<div class="ww-big-card ${teamOf(copied)}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[copied]}</div><div class="nm">${t(ROLE_META[copied].name)}</div></div>` +
+          `<button class="ww-btn" id="ww-dg">${t('확인')}</button></div>`;
         this.stageEl.querySelector<HTMLButtonElement>('#ww-dg')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'skip' }));
       }
     }
@@ -751,27 +752,27 @@ export class WerewolfRenderer {
       let cardsHtml: string;
       if (seen.kind === 'seerPlayer') {
         const r = seen.role;
-        cardsHtml = `<div class="ww-big-card ${teamOf(r)}" style="margin-bottom:10px"><div class="ic">${ROLE_SVG[r]}</div><div class="nm">${ROLE_META[r].name}</div></div>` +
-          `<div class="ww-stage-sub" style="margin-bottom:12px">${esc(nick(seen.target))}의 카드예요</div>`;
+        cardsHtml = `<div class="ww-big-card ${teamOf(r)}" style="margin-bottom:10px"><div class="ic">${ROLE_SVG[r]}</div><div class="nm">${t(ROLE_META[r].name)}</div></div>` +
+          `<div class="ww-stage-sub" style="margin-bottom:12px">${t('{0}의 카드예요', esc(nick(seen.target)))}</div>`;
       } else {
         const sc = seen as Extract<NightInfo, { kind: 'seerCenter' }>;
         cardsHtml = `<div class="ww-choose" style="margin-bottom:14px">` +
-          sc.cards.map((c) => `<div class="ww-cardface"><span class="ic">${ROLE_SVG[c.role]}</span><span class="cl">가운데 ${c.center + 1} · ${ROLE_META[c.role].name}</span></div>`).join('') + `</div>`;
+          sc.cards.map((c) => `<div class="ww-cardface"><span class="ic">${ROLE_SVG[c.role]}</span><span class="cl">${t('가운데 {0} · {1}', c.center + 1, t(ROLE_META[c.role].name))}</span></div>`).join('') + `</div>`;
       }
-      this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('예언자', '확인한 카드예요.')}${cardsHtml}` +
-        `<button class="ww-btn" id="ww-sc">확인</button></div>`;
+      this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('예언자'), t('확인한 카드예요.'))}${cardsHtml}` +
+        `<button class="ww-btn" id="ww-sc">${t('확인')}</button></div>`;
       this.stageEl.querySelector<HTMLButtonElement>('#ww-sc')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'skip' }));
       return;
     }
     const others = rs.state.players.filter((p) => p.peerId !== rs.myPeerId);
     const centerTab = this.seerTab === 'center';
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('예언자', '다른 사람 카드 1장, 또는 가운데 카드 2장을 봐요.')}` +
-      `<div class="ww-tabs"><button class="ww-tab ${!centerTab ? 'on' : ''}" data-tab="player">플레이어 1장</button>` +
-      `<button class="ww-tab ${centerTab ? 'on' : ''}" data-tab="center">가운데 2장</button></div>` +
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('예언자'), t('다른 사람 카드 1장, 또는 가운데 카드 2장을 봐요.'))}` +
+      `<div class="ww-tabs"><button class="ww-tab ${!centerTab ? 'on' : ''}" data-tab="player">${t('플레이어 1장')}</button>` +
+      `<button class="ww-tab ${centerTab ? 'on' : ''}" data-tab="center">${t('가운데 2장')}</button></div>` +
       (centerTab
-        ? `<div class="ww-choose">${[0, 1, 2].map((i) => `<button class="ww-choice ${this.seerCenters.includes(i) ? 'sel' : ''}" data-c="${i}"><span>가운데 ${i + 1}번</span></button>`).join('')}</div>` +
-          `<div class="ww-stage-sub" style="margin-top:12px">${this.seerCenters.length}/2 선택</div>` +
-          `<button class="ww-btn" id="ww-sok" ${this.seerCenters.length === 2 ? '' : 'disabled'}>확인</button>`
+        ? `<div class="ww-choose">${[0, 1, 2].map((i) => `<button class="ww-choice ${this.seerCenters.includes(i) ? 'sel' : ''}" data-c="${i}"><span>${t('가운데 {0}번', i + 1)}</span></button>`).join('')}</div>` +
+          `<div class="ww-stage-sub" style="margin-top:12px">${t('{0}/2 선택', this.seerCenters.length)}</div>` +
+          `<button class="ww-btn" id="ww-sok" ${this.seerCenters.length === 2 ? '' : 'disabled'}>${t('확인')}</button>`
         : `<div class="ww-choose">${others.map((p) => `<button class="ww-choice" data-p="${p.peerId}"><span>${esc(p.nickname)}</span></button>`).join('')}</div>`) +
       `</div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
@@ -794,7 +795,7 @@ export class WerewolfRenderer {
 
   private buildPickPlayer(rs: WwRenderState, sub: string, act: (target: string) => void): void {
     const others = rs.state.players.filter((p) => p.peerId !== rs.myPeerId);
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(ROLE_META[rs.myOrigRole!].name, sub)}` +
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t(ROLE_META[rs.myOrigRole!].name), sub)}` +
       `<div class="ww-choose">${others.map((p) => `<button class="ww-choice" data-p="${p.peerId}"><span>${esc(p.nickname)}</span></button>`).join('')}</div></div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => {
       b.addEventListener('click', () => act(b.dataset.p!));
@@ -802,8 +803,8 @@ export class WerewolfRenderer {
   }
 
   private buildPickCenter(rs: WwRenderState, sub: string, act: (center: number) => void): void {
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(ROLE_META[rs.myOrigRole!].name, sub)}` +
-      `<div class="ww-choose">${[0, 1, 2].map((i) => `<button class="ww-choice" data-c="${i}"><span>가운데 ${i + 1}번</span></button>`).join('')}</div></div>`;
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t(ROLE_META[rs.myOrigRole!].name), sub)}` +
+      `<div class="ww-choose">${[0, 1, 2].map((i) => `<button class="ww-choice" data-c="${i}"><span>${t('가운데 {0}번', i + 1)}</span></button>`).join('')}</div></div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => {
       b.addEventListener('click', () => act(Number(b.dataset.c)));
     });
@@ -811,10 +812,10 @@ export class WerewolfRenderer {
 
   private buildTroublemaker(rs: WwRenderState): void {
     const others = rs.state.players.filter((p) => p.peerId !== rs.myPeerId);
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('말썽쟁이', '나를 뺀 두 사람을 골라 카드를 맞바꿔요 (내용은 안 보여요).')}` +
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('말썽쟁이'), t('나를 뺀 두 사람을 골라 카드를 맞바꿔요 (내용은 안 보여요).'))}` +
       `<div class="ww-choose">${others.map((p) => `<button class="ww-choice ${this.tmPick.includes(p.peerId) ? 'sel' : ''}" data-p="${p.peerId}"><span>${esc(p.nickname)}</span></button>`).join('')}</div>` +
-      `<div class="ww-stage-sub" style="margin-top:12px">${this.tmPick.length}/2 선택</div>` +
-      `<button class="ww-btn" id="ww-tmok" ${this.tmPick.length === 2 ? '' : 'disabled'}>맞바꾸기</button></div>`;
+      `<div class="ww-stage-sub" style="margin-top:12px">${t('{0}/2 선택', this.tmPick.length)}</div>` +
+      `<button class="ww-btn" id="ww-tmok" ${this.tmPick.length === 2 ? '' : 'disabled'}>${t('맞바꾸기')}</button></div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => {
       b.addEventListener('click', () => {
         const id = b.dataset.p!;
@@ -830,31 +831,31 @@ export class WerewolfRenderer {
 
   private buildRobberResult(rs: WwRenderState, robbed: Extract<NightInfo, { kind: 'robbed' }>): void {
     const nick = rs.state.players.find((p) => p.peerId === robbed.target)?.nickname ?? '?';
-    const t = teamOf(robbed.newRole);
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('강도', `${esc(nick)}의 카드를 뺏어왔어요. 이제 내 카드는…`)}` +
-      `<div class="ww-big-card ${t}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[robbed.newRole]}</div><div class="nm">${ROLE_META[robbed.newRole].name}</div></div>` +
-      `<button class="ww-btn" id="ww-rc">확인</button></div>`;
+    const team = teamOf(robbed.newRole);
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('강도'), t('{0}의 카드를 뺏어왔어요. 이제 내 카드는…', esc(nick)))}` +
+      `<div class="ww-big-card ${team}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[robbed.newRole]}</div><div class="nm">${t(ROLE_META[robbed.newRole].name)}</div></div>` +
+      `<button class="ww-btn" id="ww-rc">${t('확인')}</button></div>`;
     this.stageEl.querySelector<HTMLButtonElement>('#ww-rc')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'skip' }));
   }
 
   private buildInsomniac(rs: WwRenderState): void {
     const memo = rs.memos.find((m) => m.kind === 'insomniac') as Extract<NightInfo, { kind: 'insomniac' }> | undefined;
-    if (!memo) { this.stageEl.innerHTML = `<div class="ww-wait"><div class="big">내 카드 확인 중…</div></div>`; return; }
-    const t = teamOf(memo.role);
-    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead('불면증환자', '밤이 끝났어요. 지금 당신의 카드는…')}` +
-      `<div class="ww-big-card ${t}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[memo.role]}</div><div class="nm">${ROLE_META[memo.role].name}</div></div>` +
-      `<button class="ww-btn" id="ww-ic">확인 · 아침으로</button></div>`;
+    if (!memo) { this.stageEl.innerHTML = `<div class="ww-wait"><div class="big">${t('내 카드 확인 중…')}</div></div>`; return; }
+    const team = teamOf(memo.role);
+    this.stageEl.innerHTML = `<div class="ww-center">${this.stageHead(t('불면증환자'), t('밤이 끝났어요. 지금 당신의 카드는…'))}` +
+      `<div class="ww-big-card ${team}" style="margin-bottom:14px"><div class="ic">${ROLE_SVG[memo.role]}</div><div class="nm">${t(ROLE_META[memo.role].name)}</div></div>` +
+      `<button class="ww-btn" id="ww-ic">${t('확인 · 아침으로')}</button></div>`;
     this.stageEl.querySelector<HTMLButtonElement>('#ww-ic')!.addEventListener('click', () => this.cb.onNightAct({ kind: 'insomniacConfirm' }));
   }
 
   // ── day: 토론 채팅 ──
   private buildDay(rs: WwRenderState): void {
     this.renderedChat = 0;
-    this.stageEl.innerHTML = `${this.stageHead('낮 · 토론', '밤새 무슨 일이? 서로 추리하고, 블러핑하고, 늑대를 찾아내세요.')}` +
+    this.stageEl.innerHTML = `${this.stageHead(t('낮 · 토론'), t('밤새 무슨 일이? 서로 추리하고, 블러핑하고, 늑대를 찾아내세요.'))}` +
       `<div class="ww-chat"><div class="ww-log" id="ww-log"></div>` +
       `<form class="ww-chat-form" id="ww-cf" autocomplete="off">` +
-      `<input class="ww-chat-input" id="ww-ci" maxlength="500" placeholder="여기서 대화하세요 (블러핑 환영!)" />` +
-      `<button class="ww-btn" type="submit">전송</button></form></div>` +
+      `<input class="ww-chat-input" id="ww-ci" maxlength="500" placeholder="${t('여기서 대화하세요 (블러핑 환영!)')}" />` +
+      `<button class="ww-btn" type="submit">${t('전송')}</button></form></div>` +
       // 할 말 다 했는데 타이머만 기다리는 게 지루해서 — 전원이 누르면 바로 투표로
       `<button class="ww-btn ww-skip" id="ww-skip" type="button"></button>`;
     this.updateChatLog(rs);
@@ -878,8 +879,8 @@ export class WerewolfRenderer {
     const total = rs.state.players.length;
     const n = rs.state.skipCount;
     btn.textContent = rs.mySkip
-      ? `기다릴게요 (${n}/${total})`
-      : `바로 투표 (${n}/${total})`;
+      ? t('기다릴게요 ({0}/{1})', n, total)
+      : t('바로 투표 ({0}/{1})', n, total);
     btn.classList.toggle('is-on', rs.mySkip);
   }
 
@@ -889,7 +890,7 @@ export class WerewolfRenderer {
     const lines = rs.state.chatLog;
     if (lines.length < this.renderedChat) { log.innerHTML = ''; this.renderedChat = 0; }
     if (lines.length === 0) {
-      if (!log.querySelector('.ww-log-empty')) log.innerHTML = `<div class="ww-log-empty">아직 조용하네요… 먼저 말을 꺼내볼까요?</div>`;
+      if (!log.querySelector('.ww-log-empty')) log.innerHTML = `<div class="ww-log-empty">${t('아직 조용하네요… 먼저 말을 꺼내볼까요?')}</div>`;
       return;
     }
     const empty = log.querySelector('.ww-log-empty');
@@ -908,11 +909,11 @@ export class WerewolfRenderer {
   // ── vote ──
   private buildVote(rs: WwRenderState): void {
     if (rs.voted) {
-      this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">🗳️</div><div class="big">투표 완료!</div><div>다른 사람들을 기다려요</div></div>`;
+      this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">🗳️</div><div class="big">${t('투표 완료!')}</div><div>${t('다른 사람들을 기다려요')}</div></div>`;
       return;
     }
-    this.stageEl.innerHTML = `${this.stageHead('투표', '처형할 사람을 지목하세요. (자기 자신도 가능 — 신중히!)')}` +
-      `<div class="ww-vote">${rs.state.players.map((p) => `<button class="ww-vote-btn" data-v="${p.peerId}">${esc(p.nickname)}${p.peerId === rs.myPeerId ? ' (나)' : ''}</button>`).join('')}</div>`;
+    this.stageEl.innerHTML = `${this.stageHead(t('투표'), t('처형할 사람을 지목하세요. (자기 자신도 가능 — 신중히!)'))}` +
+      `<div class="ww-vote">${rs.state.players.map((p) => `<button class="ww-vote-btn" data-v="${p.peerId}">${esc(p.nickname)}${p.peerId === rs.myPeerId ? t(' (나)') : ''}</button>`).join('')}</div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) => {
       b.addEventListener('click', () => {
         this.stageEl.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((x) => { x.disabled = true; });
@@ -944,24 +945,24 @@ export class WerewolfRenderer {
       return `<div class="ww-rc ${executed ? 'exec' : ''}">` +
         `<div class="who">${esc(nick(p.peerId))}</div>` +
         `<div class="ic">${ROLE_SVG[fin]}</div>` +
-        `<div class="fin">${ROLE_META[fin].name}</div>` +
-        (changed ? `<div class="chg">(처음: ${ROLE_META[orig].name})</div>` : '') +
-        (votedFor ? `<div class="chg">→ ${esc(nick(votedFor))} 지목</div>` : '') +
-        (executed ? `<div class="tag">처형</div>` : '') +
+        `<div class="fin">${t(ROLE_META[fin].name)}</div>` +
+        (changed ? `<div class="chg">${t('(처음: {0})', t(ROLE_META[orig].name))}</div>` : '') +
+        (votedFor ? `<div class="chg">${t('→ {0} 지목', esc(nick(votedFor)))}</div>` : '') +
+        (executed ? `<div class="tag">${t('처형')}</div>` : '') +
         `</div>`;
     }).join('');
 
     const centerCards = rv.center.map((r, i) =>
-      `<div class="ww-rc"><div class="who">가운데 ${i + 1}</div><div class="ic">${ROLE_SVG[r]}</div><div class="fin">${ROLE_META[r].name}</div></div>`
+      `<div class="ww-rc"><div class="who">${t('가운데 {0}', i + 1)}</div><div class="ic">${ROLE_SVG[r]}</div><div class="fin">${t(ROLE_META[r].name)}</div></div>`
     ).join('');
 
-    const executedTxt = rv.executed.length === 0 ? '아무도 처형되지 않았어요' : `${rv.executed.map(nick).join(', ')} 처형됨`;
+    const executedTxt = rv.executed.length === 0 ? t('아무도 처형되지 않았어요') : t('{0} 처형됨', rv.executed.map(nick).join(', '));
     const bannerTxt =
-      win === 'village' ? '🛡️ 시민 팀 승리' :
-      win === 'wolf' ? '🐺 늑대 팀 승리' :
-      win === 'tanner' ? '🙃 탄넬러 단독 승리' :
-      '🤝 무승부 — 아무도 이기지 못했어요';
-    const winnersTxt = rv.winners.length ? rv.winners.map(nick).join(', ') : '없음';
+      win === 'village' ? t('🛡️ 시민 팀 승리') :
+      win === 'wolf' ? t('🐺 늑대 팀 승리') :
+      win === 'tanner' ? t('🙃 탄넬러 단독 승리') :
+      t('🤝 무승부 — 아무도 이기지 못했어요');
+    const winnersTxt = rv.winners.length ? rv.winners.map(nick).join(', ') : t('없음');
     const logBlock = (title: string, arr: string[]): string =>
       arr.length === 0 ? '' :
       `<div class="ww-reveal-h">${title}</div><div class="ww-log-list">` +
@@ -969,14 +970,14 @@ export class WerewolfRenderer {
 
     this.resultEl.innerHTML =
       `<div class="ww-banner ${win}">${bannerTxt}</div>` +
-      (rs.isSpectator ? '' : `<div class="ww-outcome ${iWon ? 'win' : 'lose'}">${iWon ? '당신의 승리!' : '아쉽게 패배…'}</div>`) +
+      (rs.isSpectator ? '' : `<div class="ww-outcome ${iWon ? 'win' : 'lose'}">${iWon ? t('당신의 승리!') : t('아쉽게 패배…')}</div>`) +
       `<div class="ww-outcome" style="color:#6a6086;font-size:13px">${executedTxt}</div>` +
       `<div class="ww-reveal">${cards}</div>` +
-      `<div class="ww-reveal-h">가운데 카드</div><div class="ww-center-reveal">${centerCards}</div>` +
-      logBlock('밤에 일어난 일', rv.nightLog) +
-      logBlock('카드 교환', rv.swapLog) +
-      `<div class="ww-reveal-h">승리한 사람</div><div class="ww-winners">${esc(winnersTxt)}</div>` +
-      `<button class="ww-btn ww-result-next" id="ww-next">다음 →</button>`;
+      `<div class="ww-reveal-h">${t('가운데 카드')}</div><div class="ww-center-reveal">${centerCards}</div>` +
+      logBlock(t('밤에 일어난 일'), rv.nightLog) +
+      logBlock(t('카드 교환'), rv.swapLog) +
+      `<div class="ww-reveal-h">${t('승리한 사람')}</div><div class="ww-winners">${esc(winnersTxt)}</div>` +
+      `<button class="ww-btn ww-result-next" id="ww-next">${t('다음 →')}</button>`;
     this.resultEl.querySelector<HTMLButtonElement>('#ww-next')?.addEventListener('click', () => this.cb.onResultNext());
   }
 }

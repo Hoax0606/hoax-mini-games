@@ -14,6 +14,8 @@
  *  5) 탄넬러(제3세력)는 자신이 처형되면 단독 승(최우선 판정).
  */
 
+import { t } from '../../core/i18n';
+
 // ============================================
 // 공개 상태 (호스트가 ww:sync 로 전원에게 broadcast — 비밀은 안 담는다)
 // ============================================
@@ -279,21 +281,21 @@ export function validateFreeSetup(setup: Role[], playerCount: number): SetupChec
   const warnings: string[] = [];
   const need = playerCount + CENTER_COUNT;
   if (setup.length !== need) {
-    errors.push(`카드가 ${setup.length}장 — ${playerCount}인은 ${need}장이어야 해요 (인원+3).`);
+    errors.push(t('카드가 {0}장 — {1}인은 {2}장이어야 해요 (인원+3).', setup.length, playerCount, need));
   }
   const counts = new Map<Role, number>();
   for (const r of setup) counts.set(r, (counts.get(r) ?? 0) + 1);
   for (const [r, c] of counts) {
     // 늑대·(도플갱어 구현 후엔 예외 추가 가능)만 다중 허용
     if (c > 1 && r !== 'wolf') {
-      errors.push(`${ROLE_META[r].name}는 1장만 넣을 수 있어요 (늑대만 여러 장 가능).`);
+      errors.push(t('{0}는 1장만 넣을 수 있어요 (늑대만 여러 장 가능).', t(ROLE_META[r].name)));
     }
   }
   // 승패 불가 경고: 늑대도 없고 탄넬러도 없으면 아무도 못 이기는 판이 될 수 있음
   const hasWolf = counts.has('wolf');
   const hasTanner = counts.has('tanner');
   if (!hasWolf && !hasTanner) {
-    warnings.push('늑대도 탄넬러도 없어요 — 승부가 안 날 수 있어요.');
+    warnings.push(t('늑대도 탄넬러도 없어요 — 승부가 안 날 수 있어요.'));
   }
   return { ok: errors.length === 0, errors, warnings };
 }

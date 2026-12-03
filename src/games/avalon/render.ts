@@ -18,6 +18,7 @@
  * (매 프레임 innerHTML 교체하면 버튼 클릭/입력 포커스가 날아가므로). 채팅은 증분 갱신.
  */
 
+import { t } from '../../core/i18n';
 import type { PublicState, Role, Knowledge, Vote, QuestCard } from './rules';
 import {
   ROLE_META, teamOf, setupFor, teamSizeFor, failsRequiredFor,
@@ -291,7 +292,7 @@ export class AvalonRenderer {
       <div class="av-top">
         <span class="av-phase" id="av-phase"></span>
         <span class="av-timer" id="av-timer" hidden></span>
-        <button class="av-help-btn" id="av-help" title="도움말">?</button>
+        <button class="av-help-btn" id="av-help" title="${t('도움말')}">?</button>
       </div>
       <div class="av-track" id="av-track"></div>
       <div class="av-grid">
@@ -352,11 +353,11 @@ export class AvalonRenderer {
     const s = rs.state;
     const leaderNick = s.players[s.leaderIdx]?.nickname ?? '?';
     let label = '';
-    if (s.phase === 'deal') label = '역할 배정';
-    else if (s.phase === 'team') label = `<span class="r">원정대 선발</span> · 리더 ${esc(leaderNick)}`;
-    else if (s.phase === 'vote') label = '원정대 찬반 투표';
-    else if (s.phase === 'quest') label = `${s.roundIdx + 1}번째 원정 진행 중`;
-    else if (s.phase === 'assassin') label = `<span class="e">암살</span> · 멀린을 찾아라`;
+    if (s.phase === 'deal') label = t('역할 배정');
+    else if (s.phase === 'team') label = `<span class="r">${t('원정대 선발')}</span> · ${t('리더 {0}', esc(leaderNick))}`;
+    else if (s.phase === 'vote') label = t('원정대 찬반 투표');
+    else if (s.phase === 'quest') label = t('{0}번째 원정 진행 중', s.roundIdx + 1);
+    else if (s.phase === 'assassin') label = `<span class="e">${t('암살')}</span> · ${t('멀린을 찾아라')}`;
     this.phaseEl.innerHTML = label;
 
     const secs = rs.remainMs > 0 ? Math.ceil(rs.remainMs / 1000) : 0;
@@ -381,14 +382,14 @@ export class AvalonRenderer {
       const cls = res === 'success' ? 'success' : res === 'fail' ? 'fail' : now ? 'now' : '';
       const inner = res === 'success' ? `<div class="m">${MARK_SUCCESS}</div>`
         : res === 'fail' ? `<div class="m">${MARK_FAIL}</div>`
-        : `<div class="n">${size}</div><div class="sz">${two ? '2실패' : ''}</div>`;
-      return `<div class="av-q ${cls} ${two ? 'two' : ''}" title="${i + 1}번째 원정 · ${size}명${two ? ' · 2실패 필요' : ''}">${inner}</div>`;
+        : `<div class="n">${size}</div><div class="sz">${two ? t('2실패') : ''}</div>`;
+      return `<div class="av-q ${cls} ${two ? 'two' : ''}" title="${t('{0}번째 원정 · {1}명', i + 1, size)}${two ? t(' · 2실패 필요') : ''}">${inner}</div>`;
     }).join('');
     // 연속 거부 표시
     const dots = Array.from({ length: MAX_REJECTS }, (_, i) =>
       `<span class="d ${i < s.rejectCount ? 'on' : ''}"></span>`).join('');
     const rejects = (s.phase === 'team' || s.phase === 'vote')
-      ? `<div class="av-track-sep"></div><div class="av-rejects">연속 거부 <div class="av-rejdots ${s.rejectCount >= 3 ? 'danger' : ''}">${dots}</div></div>`
+      ? `<div class="av-track-sep"></div><div class="av-rejects">${t('연속 거부')} <div class="av-rejdots ${s.rejectCount >= 3 ? 'danger' : ''}">${dots}</div></div>`
       : '';
     this.trackEl.innerHTML = `<div class="av-quests">${quests}</div>${rejects}`;
   }
@@ -403,21 +404,21 @@ export class AvalonRenderer {
       const team = showTeam && onTeam.has(p.peerId);
       return `<div class="av-prow ${me ? 'me' : ''} ${leader ? 'leader' : ''} ${team ? 'on-team' : ''}">` +
         `<span class="crown">♛</span><span class="dot" hidden></span>` +
-        `<span class="nm">${esc(p.nickname)}${me ? ' (나)' : ''}</span></div>`;
+        `<span class="nm">${esc(p.nickname)}${me ? t(' (나)') : ''}</span></div>`;
     }).join('');
   }
 
   private renderMyCard(rs: AvRenderState): void {
     if (rs.isSpectator || !rs.myRole) { this.mycardEl.hidden = true; return; }
     const r = rs.myRole;
-    const t = teamOf(r);
+    const team = teamOf(r);
     this.mycardEl.hidden = false;
-    this.mycardEl.className = `av-mycard ${t}`;
+    this.mycardEl.className = `av-mycard ${team}`;
     this.mycardEl.innerHTML =
       `<span class="ic">${ROLE_SVG[r]}</span>` +
-      `<div><div><span class="nm">${ROLE_META[r].name}</span>` +
-      `<span class="tm ${t}">${t === 'evil' ? '악' : '선'}</span></div>` +
-      `<div class="ab">${ROLE_META[r].ability}</div></div>`;
+      `<div><div><span class="nm">${t(ROLE_META[r].name)}</span>` +
+      `<span class="tm ${team}">${team === 'evil' ? t('악') : t('선')}</span></div>` +
+      `<div class="ab">${t(ROLE_META[r].ability)}</div></div>`;
   }
 
   private renderMemo(rs: AvRenderState): void {
@@ -426,22 +427,22 @@ export class AvalonRenderer {
     const nick = (pid: string): string => rs.state.players.find((p) => p.peerId === pid)?.nickname ?? '?';
     const chips = (ids: string[], evil: boolean): string =>
       ids.length ? `<div class="known">${ids.map((p) => `<span class="kchip ${evil ? 'evil' : ''}">${esc(nick(p))}</span>`).join('')}</div>` : '';
-    let title = '내가 아는 것';
+    let title = t('내가 아는 것');
     let body = '';
     switch (k.kind) {
       case 'none':
         this.memoEl.hidden = true; return; // 신하는 정보 없음 → 메모 숨김
       case 'alone':
-        body = '당신은 <b>오베론</b> — 다른 악을 몰라요. 다른 악도 당신을 몰라요.'; break;
+        body = t('당신은 <b>{0}</b> — 다른 악을 몰라요. 다른 악도 당신을 몰라요.', t('오베론')); break;
       case 'evilTeam':
-        body = k.peerIds.length ? '같은 편 <b>악</b>이에요:' + chips(k.peerIds, true)
-          : '보이는 다른 악이 없어요 (오베론만 있을 수 있어요).'; break;
+        body = k.peerIds.length ? t('같은 편 <b>{0}</b>이에요:', t('악')) + chips(k.peerIds, true)
+          : t('보이는 다른 악이 없어요 (오베론만 있을 수 있어요).'); break;
       case 'merlinView':
-        title = '멀린의 시야';
-        body = '악한 자들이에요 (단 <b>모드레드</b>는 숨어 있을 수 있어요):' + chips(k.peerIds, true); break;
+        title = t('멀린의 시야');
+        body = t('악한 자들이에요 (단 <b>{0}</b>는 숨어 있을 수 있어요):', t('모드레드')) + chips(k.peerIds, true); break;
       case 'merlinCandidates':
-        title = '퍼시발의 시야';
-        body = '이 둘 중 하나가 진짜 <b>멀린</b>, 하나는 <b>모르가나</b>:' + chips(k.peerIds, false); break;
+        title = t('퍼시발의 시야');
+        body = t('이 둘 중 하나가 진짜 <b>{0}</b>, 하나는 <b>{1}</b>:', t('멀린'), t('모르가나')) + chips(k.peerIds, false); break;
     }
     this.memoEl.hidden = false;
     this.memoEl.innerHTML = `<h4>${title}</h4><div class="m">${body}</div>`;
@@ -456,7 +457,7 @@ export class AvalonRenderer {
     this.stageKey = key;
 
     if (rs.isSpectator) {
-      this.stageEl.innerHTML = `<div class="av-wait"><div class="big">관전 중</div><div>원정대와 투표를 지켜봐요</div></div>`;
+      this.stageEl.innerHTML = `<div class="av-wait"><div class="big">${t('관전 중')}</div><div>${t('원정대와 투표를 지켜봐요')}</div></div>`;
       return;
     }
     switch (rs.state.phase) {
@@ -497,17 +498,17 @@ export class AvalonRenderer {
   private buildDeal(rs: AvRenderState): void {
     const s = rs.state;
     if (rs.confirmedDeal) {
-      this.stageEl.innerHTML = this.waitScreen(null, '다른 사람들을 기다려요', `${s.readyCount} / ${s.players.length} 명이 역할을 확인했어요`);
+      this.stageEl.innerHTML = this.waitScreen(null, t('다른 사람들을 기다려요'), t('{0} / {1} 명이 역할을 확인했어요', s.readyCount, s.players.length));
       return;
     }
     const r = rs.myRole;
-    if (!r) { this.stageEl.innerHTML = this.waitScreen(null, '역할 받는 중…', ''); return; }
-    const t = teamOf(r);
+    if (!r) { this.stageEl.innerHTML = this.waitScreen(null, t('역할 받는 중…'), ''); return; }
+    const team = teamOf(r);
     this.stageEl.innerHTML = `<div class="av-center">
-      ${this.stageHead('당신의 역할', '이 역할은 비밀! 왼쪽에서 당신이 아는 정보도 확인하세요.')}
-      <div class="av-big-card ${t}"><div class="ic">${ROLE_SVG[r]}</div><div class="nm">${ROLE_META[r].name}</div></div>
-      <div class="av-stage-sub" style="margin:0 0 16px">${ROLE_META[r].ability}</div>
-      <button class="av-btn" id="av-ready">확인했어요 · 시작</button>
+      ${this.stageHead(t('당신의 역할'), t('이 역할은 비밀! 왼쪽에서 당신이 아는 정보도 확인하세요.'))}
+      <div class="av-big-card ${team}"><div class="ic">${ROLE_SVG[r]}</div><div class="nm">${t(ROLE_META[r].name)}</div></div>
+      <div class="av-stage-sub" style="margin:0 0 16px">${t(ROLE_META[r].ability)}</div>
+      <button class="av-btn" id="av-ready">${t('확인했어요 · 시작')}</button>
     </div>`;
     this.stageEl.querySelector<HTMLButtonElement>('#av-ready')!.addEventListener('click', () => this.cb.onReady());
   }
@@ -518,17 +519,17 @@ export class AvalonRenderer {
     const amLeader = s.players[s.leaderIdx]?.peerId === rs.myPeerId;
     const leaderNick = s.players[s.leaderIdx]?.nickname ?? '?';
     if (!amLeader) {
-      this.stageEl.innerHTML = this.waitScreen(null, `리더 ${esc(leaderNick)}가 원정대를 고르는 중…`,
-        `${s.teamSize}명을 뽑아요. 골라지면 다 함께 찬반 투표해요.`);
+      this.stageEl.innerHTML = this.waitScreen(null, t('리더 {0}가 원정대를 고르는 중…', esc(leaderNick)),
+        t('{0}명을 뽑아요. 골라지면 다 함께 찬반 투표해요.', s.teamSize));
       return;
     }
     this.teamPick = [];
     const chips = s.players.map((p) =>
-      `<button class="av-pchip" data-p="${p.peerId}">${esc(p.nickname)}${p.peerId === rs.myPeerId ? ' (나)' : ''}</button>`).join('');
+      `<button class="av-pchip" data-p="${p.peerId}">${esc(p.nickname)}${p.peerId === rs.myPeerId ? t(' (나)') : ''}</button>`).join('');
     this.stageEl.innerHTML = `<div class="av-center">
-      ${this.stageHead('원정대 선발', `${s.roundIdx + 1}번째 원정 · <b>${s.teamSize}명</b>을 뽑아요${s.failsRequired === 2 ? ' · 이 원정은 실패 2장이어야 실패' : ''}. (자신도 포함 가능)`)}
+      ${this.stageHead(t('원정대 선발'), t('{0}번째 원정 · <b>{1}명</b>을 뽑아요', s.roundIdx + 1, s.teamSize) + (s.failsRequired === 2 ? t(' · 이 원정은 실패 2장이어야 실패') : '') + t('. (자신도 포함 가능)'))}
       <div class="av-pick" id="av-pick">${chips}</div>
-      <button class="av-btn" id="av-confirm" disabled>원정대 확정 (0/${s.teamSize})</button>
+      <button class="av-btn" id="av-confirm" disabled>${t('원정대 확정 ({0}/{1})', 0, s.teamSize)}</button>
     </div>`;
     const confirmBtn = this.stageEl.querySelector<HTMLButtonElement>('#av-confirm')!;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => {
@@ -542,7 +543,7 @@ export class AvalonRenderer {
         }
         const full = this.teamPick.length === s.teamSize;
         confirmBtn.disabled = !full;
-        confirmBtn.textContent = `원정대 확정 (${this.teamPick.length}/${s.teamSize})`;
+        confirmBtn.textContent = t('원정대 확정 ({0}/{1})', this.teamPick.length, s.teamSize);
       });
     });
     confirmBtn.addEventListener('click', () => {
@@ -563,13 +564,13 @@ export class AvalonRenderer {
       const res = s.lastVoteResult;
       const cells = s.players.map((p) => {
         const v = s.votes![p.peerId];
-        const vt = v === 'approve' ? '찬성' : v === 'reject' ? '반대' : '-';
+        const vt = v === 'approve' ? t('찬성') : v === 'reject' ? t('반대') : '-';
         return `<div class="av-vcell"><span class="who">${esc(p.nickname)}</span>` +
           `<span class="v ${v ?? ''}">${vt}</span></div>`;
       }).join('');
       this.stageEl.innerHTML = `<div class="av-center">
-        ${this.stageHead('투표 결과', `원정대: <b>${teamNames}</b>`)}
-        <div class="av-voteres ${res}">${res === 'approve' ? '✔ 원정 승인!' : '✘ 거부됨 — 리더가 넘어가요'}</div>
+        ${this.stageHead(t('투표 결과'), t('원정대: <b>{0}</b>', teamNames))}
+        <div class="av-voteres ${res}">${res === 'approve' ? t('✔ 원정 승인!') : t('✘ 거부됨 — 리더가 넘어가요')}</div>
         <div class="av-votes">${cells}</div>
       </div>`;
       return;
@@ -577,14 +578,14 @@ export class AvalonRenderer {
 
     // 투표 중
     if (rs.votedThisRound) {
-      this.stageEl.innerHTML = this.waitScreen(null, '투표 완료!', '다른 사람들을 기다려요');
+      this.stageEl.innerHTML = this.waitScreen(null, t('투표 완료!'), t('다른 사람들을 기다려요'));
       return;
     }
     this.stageEl.innerHTML = `<div class="av-center">
-      ${this.stageHead('원정대 찬반', `이 원정대를 보낼까요?<br><b>${teamNames}</b>`)}
+      ${this.stageHead(t('원정대 찬반'), t('이 원정대를 보낼까요?') + `<br><b>${teamNames}</b>`)}
       <div class="av-actions">
-        <button class="av-btn approve" id="av-approve">찬성</button>
-        <button class="av-btn reject" id="av-reject">반대</button>
+        <button class="av-btn approve" id="av-approve">${t('찬성')}</button>
+        <button class="av-btn reject" id="av-reject">${t('반대')}</button>
       </div>
     </div>`;
     this.stageEl.querySelector<HTMLButtonElement>('#av-approve')!.addEventListener('click', () => {
@@ -602,25 +603,25 @@ export class AvalonRenderer {
     const s = rs.state;
     const onTeam = s.proposedTeam.includes(rs.myPeerId);
     if (!onTeam) {
-      this.stageEl.innerHTML = this.waitScreen(null, '원정 진행 중…',
-        `원정대가 카드를 내는 중이에요 (${s.submitCount} / ${s.proposedTeam.length})`);
+      this.stageEl.innerHTML = this.waitScreen(null, t('원정 진행 중…'),
+        t('원정대가 카드를 내는 중이에요 ({0} / {1})', s.submitCount, s.proposedTeam.length));
       return;
     }
     if (rs.submitted) {
-      this.stageEl.innerHTML = this.waitScreen(null, '카드 제출 완료!',
-        `다른 원정대원을 기다려요 (${s.submitCount} / ${s.proposedTeam.length})`);
+      this.stageEl.innerHTML = this.waitScreen(null, t('카드 제출 완료!'),
+        t('다른 원정대원을 기다려요 ({0} / {1})', s.submitCount, s.proposedTeam.length));
       return;
     }
     const isGood = rs.myRole ? teamOf(rs.myRole) === 'good' : true;
     const failBtn = isGood
-      ? `<button class="av-btn fail" disabled title="선은 실패할 수 없어요">실패 (선 불가)</button>`
-      : `<button class="av-btn fail" id="av-qfail">실패</button>`;
+      ? `<button class="av-btn fail" disabled title="${t('선은 실패할 수 없어요')}">${t('실패 (선 불가)')}</button>`
+      : `<button class="av-btn fail" id="av-qfail">${t('실패')}</button>`;
     this.stageEl.innerHTML = `<div class="av-center">
-      ${this.stageHead('원정 카드 제출', isGood
-        ? '당신은 <b>선</b> — 성공만 낼 수 있어요.'
-        : '당신은 <b>악</b> — 성공/실패를 골라요. (성공인 척 숨는 것도 전략!)')}
+      ${this.stageHead(t('원정 카드 제출'), isGood
+        ? t('당신은 <b>{0}</b> — 성공만 낼 수 있어요.', t('선'))
+        : t('당신은 <b>{0}</b> — 성공/실패를 골라요. (성공인 척 숨는 것도 전략!)', t('악')))}
       <div class="av-actions">
-        <button class="av-btn success" id="av-qsuccess">성공</button>
+        <button class="av-btn success" id="av-qsuccess">${t('성공')}</button>
         ${failBtn}
       </div>
     </div>`;
@@ -639,19 +640,19 @@ export class AvalonRenderer {
     const s = rs.state;
     const amAssassin = rs.myRole === 'assassin';
     if (!amAssassin) {
-      this.stageEl.innerHTML = this.waitScreen('assassin', '선이 원정을 3번 성공했어요!',
-        '암살자가 멀린을 찾고 있어요… 맞히면 악의 역전승.');
+      this.stageEl.innerHTML = this.waitScreen('assassin', t('선이 원정을 3번 성공했어요!'),
+        t('암살자가 멀린을 찾고 있어요… 맞히면 악의 역전승.'));
       return;
     }
     if (rs.assassinDone) {
-      this.stageEl.innerHTML = this.waitScreen('assassin', '지목 완료!', '결과를 확인하는 중…');
+      this.stageEl.innerHTML = this.waitScreen('assassin', t('지목 완료!'), t('결과를 확인하는 중…'));
       return;
     }
     // 자신 제외한 전원 후보 (누가 멀린인지 추리)
     const chips = s.players.filter((p) => p.peerId !== rs.myPeerId).map((p) =>
       `<button class="av-pchip" data-a="${p.peerId}">${esc(p.nickname)}</button>`).join('');
     this.stageEl.innerHTML = `<div class="av-center">
-      ${this.stageHead('멀린을 암살하라', '선이 3원정을 성공했어요. 멀린이라 생각하는 사람을 지목하세요. 맞히면 <b>악의 역전승!</b>')}
+      ${this.stageHead(t('멀린을 암살하라'), t('선이 3원정을 성공했어요. 멀린이라 생각하는 사람을 지목하세요. 맞히면 <b>{0}</b>', t('악의 역전승!')))}
       <div class="av-pick">${chips}</div>
     </div>`;
     this.stageEl.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => {
@@ -680,17 +681,17 @@ export class AvalonRenderer {
 
     const cards = rs.state.players.map((p) => {
       const role = rv.roles[p.peerId]!;
-      const t = teamOf(role);
+      const team = teamOf(role);
       const isMerlin = role === 'merlin';
       const isTarget = rv.assassinTarget === p.peerId;
       const tags: string[] = [];
-      if (isMerlin) tags.push('<span class="tag merlin">멀린</span>');
-      if (t === 'evil') tags.push('<span class="tag evil">악</span>');
-      if (isTarget) tags.push('<span class="tag target">암살 지목</span>');
-      return `<div class="av-rc ${t} ${isMerlin && isTarget ? 'merlin-hit' : ''}">` +
+      if (isMerlin) tags.push(`<span class="tag merlin">${t('멀린')}</span>`);
+      if (team === 'evil') tags.push(`<span class="tag evil">${t('악')}</span>`);
+      if (isTarget) tags.push(`<span class="tag target">${t('암살 지목')}</span>`);
+      return `<div class="av-rc ${team} ${isMerlin && isTarget ? 'merlin-hit' : ''}">` +
         `<div class="who">${esc(nick(p.peerId))}</div>` +
         `<div class="ic">${ROLE_SVG[role]}</div>` +
-        `<div class="fin">${ROLE_META[role].name}</div>` +
+        `<div class="fin">${t(ROLE_META[role].name)}</div>` +
         (tags.length ? `<div>${tags.join(' ')}</div>` : '') +
         `</div>`;
     }).join('');
@@ -705,24 +706,24 @@ export class AvalonRenderer {
     }).join('');
 
     const { success, fail } = countQuests(rv.questResults);
-    const banner = rv.winningSide === 'good' ? '🛡️ 선(아서 진영) 승리' : '⚔️ 악(모드레드 진영) 승리';
+    const banner = rv.winningSide === 'good' ? t('🛡️ 선(아서 진영) 승리') : t('⚔️ 악(모드레드 진영) 승리');
     const reasonTxt =
-      rv.reason === 'reject5' ? '원정대 구성이 5번 연속 거부되어 악이 승리했어요.'
+      rv.reason === 'reject5' ? t('원정대 구성이 5번 연속 거부되어 악이 승리했어요.')
       : rv.reason === 'assassin'
         ? (rv.winningSide === 'evil'
-            ? `암살자가 멀린(${esc(nick(rv.merlinPeer ?? ''))})을 정확히 지목 — 악의 역전승!`
-            : `암살자가 멀린을 못 맞혔어요 (지목: ${esc(nick(rv.assassinTarget ?? ''))}) — 선의 승리!`)
+            ? t('암살자가 멀린({0})을 정확히 지목 — 악의 역전승!', esc(nick(rv.merlinPeer ?? '')))
+            : t('암살자가 멀린을 못 맞혔어요 (지목: {0}) — 선의 승리!', esc(nick(rv.assassinTarget ?? ''))))
       : rv.winningSide === 'good'
-        ? `원정 ${success}번 성공 — 선이 승리했어요.`
-        : `원정 ${fail}번 실패 — 악이 승리했어요.`;
+        ? t('원정 {0}번 성공 — 선이 승리했어요.', success)
+        : t('원정 {0}번 실패 — 악이 승리했어요.', fail);
 
     this.resultEl.innerHTML =
       `<div class="av-banner ${rv.winningSide}">${banner}</div>` +
-      (rs.isSpectator ? '' : `<div class="av-outcome ${iWon ? 'win' : 'lose'}">${iWon ? '당신의 승리!' : '아쉽게 패배…'}</div>`) +
+      (rs.isSpectator ? '' : `<div class="av-outcome ${iWon ? 'win' : 'lose'}">${iWon ? t('당신의 승리!') : t('아쉽게 패배…')}</div>`) +
       `<div class="av-reason">${reasonTxt}</div>` +
-      `<div class="av-reveal-h">원정 결과</div><div class="av-result-track av-quests">${track}</div>` +
-      `<div class="av-reveal-h">모두의 정체</div><div class="av-reveal">${cards}</div>` +
-      `<button class="av-btn av-result-next" id="av-next">다음 →</button>`;
+      `<div class="av-reveal-h">${t('원정 결과')}</div><div class="av-result-track av-quests">${track}</div>` +
+      `<div class="av-reveal-h">${t('모두의 정체')}</div><div class="av-reveal">${cards}</div>` +
+      `<button class="av-btn av-result-next" id="av-next">${t('다음 →')}</button>`;
     this.resultEl.querySelector<HTMLButtonElement>('#av-next')?.addEventListener('click', () => this.cb.onResultNext());
   }
 
@@ -735,30 +736,30 @@ export class AvalonRenderer {
     const rolesHtml = (Object.keys(ROLE_META) as Role[])
       .filter((r) => counts.has(r))
       .map((r) => {
-        const t = teamOf(r);
+        const team = teamOf(r);
         const c = counts.get(r)!;
         return `<div class="av-help-role"><div class="ic">${ROLE_SVG[r]}</div>` +
-          `<div class="info"><div class="rn">${ROLE_META[r].name}${c > 1 ? `<span class="cnt">×${c}</span>` : ''}</div>` +
-          `<div class="ra">${ROLE_META[r].ability}</div></div>` +
-          `<span class="team ${t}">${t === 'evil' ? '악' : '선'}</span></div>`;
+          `<div class="info"><div class="rn">${t(ROLE_META[r].name)}${c > 1 ? `<span class="cnt">×${c}</span>` : ''}</div>` +
+          `<div class="ra">${t(ROLE_META[r].ability)}</div></div>` +
+          `<span class="team ${team}">${team === 'evil' ? t('악') : t('선')}</span></div>`;
       }).join('');
     const sizes = Array.from({ length: QUEST_COUNT }, (_, i) =>
       `${teamSizeFor(n, i)}${failsRequiredFor(n, i) === 2 ? '*' : ''}`).join(' · ');
-    this.helpEl.innerHTML = `<h3>⚔️ 아발론 게임 방법</h3>
-      <h4>목표</h4>
-      <div class="win"><b>선</b>: 원정 <b>${WINS_NEEDED}번 성공</b> + 마지막에 멀린이 암살당하지 않으면 승리.<br>
-      <b>악</b>: 원정 <b>${WINS_NEEDED}번 실패</b>, 또는 원정대 구성 <b>${MAX_REJECTS}연속 거부</b>, 또는 <b>멀린 암살 성공</b> 시 승리.</div>
-      <h4>진행 순서</h4>
-      <ol><li>역할 배정 — 각자 자기 역할과 아는 정보를 확인해요.</li>
-      <li>원정대 선발 — 리더가 원정 인원을 뽑아요.</li>
-      <li>찬반 투표 — 전원이 공개로 찬성/반대. 과반 찬성이면 원정 진행, 아니면 리더가 시계방향으로 넘어가요.</li>
-      <li>원정 — 원정대원이 성공/실패 카드를 비밀로 내요. 선은 성공만, 악은 선택. 실패 1장(일부 4번째 원정은 2장)이면 원정 실패.</li>
-      <li>선이 3원정 성공하면 암살자가 멀린을 지목해요.</li></ol>
-      <h4>이 게임의 역할 · ${n}인</h4>
+    this.helpEl.innerHTML = `<h3>${t('⚔️ 아발론 게임 방법')}</h3>
+      <h4>${t('목표')}</h4>
+      <div class="win"><b>${t('선')}</b>${t(': 원정')} <b>${t('{0}번 성공', WINS_NEEDED)}</b> ${t('+ 마지막에 멀린이 암살당하지 않으면 승리.')}<br>
+      <b>${t('악')}</b>${t(': 원정')} <b>${t('{0}번 실패', WINS_NEEDED)}</b>${t(', 또는 원정대 구성')} <b>${t('{0}연속 거부', MAX_REJECTS)}</b>${t(', 또는')} <b>${t('멀린 암살 성공')}</b> ${t('시 승리.')}</div>
+      <h4>${t('진행 순서')}</h4>
+      <ol><li>${t('역할 배정 — 각자 자기 역할과 아는 정보를 확인해요.')}</li>
+      <li>${t('원정대 선발 — 리더가 원정 인원을 뽑아요.')}</li>
+      <li>${t('찬반 투표 — 전원이 공개로 찬성/반대. 과반 찬성이면 원정 진행, 아니면 리더가 시계방향으로 넘어가요.')}</li>
+      <li>${t('원정 — 원정대원이 성공/실패 카드를 비밀로 내요. 선은 성공만, 악은 선택. 실패 1장(일부 4번째 원정은 2장)이면 원정 실패.')}</li>
+      <li>${t('선이 3원정 성공하면 암살자가 멀린을 지목해요.')}</li></ol>
+      <h4>${t('이 게임의 역할 · {0}인', n)}</h4>
       <div class="av-help-roles">${rolesHtml}</div>
-      <h4>원정 인원 (라운드 1~5)</h4>
-      <div class="win">${sizes}　(* = 실패 2장이어야 실패)</div>
-      <button class="av-btn ghost av-help-close" id="av-help-close">닫기</button>`;
+      <h4>${t('원정 인원 (라운드 1~5)')}</h4>
+      <div class="win">${sizes}　${t('(* = 실패 2장이어야 실패)')}</div>
+      <button class="av-btn ghost av-help-close" id="av-help-close">${t('닫기')}</button>`;
     this.helpEl.querySelector<HTMLButtonElement>('#av-help-close')!
       .addEventListener('click', () => { this.helpEl.hidden = true; });
     this.helpEl.hidden = false;
