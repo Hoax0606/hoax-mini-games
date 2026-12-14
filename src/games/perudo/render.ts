@@ -149,6 +149,24 @@ const CSS = `
   background:rgba(0,0,0,.26);font-size:11.5px;font-weight:700;color:rgba(253,246,230,.7);}
 .pd-pool b{color:#fdf6e6;font-size:13px;margin-left:4px;}
 
+/* 공개 — 세어지는 주사위만 선명하고 나머진 뒤로 물러난다 */
+.pd-rv-rows{display:flex;flex-direction:column;gap:5px;align-items:center;}
+.pd-rv-row{display:flex;align-items:center;gap:5px;}
+.pd-rv-name{width:88px;text-align:right;font-size:11.5px;font-weight:800;
+  color:rgba(253,246,230,.62);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pd-rv-die{opacity:.2;filter:grayscale(1);transition:opacity .25s ease;}
+.pd-rv-die.hit{opacity:1;filter:none;}
+
+/* 선언과 실제를 나란히 — 실제만 띄우면 왜 허풍인지 알 수가 없다 */
+.pd-rv-sum{display:flex;align-items:center;gap:12px;margin-top:8px;}
+.pd-rv-part{display:flex;align-items:center;gap:6px;opacity:.65;}
+.pd-rv-part.big{opacity:1;}
+.pd-rv-part b{font-size:22px;font-weight:900;color:#fdf6e6;}
+.pd-rv-part.big b{font-size:30px;}
+.pd-rv-part i{font-style:normal;font-size:10.5px;font-weight:800;color:rgba(253,246,230,.55);}
+.pd-rv-cmp{font-size:22px;font-weight:900;color:#ffd454;}
+.pd-rv-verdict{margin-top:6px;font-size:13.5px;font-weight:900;color:#ffd454;text-align:center;}
+
 /* 컵 — 남의 것. 눈은 안 그리고 개수만 점으로 */
 .pd-cup{display:flex;flex-direction:column;align-items:center;gap:3px;}
 .pd-cup-svg{width:72px;height:50px;display:block;}
@@ -502,16 +520,23 @@ export class PerudoRenderer {
     const rows = r.dice.map((d) => {
       const nick = this.state?.players.find((p) => p.peerId === d.peerId)?.nickname ?? '';
       const dice = d.faces
-        .map((f) => `<span style="opacity:${counts(f) ? 1 : 0.22}">${dieHTML(f, 26, this.colorOf(d.peerId))}</span>`)
+        .map((f) => `<span class="pd-rv-die${counts(f) ? ' hit' : ''}">${dieHTML(f, 34, this.colorOf(d.peerId))}</span>`)
         .join('');
-      return `<div class="pd-bid" style="gap:8px"><span class="pd-who" style="width:84px;text-align:right">${escapeHtml(nick)}</span>${dice}</div>`;
+      return `<div class="pd-rv-row"><span class="pd-rv-name">${escapeHtml(nick)}</span>${dice}</div>`;
     }).join('');
 
+    // **선언과 실제를 나란히** 보여준다. 실제 개수만 띄우면 왜 허풍인지 알 수가 없다.
+    const enough = r.actual >= r.bid.quantity;
     this.centerEl.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:4px;align-items:center">${rows}</div>
-      <div class="pd-bid" style="margin-top:6px">${dieHTML(r.bid.face, 30, '#ffd454')}
-        <span class="pd-bid-count" style="font-size:26px">${t('{0}개', r.actual)}</span></div>
-      <div class="pd-who" style="color:#ffd454;font-size:13px">${escapeHtml(this.verdictText(r))}</div>`;
+      <div class="pd-rv-rows">${rows}</div>
+      <div class="pd-rv-sum">
+        <span class="pd-rv-part">${dieHTML(r.bid.face, 28, 'rgba(253,246,230,.5)')}
+          <b>${t('{0}개', r.bid.quantity)}</b><i>${escapeHtml(t('선언'))}</i></span>
+        <span class="pd-rv-cmp">${enough ? '≤' : '>'}</span>
+        <span class="pd-rv-part big">${dieHTML(r.bid.face, 34, '#ffd454')}
+          <b>${t('{0}개', r.actual)}</b><i>${escapeHtml(t('실제'))}</i></span>
+      </div>
+      <div class="pd-rv-verdict">${escapeHtml(this.verdictText(r))}</div>`;
   }
 
   private verdictText(r: RevealPayload): string {
