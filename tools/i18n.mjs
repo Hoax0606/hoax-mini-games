@@ -168,6 +168,8 @@ for (const f of files) {
   const rel = path.relative(SRC, f).replace(/\\/g, '/');
   // 사전과 i18n 모듈 자신은 세지 않는다 (주석 속 예시까지 잡힌다)
   if (rel.startsWith('data/i18n/') || rel === 'core/i18n.ts') continue;
+  // 테스트는 화면에 안 나간다. describe/it 설명이 전부 미번역으로 잡혀서 묻힌다
+  if (rel.endsWith('.test.ts')) continue;
   if (SKIP.some((s) => rel.startsWith(s))) continue;
   if (DATA_FILES.has(rel)) {
     for (const lit of literals(src)) {

@@ -41,6 +41,20 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-14-perudo',
+    gameId: 'perudo',
+    date: '2026-12-14',
+    kind: 'game',
+    title: '페루도 추가',
+    items: [
+      '주사위를 컵에 숨기고, 테이블 전체에 어떤 눈이 몇 개 있는지 허풍을 쳐요 (2~6인)',
+      '해골은 모든 숫자로 세어져요. 단 해골 개수를 걸 땐 해골만 세요',
+      '보드의 칸을 눌러서 걸어요. 숫자 칸을 누르면 눈을 고르고, 해골 칸은 바로 걸려요',
+      '못 믿겠으면 아냐!, 딱 그 개수 같으면 맞아! — 맞아! 가 정확하면 잃었던 주사위를 하나 되찾아요',
+      '말이 1 칸에서 출발해서 숫자는 2부터 걸 수 있어요. 해골은 1부터예요',
+    ],
+  },
+  {
     id: '2026-12-14-host-transfer',
     date: '2026-12-14',
     kind: 'feature',
