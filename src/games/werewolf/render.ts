@@ -306,8 +306,8 @@ export class WerewolfRenderer {
 
   /** 스테이지 마지막 렌더 키 — 바뀔 때만 재빌드 */
   private stageKey = '';
-  /** 채팅 로그에 이미 그린 줄 수 (증분 append) */
-  private renderedChat = 0;
+  /** 채팅 로그에서 이미 그린 마지막 줄 번호 (증분 append). 0 = 아직 아무것도 안 그림 */
+  private renderedChatSeq = 0;
   /** 예언자 UI 로컬 선택 상태 (재빌드 사이 유지) */
   private seerTab: 'player' | 'center' = 'player';
   private seerCenters: number[] = [];
@@ -850,7 +850,7 @@ export class WerewolfRenderer {
 
   // ── day: 토론 채팅 ──
   private buildDay(rs: WwRenderState): void {
-    this.renderedChat = 0;
+    this.renderedChatSeq = 0;
     this.stageEl.innerHTML = `${this.stageHead(t('낮 · 토론'), t('밤새 무슨 일이? 서로 추리하고, 블러핑하고, 늑대를 찾아내세요.'))}` +
       `<div class="ww-chat"><div class="ww-log" id="ww-log"></div>` +
       `<form class="ww-chat-form" id="ww-cf" autocomplete="off">` +
@@ -888,22 +888,25 @@ export class WerewolfRenderer {
     const log = this.stageEl.querySelector<HTMLDivElement>('#ww-log');
     if (!log) return;
     const lines = rs.state.chatLog;
-    if (lines.length < this.renderedChat) { log.innerHTML = ''; this.renderedChat = 0; }
+    // 판이 새로 시작되면 번호가 1부터 다시 매겨진다 → 지금 로그가 내가 본 것보다 과거면 통째로 다시
+    const newest = lines[lines.length - 1]?.seq ?? 0;
+    if (newest < this.renderedChatSeq) { log.innerHTML = ''; this.renderedChatSeq = 0; }
     if (lines.length === 0) {
       if (!log.querySelector('.ww-log-empty')) log.innerHTML = `<div class="ww-log-empty">${t('아직 조용하네요… 먼저 말을 꺼내볼까요?')}</div>`;
       return;
     }
     const empty = log.querySelector('.ww-log-empty');
     if (empty) { empty.remove(); }
-    for (let i = this.renderedChat; i < lines.length; i++) {
-      const l = lines[i]!;
+    // 내가 본 번호보다 뒤엣것만 이어붙인다. 로그 앞쪽이 잘려 나가도 기준이 안 흔들린다
+    const fresh = lines.filter((l) => l.seq > this.renderedChatSeq);
+    for (const l of fresh) {
       const mine = l.peerId === rs.myPeerId;
       const row = document.createElement('div');
       row.className = `ww-line ${mine ? 'mine' : ''}`;
       row.innerHTML = `<span class="who">${esc(l.nickname)}</span><span>${esc(l.text)}</span>`;
       log.appendChild(row);
     }
-    if (lines.length > this.renderedChat) { this.renderedChat = lines.length; log.scrollTop = log.scrollHeight; }
+    if (fresh.length > 0) { this.renderedChatSeq = newest; log.scrollTop = log.scrollHeight; }
   }
 
   // ── vote ──

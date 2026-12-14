@@ -30,10 +30,22 @@ export interface WwPlayer {
 
 /** 인게임 채팅 한 줄 (낮 토론용) */
 export interface ChatLine {
+  /**
+   * 호스트가 매기는 일련번호. 1부터, 판 안에서 안 겹친다.
+   *
+   * 화면은 로그를 통째로 다시 그리지 않고 **새 줄만 이어붙인다**. 기준을 "이미 그린 줄 수"
+   * 로 뒀더니, 로그가 CHAT_KEEP 에서 잘리기 시작하는 순간 길이가 더는 안 늘어서
+   * 그 뒤로 들어온 말이 한 줄도 안 그려졌다 (= 채팅이 죽은 것처럼 보임).
+   * 번호로 따라가면 잘려도 "내가 본 마지막 번호 다음" 을 정확히 집어낸다.
+   */
+  seq: number;
   peerId: string;
   nickname: string;
   text: string;
 }
+
+/** 로그 보관 줄 수 — sync 마다 통째로 실려 가니 무한정 둘 순 없다 */
+export const CHAT_KEEP = 60;
 
 /** result 페이즈에서만 채워지는 공개 결과 (정식: 처음/최종/가운데/밤로그/교환/투표/승리팀·플레이어) */
 export interface RevealData {

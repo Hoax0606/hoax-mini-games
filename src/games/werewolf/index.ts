@@ -18,7 +18,7 @@ import { sound } from '../../core/sound';
 import { t } from '../../core/i18n';
 import {
   dealCards, setupFor, nightStepsForSetup, tallyVotes, resolveHunterDeaths, computeWin, teamOf,
-  validateFreeSetup, ROLE_META, MIN_PLAYERS, CENTER_COUNT,
+  validateFreeSetup, ROLE_META, MIN_PLAYERS, CENTER_COUNT, CHAT_KEEP,
   type Role, type SecretDeal, type PublicState, type ChatLine, type RevealData,
 } from './rules';
 import {
@@ -67,6 +67,8 @@ class WerewolfModule implements GameModule {
   private actedNight = false;
   private voted = false;
   private lastHelloAt = 0;
+  /** 호스트만 씀 — 채팅 줄에 붙일 다음 일련번호 */
+  private chatSeq = 0;
 
   // ── 호스트 전용 비밀 상태 ──
   private deal!: SecretDeal;
@@ -673,9 +675,11 @@ class WerewolfModule implements GameModule {
   private relayChat(from: string, nickname: string, text: string): void {
     const clean = text.trim().slice(0, 500);
     if (!clean) return;
-    const line: ChatLine = { peerId: from, nickname, text: clean };
+    // 번호는 잘린 줄까지 포함해 계속 올라간다 — 배열 길이로 매기면 잘리는 순간 번호가 겹친다
+    this.chatSeq += 1;
+    const line: ChatLine = { seq: this.chatSeq, peerId: from, nickname, text: clean };
     this.state.chatLog.push(line);
-    if (this.state.chatLog.length > 60) this.state.chatLog.shift();
+    if (this.state.chatLog.length > CHAT_KEEP) this.state.chatLog.shift();
     this.sync();
     this.render();
   }
