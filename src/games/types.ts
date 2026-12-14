@@ -319,7 +319,26 @@ export type NetworkMessage =
   | SpectateMsg
   | LeaveMsg
   | ReturnToLobbyMsg
+  | HostTransferMsg
   | ChatMsg;
+
+/**
+ * 호스트 → 전원: 방장을 넘긴다. toPeerId 가 새 방장이다.
+ *
+ * 이게 없으면 게스트는 호스트 연결이 끊긴 걸 보고서야 움직인다 —
+ * 유예 시간이 다 지나야 하니 몇 초씩 멍하니 기다리고, 누가 다음 방장인지도
+ * 각자 추측해야 한다. 미리 알려주면 전원이 같은 사람에게 즉시 붙는다.
+ *
+ * 방장이 직접 지목해서 넘길 때도, 그냥 나갈 때도 같은 메시지를 쓴다
+ * (나갈 땐 남은 사람 중에서 호스트가 골라 담는다).
+ */
+export interface HostTransferMsg {
+  type: 'host_transfer';
+  /** 새 방장이 될 사람의 PeerJS id */
+  toPeerId: string;
+  /** 넘기는 시점의 방 상태 — 새 방장이 이걸로 방을 다시 연다 */
+  roomState: RoomState;
+}
 
 /**
  * 게스트 → 호스트: 대기실 '관전' 토글.
@@ -366,6 +385,14 @@ export interface JoinRequestMsg {
   nickname: string;
   /** 비공개방이면 필수, 공개방이면 생략 */
   password?: string;
+  /**
+   * 관전으로 들어가고 싶다는 표시.
+   *
+   * 방장이 바뀌면 전원이 새 방장에게 다시 입장 요청을 보낸다. 이게 없으면
+   * 구경만 하던 사람도 새 방장 눈엔 그냥 새 손님이라 판에 앉혀진다 —
+   * 방장이 바뀌었다는 이유만으로 관전이 풀린다.
+   */
+  asSpectator?: boolean;
 }
 
 /** 호스트 → 게스트: 입장 수락 (현재 방 상태 같이 전달) */

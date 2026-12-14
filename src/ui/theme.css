@@ -1611,6 +1611,32 @@ input {
 /* 준비 배지 뒤에 강퇴 버튼이 오면 그 사이 간격만 */
 .participant-ready + .participant-kick { margin-left: 6px; }
 
+/* 방장 넘기기 — 글자 pill. 강퇴(원형 ×) 와 생김새를 다르게 둬서 잘못 누르지 않게 한다.
+   평소엔 테두리만, 올리면 채워진다 */
+.participant-crown {
+  margin-left: auto;
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.participant-crown:hover {
+  background: var(--highlight);
+  border-color: var(--highlight);
+  color: var(--highlight-ink);
+}
+/* 뒤따라오는 버튼들은 간격만 — auto 마진은 앞의 하나만 가져간다 */
+.participant-crown + .participant-kick { margin-left: 6px; }
+.participant-ready + .participant-crown { margin-left: 6px; }
+
 .participant-empty .participant-name {
   color: var(--text-muted);
   font-style: italic;

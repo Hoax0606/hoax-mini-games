@@ -121,6 +121,8 @@ export type PeerConnectError =
 export interface JoinRequest {
   nickname: string;
   password?: string;
+  /** 관전으로 들어가고 싶다는 표시 (방장이 바뀌어 다시 입장할 때 역할 유지용) */
+  asSpectator?: boolean;
 }
 
 /**
@@ -304,7 +306,10 @@ export class HostSession {
         }
 
         const decision: JoinDecision = this.onJoinRequest
-          ? this.onJoinRequest({ nickname: msg.nickname, password: msg.password }, fromPeerId)
+          ? this.onJoinRequest(
+            { nickname: msg.nickname, password: msg.password, asSpectator: msg.asSpectator },
+            fromPeerId,
+          )
           : { accept: false, reason: 'room_full' };
 
         if (decision.accept) {
@@ -655,7 +660,17 @@ export class GuestSession {
    * 실패 시 PeerConnectError를 throw.
    */
   static async connect(roomCode: string, timeoutMs = CONNECT_TIMEOUT_MS): Promise<GuestSession> {
-    const hostPeerId = codeToPeerId(roomCode);
+    return GuestSession.connectToPeer(codeToPeerId(roomCode), timeoutMs);
+  }
+
+  /**
+   * **PeerJS id 로 직접** 연결. 방 코드가 없는 상대에게 붙을 때 쓴다.
+   *
+   * 방장을 넘긴 사람이 다시 게스트로 들어오는 경우가 그렇다. 새 방장의 id 는
+   * 들어올 때 받은 무작위 id 라서 방 코드로 바꿀 수가 없다.
+   * (그래서 넘긴 방은 공개목록에도 안 올라간다 — 눌러도 못 들어간다)
+   */
+  static async connectToPeer(hostPeerId: string, timeoutMs = CONNECT_TIMEOUT_MS): Promise<GuestSession> {
     const maxAttempts = 3;
     let lastErr: unknown = null;
 
@@ -706,11 +721,18 @@ export class GuestSession {
   /**
    * 방장 이양: 재연결 대상을 새 방장(raw PeerJS id)으로 바꾸고 즉시 재시도.
    * 새 방장이 아직 승격 중이어도 attemptReconnect 가 backoff 로 계속 시도해 따라붙는다.
+   *
+   * @param asSpectator 내가 관전 중이었나. 새 방장에겐 나도 그냥 새 손님이라,
+   *                    말해 주지 않으면 판에 앉혀진다.
    */
-  reconnectToNewHost(newHostPeerId: string): void {
+  reconnectToNewHost(newHostPeerId: string, asSpectator = false): void {
     this.hostPeerId = newHostPeerId;
     this.closedIntentionally = false;
     this.reconnecting = false;
+    // 재입장은 기억해 둔 join_request 를 그대로 다시 보낸다 → 거기에 역할을 실어 둔다
+    if (this.lastJoinRequest?.type === 'join_request') {
+      this.lastJoinRequest = { ...this.lastJoinRequest, asSpectator };
+    }
     void this.attemptReconnect();
   }
 

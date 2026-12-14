@@ -44,6 +44,18 @@ class Router {
     this.renderCurrent();
   }
 
+  /**
+   * 뒤로 가되, 돌아갈 데가 없으면 대신 이 화면으로.
+   *
+   * 방장 이양으로 들어온 방은 replace 로 들어오느라 히스토리가 자기 하나뿐이다.
+   * 거기서 back() 을 부르면 아무 일도 안 일어나서, 방을 나간 사람이 이미 남에게
+   * 넘어간 화면에 그대로 앉아 있었다.
+   */
+  backOr(factory: ScreenFactory): void {
+    if (this.history.length <= 1) { this.reset(factory); return; }
+    this.back();
+  }
+
   /** 히스토리 초기화 후 새 화면 */
   reset(factory: ScreenFactory): void {
     this.history = [factory];

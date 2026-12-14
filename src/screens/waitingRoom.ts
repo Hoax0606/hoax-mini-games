@@ -1,8 +1,8 @@
 import type { Screen } from '../core/screen';
 import { router } from '../core/screen';
 import { storage } from '../core/storage';
-import type { HostSession, GuestSession, JoinRequest, JoinDecision } from '../core/peer';
-import { logNet } from '../core/peer';
+import type { HostSession, JoinRequest, JoinDecision } from '../core/peer';
+import { logNet, GuestSession } from '../core/peer';
 import { getGameById, GLOBAL_MAX_PLAYERS, MAX_SPECTATORS } from '../games/registry';
 import type { Player, RoomState } from '../games/types';
 import { createGameScreenAsHostScreen, createGameScreenAsGuestScreen } from './gameScreen';
@@ -84,6 +84,10 @@ function renderParticipantsHTML(
     const kickBtn = showKick && !p.isHost
       ? `<button class="participant-kick" data-kick-peer="${escapeHtml(p.peerId)}" title="${t('강퇴')}" aria-label="${t('강퇴')}">×</button>`
       : '';
+    // 방장 넘기기 — 판에 앉은 사람에게만 준다. 구경하러 온 사람에게 방을 떠안길 일은 없다
+    const crownBtn = showKick && !p.isHost
+      ? `<button class="participant-crown" data-crown-peer="${escapeHtml(p.peerId)}" title="${t('방장 넘기기')}" aria-label="${t('방장 넘기기')}">${t('방장 넘기기')}</button>`
+      : '';
     // data-peer 는 퇴장 애니메이션 때 그 행을 집어내려고 쓴다(없으면 누가 나갔는지 DOM 에서 못 찾음)
     const enterCls = p.peerId === enteringPeerId ? ' is-entering' : '';
     return `
@@ -91,6 +95,7 @@ function renderParticipantsHTML(
         <span class="participant-badge">${badgeText}</span>
         <span class="participant-name">${nameHtml}</span>
         ${readyTag}
+        ${crownBtn}
         ${kickBtn}
       </div>
     `;
@@ -390,6 +395,23 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
           });
         });
 
+        // 방장 넘기기 배선
+        participantsEl.querySelectorAll<HTMLButtonElement>('.participant-crown').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const peerId = btn.dataset.crownPeer;
+            if (!peerId) return;
+            const target = guestPlayers.find((g) => g.peerId === peerId);
+            if (!target) return;
+            const ok = await showConfirm({
+              title: t('방장을 넘길까요?'),
+              message: t('{0} 님이 새 방장이 돼요.\n나는 손님으로 남고, 방 코드와 비밀번호는 더 못 써요.', target.nickname),
+              confirmLabel: t('넘기기'),
+            });
+            if (!ok) return;
+            handOver(peerId);
+          });
+        });
+
         // 전원 준비돼야 시작 가능(방장은 항상 준비된 것으로 취급 → 게스트만 검사).
         const notReady = guestPlayers.filter((g) => g.role !== 'spectator' && !g.ready).length;
         const needMin = devSolo ? 1 : minPlayers(); // AlphaTest = dev 솔로: 최소인원 무시(혼자 시작)
@@ -408,6 +430,55 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         }
       };
       refreshUI();
+
+      /**
+       * 방장 넘기기.
+       *
+       * 전원에게 누가 새 방장인지 알린 뒤, 나는 방을 닫고 **손님으로 다시 들어간다**.
+       * 내 peer 는 방 코드 그 자체(codeToPeerId)라서 들고 있을 수가 없다 —
+       * 그대로 두면 방 코드가 방장도 아닌 나를 가리킨다. 버리고 새로 받는다.
+       * 그래서 넘긴 뒤에는 방 코드·비밀번호가 더는 통하지 않는다(새 방장의 id 는
+       * 무작위라 코드로 못 바꾼다). 이미 들어와 있는 사람끼리는 그대로 이어진다.
+       */
+      const handOver = (toPeerId: string): void => {
+        const snapshot = snapshotRoomState();
+        host.send({ type: 'host_transfer', toPeerId, roomState: snapshot });
+        closeOnDispose = false;        // 아래에서 직접 닫는다
+        if (!migrated) unpublishRoom(host.roomId).catch(() => {});
+        // 통지가 전달될 틈을 주고 닫는다. 보내자마자 끊으면 datachannel 이
+        // 동기로 뜯겨서 통지가 유실되고, 전원이 '방장이 그냥 끊겼다'로 처리한다.
+        window.setTimeout(() => {
+          host.close();
+          void rejoinAsGuest(toPeerId);
+        }, 250);
+      };
+
+      /** 넘긴 뒤 새 방장에게 손님으로 붙는다. 새 방장이 승격을 마칠 때까지 몇 번 기다려 준다 */
+      const rejoinAsGuest = async (newHostPeerId: string): Promise<void> => {
+        showToast(t('방장을 넘겼어요 · 다시 들어가는 중'), { kind: 'info' });
+        // 새 방장이 peer 를 호스트로 올리는 데 한 박자 걸린다. 그 전에 붙으면 아무도 안 받는다
+        await new Promise((r) => window.setTimeout(r, 1200));
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const guest = await GuestSession.connectToPeer(newHostPeerId);
+            guest.send({ type: 'join_request', nickname: hostNickname });
+            router.replace(() => createWaitingRoomAsGuestScreen({
+              guest,
+              initialRoomState: {
+                ...snapshotRoomState(),
+                players: snapshotRoomState().players
+                  .filter((p) => p.peerId !== host.myPeerId)
+                  .map((p) => ({ ...p, isHost: p.peerId === newHostPeerId, ready: false })),
+              },
+            }));
+            return;
+          } catch {
+            await new Promise((r) => window.setTimeout(r, 1000));
+          }
+        }
+        showToast(t('새 방장에게 다시 들어가지 못했어요'), { kind: 'warn' });
+        router.reset(() => createMenuScreen());
+      };
 
       /** 방장이 게임을 고르거나 바꿈 — gameId/옵션/정원/디렉토리 갱신 후 전원 동기화 */
       const selectGame = (newGameId: string, newOptions: Record<string, string>): void => {
@@ -480,28 +551,33 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         // 예전엔 그냥 거절해서, 2인 게임은 구경하러 온 사람이 문앱에서 막혐 —
         // 관전을 고를 기회조차 없었다. 자리가 나면 대기실에서 '참가하기'를 누르면 된다.
         const seatFull = seatedGuests() >= maxPlayers() - 1;
+        // 본인이 관전으로 넣어달라고 했으면 자리가 비어도 관전이다.
+        // 방장이 바뀌어 전원이 다시 입장 요청을 보낼 때, 구경하던 사람이
+        // 그대로 구경하게 하는 길이다.
+        const wantsSpectate = req.asSpectator === true;
+        const asSpectator = seatFull || wantsSpectate;
         // 관전은 게임 정원과 별도 정원을 쓴다. 예전엔 전체 연결 수로 막아서
         // 10인 게임이 차면 구경꾼이 한 명도 못 들어왔다.
-        if (seatFull && watchingGuests() >= MAX_SPECTATORS) {
+        if (asSpectator && watchingGuests() >= MAX_SPECTATORS) {
           return { accept: false, reason: 'room_full' };
         }
         if (isPrivate && !migrated && req.password !== password) {
           return { accept: false, reason: 'wrong_password' };
         }
-        if (seatFull) joinedAsSpectator.add(fromPeerId);
+        if (asSpectator) joinedAsSpectator.add(fromPeerId);
         // 수락 — preview에 새 게스트 포함해서 반환 (게스트가 받자마자 본인 포함된 상태)
         const newPlayer: Player = {
           peerId: fromPeerId,
           nickname: req.nickname,
           isHost: false,
-          role: seatFull ? 'spectator' : 'player',
+          role: asSpectator ? 'spectator' : 'player',
         };
         const preview: RoomState = {
           ...snapshotRoomState(),
           players: [hostPlayer, ...guestPlayers, newPlayer],
           guestNickname: guestPlayers[0]?.nickname ?? newPlayer.nickname,
         };
-        return { accept: true, roomState: preview, asSpectator: seatFull };
+        return { accept: true, roomState: preview, asSpectator };
       };
 
       host.onGuestConnected = (nickname, peerId) => {
@@ -643,17 +719,26 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
 
       // ---- 방 나가기 ----
       leaveBtn.addEventListener('click', async () => {
-        // 방장이 나가면 방이 통째로 닫히니, 사람이 있을 때는 그 사실을 분명히 말해준다
-        const hasGuests = guestPlayers.length > 0;
+        // 남은 사람 중 판에 앉은 첫 사람이 다음 방장. 넘길 사람이 없을 때만 방이 닫힌다.
+        const heir = guestPlayers.find((g) => g.role !== 'spectator') ?? guestPlayers[0];
         const ok = await showConfirm({
           title: t('방을 나갈까요?'),
-          message: guestPlayers.length > 0
-            ? t('지금 {0}명이 함께 있어요.\n방장이 나가면 모두의 연결이 끊겨요.', guestPlayers.length)
+          message: heir
+            ? t('지금 {0}명이 함께 있어요.\n{1} 님이 새 방장이 되고 방은 그대로 남아요.', guestPlayers.length, heir.nickname)
             : t('만든 방이 사라져요.'),
           confirmLabel: t('나가기'),
-          danger: hasGuests,
+          danger: !heir,
         });
-        if (ok) router.back();
+        if (!ok) return;
+        if (heir) {
+          // 그냥 끊고 나가면 남은 사람들이 유예 시간을 다 기다린 뒤에야 움직인다.
+          // 미리 알려주면 바로 새 방장에게 붙는다.
+          host.send({ type: 'host_transfer', toPeerId: heir.peerId, roomState: snapshotRoomState() });
+          // 통지가 나갈 틈을 준 뒤에 방을 닫는다 (handOver 와 같은 이유)
+          window.setTimeout(() => router.backOr(createMenuScreen), 250);
+          return;
+        }
+        router.backOr(createMenuScreen);
       });
 
       return el;
@@ -702,13 +787,18 @@ export function attemptHostMigration(
   guest: GuestSession,
   roomState: RoomState,
   onFallback: () => void,
+  /** 방장이 직접 지목한 후계자. 없으면(=그냥 끊긴 경우) 남은 사람 중에서 뽑는다 */
+  successorPeerId?: string,
 ): void {
   const players = roomState.players ?? [];
   const oldHost = players.find((p) => p.isHost) ?? players[0];
-  // 후계자 후보 = 옛 호스트·관전자 제외한 플레이어. players 순서는 전원 동일(호스트가 broadcast) → 합의됨.
-  const survivors = players.filter((p) => p.role !== 'spectator' && p.peerId !== oldHost?.peerId);
-  if (survivors.length === 0) { onFallback(); return; }
-  const successor = survivors[0]!;
+  const remaining = players.filter((p) => p.peerId !== oldHost?.peerId);
+  const successor = successorPeerId
+    ? remaining.find((p) => p.peerId === successorPeerId)
+    // 후계자 후보는 판에 앉은 사람만. players 순서는 전원 동일(호스트가 broadcast) → 합의된다.
+    // 구경만 하던 사람을 떠안기는 건 아무도 원하지 않는다.
+    : remaining.find((p) => p.role !== 'spectator');
+  if (!successor) { onFallback(); return; }
   const me = guest.myPeerId;
 
   if (me === successor.peerId) {
@@ -722,14 +812,20 @@ export function attemptHostMigration(
       password: '',
       roomOptions: roomState.roomOptions ?? {},
       migrated: true,   // 공개목록 등록·비번검증 스킵(코드 라우팅 불가, peerId 아는 기존 멤버만)
+      // 새 방장이 되는 사람은 기존 멤버를 그대로 안고 간다. 안 넘기면 전원이
+      // 처음 들어오는 사람 취급이 돼서 관전이 풀리고 준비도 뒤섞인다.
+      initialPlayers: remaining.filter((p) => p.peerId !== me),
     }));
   } else {
-    // 나는 새 방장에게 재연결
-    guest.reconnectToNewHost(successor.peerId);
+    // 나는 새 방장에게 재연결 — 관전 중이었으면 그대로 관전으로
+    const iWasSpectator = players.find((p) => p.peerId === me)?.role === 'spectator';
+    guest.reconnectToNewHost(successor.peerId, iWasSpectator);
     const prov: RoomState = {
       ...roomState,
       status: 'waiting',
-      players: survivors.map((p) => ({ ...p, isHost: p.peerId === successor.peerId, role: 'player' as const, ready: false })),
+      // 역할은 그대로 둔다 — 여기서 전원을 'player' 로 덮던 탓에, 방장이 바뀌는
+      // 것만으로 구경하던 사람이 판에 끌려 들어갔다. 준비만 푼다.
+      players: remaining.map((p) => ({ ...p, isHost: p.peerId === successor.peerId, ready: false })),
     };
     router.replace(() => createWaitingRoomAsGuestScreen({ guest, initialRoomState: prov }));
   }
@@ -998,6 +1094,15 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
             // 다른 사람이 보낸 채팅 (호스트가 보냈거나 다른 게스트가 보낸 걸 호스트가 relay)
             appendChatMessage(el, msg, false);
             break;
+          case 'host_transfer':
+            // 방장이 방장을 넘겼다. 끊김을 기다리지 않고 바로 새 방장에게 붙는다.
+            closeOnDispose = false; // 이양에 guest 를 재활용하므로 닫으면 안 된다
+            attemptHostMigration(
+              guest, msg.roomState,
+              () => { alert(t('방장이 방을 나갔어요')); router.backOr(createMenuScreen); },
+              msg.toPeerId,
+            );
+            break;
           case 'game_start': {
             closeOnDispose = false;
             const rs: RoomState = { ...roomState, status: 'playing' };
@@ -1055,7 +1160,7 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
         hideReconnectOverlay();
         if (wasKicked) return; // 강퇴는 'kicked' 에서 이미 안내+이동함
         // 방장이 나감 → 방장 이양 시도(후계자 승격/재연결). 후계자도 없으면 방 나감.
-        attemptHostMigration(guest, roomState, () => { alert(t('방장이 방을 나갔어요')); router.back(); });
+        attemptHostMigration(guest, roomState, () => { alert(t('방장이 방을 나갔어요')); router.backOr(createMenuScreen); });
       };
 
       leaveBtn.addEventListener('click', async () => {
@@ -1064,7 +1169,7 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
           message: t('다시 들어오려면 방 코드가 필요해요.'),
           confirmLabel: t('나가기'),
         });
-        if (ok) router.back();
+        if (ok) router.backOr(createMenuScreen);
       });
 
       return el;

@@ -1133,6 +1133,19 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           }
           return;
         }
+        // 방장이 방장을 넘겼다 — 끊길 때까지 기다릴 것 없이 바로 새 방장에게 붙는다.
+        // (끊김만 보고 움직이면 유예 시간이 다 지나야 해서 몇 초씩 멈춰 있다)
+        if (msg.type === 'host_transfer') {
+          if (!disposed) {
+            closeOnDispose = false; // 이양에 guest 를 재활용하므로 닫으면 안 된다
+            attemptHostMigration(
+              guest, msg.roomState,
+              () => { alert(t('방장이 방을 나갔어요')); router.reset(() => createMenuScreen()); },
+              msg.toPeerId,
+            );
+          }
+          return;
+        }
         // 방장이 게임 중 '대기실로 이동' — 나도 대기실(게스트)로 복귀(연결 유지)
         if (msg.type === 'return_to_lobby') {
           if (!disposed) {

@@ -4,7 +4,7 @@ import type { HostSession, GuestSession } from '../core/peer';
 import type { RoomState, GameResult, ChatMsg } from '../games/types';
 import { createMenuScreen } from './menu';
 import { createGameScreenAsHostScreen, createGameScreenAsGuestScreen } from './gameScreen';
-import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen } from './waitingRoom';
+import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptHostMigration } from './waitingRoom';
 import { storage } from '../core/storage';
 import { getGameById } from '../games/registry';
 import { buildChatPanelHTML, wireChatPanel, appendChatMessage } from '../ui/chat';
@@ -3162,6 +3162,16 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
           // 방장이 '대기실로 이동' — 나도 대기실(게스트)로 돌아가 다음 게임 선택/준비를 기다림
           closeOnDispose = false; // 연결 유지
           router.replace(() => createWaitingRoomAsGuestScreen({ guest, initialRoomState: msg.roomState }));
+          return;
+        }
+        // 방장이 방장을 넘겼다 — 새 방장에게 붙어 대기실로
+        if (msg.type === 'host_transfer') {
+          closeOnDispose = false; // 이양에 guest 를 재활용하므로 닫으면 안 된다
+          attemptHostMigration(
+            guest, msg.roomState,
+            () => { alert(t('방장이 방을 나갔어요')); router.reset(() => createMenuScreen()); },
+            msg.toPeerId,
+          );
         }
       };
 
@@ -3171,8 +3181,13 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
 
       guest.onDisconnect = () => {
         hideReconnectOverlay();
-        alert(t('방장이 방을 나갔어요'));
-        router.reset(() => createMenuScreen());
+        // 예전엔 여기서 전원을 메뉴로 쫓아냈다 — 방장이 결과 화면에서 나가면
+        // 그것만으로 방이 통째로 사라졌다. 대기실·게임 화면처럼 이양을 시도한다.
+        closeOnDispose = false; // 이양 시 guest 를 닫으면 안 됨(승격/재연결에 재활용)
+        attemptHostMigration(guest, currentRoomState, () => {
+          alert(t('방장이 방을 나갔어요'));
+          router.reset(() => createMenuScreen());
+        });
       };
 
       menuBtn.addEventListener('click', () => {
