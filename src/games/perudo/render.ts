@@ -81,12 +81,18 @@ const CSS = `
 
 .pd-cell{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;
   border-radius:4px;border:1.5px solid #8a5a1e;font-weight:900;cursor:default;padding:0;
-  font-family:inherit;line-height:1;}
+  font-family:inherit;line-height:1;font-size:var(--pd-fs,13px);}
 .pd-cell.num{background:#f4c76a;color:#4a2f0e;}
-.pd-cell.skull{background:#8a5a26;border-color:#2a1a08;}
-.pd-cell.skull svg{width:62%;height:62%;color:#f4c76a;}
-/* 세로변 칸은 눕힌다 — 실물이 둘러앉는 보드라 옆면 숫자가 돌아가 있다 */
-.pd-cell.rot span{transform:rotate(90deg);display:block;}
+/* 해골칸도 개수를 같이 보여준다 — 해골만 있으면 몇 개짜리 자리인지 모른다 */
+.pd-cell.skull{background:#8a5a26;border-color:#2a1a08;color:#f4c76a;
+  flex-direction:row;gap:2px;}
+.pd-cell.skull svg{width:46%;height:46%;flex:0 0 auto;}
+/* 세로변 칸은 눕힌다 — 실물이 둘러앉는 보드라 옆면 숫자가 돌아가 있다.
+   해골칸은 아이콘까지 통째로 눕혀야 글자와 같이 돈다 */
+.pd-cell.rot{flex-direction:column;}
+.pd-cell.rot > span{transform:rotate(90deg);display:block;}
+.pd-cell.rot.skull{flex-direction:column-reverse;gap:1px;}
+.pd-cell.rot.skull svg{transform:rotate(90deg);width:40%;height:40%;}
 .pd-cell.pickable{cursor:pointer;}
 .pd-cell.pickable:hover{filter:brightness(1.12);transform:scale(1.06);}
 /* 지금 말이 올라간 칸 */
@@ -239,6 +245,8 @@ export class PerudoRenderer {
     const scale = Math.min(availW / COLS, availH / ROWS);
     this.boardEl.style.width = `${Math.floor(scale * COLS)}px`;
     this.boardEl.style.height = `${Math.floor(scale * ROWS)}px`;
+    // 칸 글자도 같이 줄인다 — 해골칸은 아이콘과 개수를 한 칸에 담아야 한다
+    this.boardEl.style.setProperty('--pd-fs', `${Math.max(9, Math.round(scale * 0.32))}px`);
   }
 
   setMyPeerId(id: string): void { this.myPeerId = id; }
@@ -283,8 +291,9 @@ export class PerudoRenderer {
       const { quantity, isSkull } = cellBid(i);
       // 세로변(첫 열·마지막 열) 칸만 눕힌다. 아래쪽까지 뒤집으면 숫자를 못 읽는다
       const rot = (col === 1 || col === COLS) && row !== 1 && row !== ROWS ? ' rot' : '';
+      // 해골칸도 **해골 + 개수**를 같이 보여준다. 해골만 있으면 몇 개짜리 자리인지 모른다
       const inner = isSkull
-        ? dieFaceSVG(SKULL, '#f4c76a')
+        ? `${dieFaceSVG(SKULL, '#f4c76a')}<span>${quantity}</span>`
         : `<span>${quantity}</span>`;
       html += `<button type="button" class="pd-cell ${isSkull ? 'skull' : 'num'}${rot}"
         style="grid-column:${col};grid-row:${row}" data-i="${i}"
