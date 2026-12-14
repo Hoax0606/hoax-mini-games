@@ -144,10 +144,17 @@ const CSS = `
 .pd-firstbid{font-size:15px;font-weight:800;color:#fdf6e6;text-align:center;line-height:1.5;}
 /* 지금 차례 — 가운데에서 제일 자주 보는 정보 */
 .pd-turn{font-size:14px;font-weight:900;color:#ffd454;}
-/* 빼앗긴 주사위 — 칼사로 되찾을 게 있는지가 판단 재료라 항상 보여준다 */
-.pd-pool{margin-top:6px;padding:3px 12px;border-radius:999px;
-  background:rgba(0,0,0,.26);font-size:11.5px;font-weight:700;color:rgba(253,246,230,.7);}
-.pd-pool b{color:#fdf6e6;font-size:13px;margin-left:4px;}
+/* 빼앗긴 주사위 — 칼사로 되찾을 게 있는지가 판단 재료라 항상, 눈에 띄게 */
+.pd-pool{margin-top:8px;padding:5px 14px;border-radius:999px;display:flex;align-items:center;gap:8px;
+  background:rgba(0,0,0,.3);font-size:11.5px;font-weight:800;color:rgba(253,246,230,.65);}
+.pd-pool.has{background:rgba(0,0,0,.42);box-shadow:inset 0 0 0 1px rgba(255,212,84,.3);}
+.pd-pool-label{white-space:nowrap;}
+/* 겹쳐 쌓은 주사위 뒷면 — 더미에 들어간 건 아직 안 굴렸으니 눈이 없다 */
+.pd-pool-stack{display:flex;}
+.pd-pool-die{width:13px;height:13px;border-radius:3px;background:#fdfbf4;
+  box-shadow:0 0 0 1.5px #8a5a1e;margin-left:-4px;}
+.pd-pool-die:first-child{margin-left:0;}
+.pd-pool b{color:#ffd454;font-size:14px;}
 
 /* 공개 — 세어지는 주사위만 선명하고 나머진 뒤로 물러난다 */
 .pd-rv-rows{display:flex;flex-direction:column;gap:5px;align-items:center;}
@@ -182,6 +189,9 @@ const CSS = `
 .pd-foot{flex:0 0 auto;display:flex;align-items:center;gap:14px;justify-content:center;flex-wrap:wrap;}
 .pd-mine{display:flex;align-items:center;gap:6px;}
 .pd-mine-label{font-size:11px;font-weight:800;color:rgba(253,246,230,.6);margin-right:2px;}
+/* 굴리는 중 — 값이 슥 바뀌면 새 판이 시작된 줄 모른다 */
+.pd-rolling{display:inline-block;animation:pd-shake .07s linear infinite;}
+@keyframes pd-shake{0%{transform:translateY(-2px) rotate(-6deg);}50%{transform:translateY(2px) rotate(5deg);}100%{transform:translateY(-2px) rotate(-6deg);}}
 .pd-btn{border:none;border-radius:999px;padding:8px 20px;font-size:14px;font-weight:800;
   cursor:pointer;font-family:inherit;color:#fff;}
 .pd-btn.dudo{background:#c0392b;}
@@ -244,6 +254,24 @@ function cupSVG(color: string): string {
 </svg>`;
 }
 
+/**
+ * 빼앗긴 주사위 더미.
+ *
+ * 숫자 하나로 뒀더니 아무도 못 찾았다. **엎어놓은 주사위를 실제로 쌓아서** 보여준다 —
+ * 칼사로 되찾을 게 있는지가 한눈에 들어와야 하는 정보다.
+ * 눈은 없다 (더미에 들어간 주사위는 아직 안 굴렸다).
+ */
+function poolHTML(pool: number): string {
+  const SHOWN = 10;
+  const stack = Array.from({ length: Math.min(pool, SHOWN) },
+    () => '<span class="pd-pool-die"></span>').join('');
+  return `<div class="pd-pool${pool > 0 ? ' has' : ''}">
+    <span class="pd-pool-label">${escapeHtml(t('빼앗긴 주사위'))}</span>
+    ${pool > 0 ? `<span class="pd-pool-stack">${stack}</span>` : ''}
+    <b>${pool}</b>
+  </div>`;
+}
+
 function dieHTML(face: Face, px: number, border: string): string {
   return `<span class="pd-die" style="width:${px}px;height:${px}px;box-shadow:0 0 0 2px ${border}, 0 2px 5px rgba(0,0,0,.3)">${dieFaceSVG(face)}</span>`;
 }
@@ -264,6 +292,9 @@ export class PerudoRenderer {
   private myPeerId = '';
   private reveal: RevealPayload | null = null;
   private rejectTimer: number | null = null;
+  private rolling = false;
+  private rollTimer: number | null = null;
+  private rollSpins = 0;
   private tick: number;
   private ro!: ResizeObserver;
 
@@ -327,6 +358,9 @@ export class PerudoRenderer {
   setMyPeerId(id: string): void { this.myPeerId = id; }
 
   setState(s: PublicState): void {
+    // 판이 넘어갔으면 주사위를 다시 굴린 것이다. 값만 슥 바뀌면 굴린 티가 안 나서
+    // 새 판이 시작된 줄 모른다 → 아래 renderFoot 에서 짧게 돌려준다.
+    if (this.state && s.round > this.state.round) this.rolling = true;
     this.state = s;
     this.reveal = null;
     this.closePick();
@@ -352,6 +386,7 @@ export class PerudoRenderer {
 
   destroy(): void {
     this.closePick();
+    if (this.rollTimer !== null) window.clearInterval(this.rollTimer);
     window.clearInterval(this.tick);
     this.ro?.disconnect();
     if (this.rejectTimer !== null) window.clearTimeout(this.rejectTimer);
@@ -510,8 +545,7 @@ export class PerudoRenderer {
     this.centerEl.innerHTML = `
       ${head}
       <div class="pd-turn">${escapeHtml(t('{0} 님 차례', turn))}</div>
-      <div class="pd-pool">${escapeHtml(t('빼앗긴 주사위'))}
-        <b>${s.pool}</b></div>`;
+      ${poolHTML(s.pool)}`;
   }
 
   /** 공개 — 전원 주사위를 중앙에 펼치고 세는 대상만 밝게 */
@@ -593,7 +627,13 @@ export class PerudoRenderer {
     const canCall = act && s.bid !== null;
     const color = this.colorOf(this.myPeerId);
 
-    const dice = this.myDice.map((f) => dieHTML(f, 34, color)).join('');
+    // 굴리는 중이면 아무 눈이나 보여준다. **내 주사위만** 쓰므로 정보는 안 샌다
+    const shown = this.rolling
+      ? this.myDice.map(() => (1 + Math.floor(Math.random() * 6)) as Face)
+      : this.myDice;
+    const dice = shown
+      .map((f) => `<span class="${this.rolling ? 'pd-rolling' : ''}">${dieHTML(f, 34, color)}</span>`)
+      .join('');
     const who = s.players.find((p) => p.peerId === s.turnPeerId)?.nickname ?? '';
     const hint = this.reveal ? t('공개 중이에요')
       : act ? t('내 차례예요 — 칸을 눌러요')
@@ -609,5 +649,22 @@ export class PerudoRenderer {
 
     this.footEl.querySelector('#pd-dudo')?.addEventListener('click', () => this.cb.onCall('dudo'));
     this.footEl.querySelector('#pd-calza')?.addEventListener('click', () => this.cb.onCall('calza'));
+
+    if (this.rolling) this.spinOnce();
+  }
+
+  /** 굴리는 연출 — 눈을 몇 번 바꿔 그리다가 진짜 값에서 멈춘다 */
+  private spinOnce(): void {
+    if (this.rollTimer !== null) return;
+    this.rollSpins = 0;
+    this.rollTimer = window.setInterval(() => {
+      this.rollSpins += 1;
+      if (this.rollSpins >= 7) {
+        window.clearInterval(this.rollTimer!);
+        this.rollTimer = null;
+        this.rolling = false;
+      }
+      this.renderFoot();
+    }, 70);
   }
 }
