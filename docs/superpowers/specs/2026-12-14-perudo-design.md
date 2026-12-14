@@ -113,6 +113,7 @@ Henry 가 실제로 하던 판본을 따른다. 아스모데 공식 규칙과 �
 | `index.ts` | `GameModule` 구현. 호스트 권위 상태 기계, 턴/타이머 |
 | `netSync.ts` | 메시지 encode/decode |
 | `render.ts` | Canvas — 테이블·컵·주사위·공개 연출 |
+| `ui.ts` | 베팅 입력 HTML (캔버스 밖 오버레이) |
 | `thumbnail.svg` | 규약대로 320×200 |
 
 `registry.ts` 에 엔트리 추가. 플랫폼 코드는 건드리지 않는다.
