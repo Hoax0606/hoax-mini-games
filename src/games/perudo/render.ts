@@ -215,6 +215,8 @@ export class PerudoRenderer {
   private sideR!: HTMLElement;
   private footEl!: HTMLElement;
   private pickEl: HTMLElement | null = null;
+  private pickAway: ((e: Event) => void) | null = null;
+  private pickEsc: ((e: KeyboardEvent) => void) | null = null;
 
   private state: PublicState | null = null;
   private myDice: Face[] = [];
@@ -308,6 +310,7 @@ export class PerudoRenderer {
   }
 
   destroy(): void {
+    this.closePick();
     window.clearInterval(this.tick);
     this.ro?.disconnect();
     if (this.rejectTimer !== null) window.clearTimeout(this.rejectTimer);
@@ -388,9 +391,27 @@ export class PerudoRenderer {
       });
     });
     this.pickEl = pick;
+
+    // 바깥을 누르면 닫는다. 지금 이 클릭(= 칸을 누른 그 클릭)이 바로 집어삼키지 않도록
+    // 다음 프레임에 붙인다.
+    this.pickAway = (e: Event): void => {
+      if (this.pickEl && !this.pickEl.contains(e.target as Node)) this.closePick();
+    };
+    this.pickEsc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') this.closePick();
+    };
+    window.setTimeout(() => {
+      if (!this.pickEl) return;
+      document.addEventListener('pointerdown', this.pickAway!, true);
+      document.addEventListener('keydown', this.pickEsc!);
+    }, 0);
   }
 
   private closePick(): void {
+    if (this.pickAway) document.removeEventListener('pointerdown', this.pickAway, true);
+    if (this.pickEsc) document.removeEventListener('keydown', this.pickEsc);
+    this.pickAway = null;
+    this.pickEsc = null;
     this.pickEl?.remove();
     this.pickEl = null;
   }
