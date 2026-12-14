@@ -31,24 +31,44 @@ export interface PerudoCallbacks {
   onCall(action: CallAction): void;
 }
 
-/** 트랙 한 바퀴의 숫자 칸 수. 실물 보드가 20이다 */
-const TRACK_NUMBERS = 20;
-/** 숫자칸 + 해골칸 */
-const TRACK_CELLS = TRACK_NUMBERS * 2;
+/** 숫자 트랙 끝. 실물 보드가 20이다 */
+const MAX_NUMBER = 20;
 
-/** 보드 격자 — 테두리 칸 수가 정확히 40 이 되는 조합 (2*13 + 2*9 - 4 = 40) */
-const COLS = 13;
-const ROWS = 9;
+/**
+ * 트랙 한 바퀴 — 실물 보드 그대로.
+ *
+ *   1 · 💀1 · 2 · 3 · 💀2 · 4 · 5 · 💀3 · 6 · 7 · 💀4 · 8 · …  · 19 · 💀10 · 20
+ *
+ * 숫자는 1~20, **해골은 1~10** 이고 홀수 뒤에만 들어간다. 해골 개수는 숫자의 절반
+ * 언저리라 트랙도 절반만 있으면 된다. 전부 30칸.
+ */
+const TRACK: { quantity: number; isSkull: boolean }[] = (() => {
+  const out: { quantity: number; isSkull: boolean }[] = [];
+  let skull = 1;
+  for (let n = 1; n <= MAX_NUMBER; n += 1) {
+    out.push({ quantity: n, isSkull: false });
+    if (n % 2 === 1) out.push({ quantity: skull++, isSkull: true });
+  }
+  return out;
+})();
+const TRACK_CELLS = TRACK.length;   // 30
+
+/**
+ * 보드 격자. **모서리 넷은 칸이 아니라 화살표 장식**이라 트랙에서 뺀다.
+ * 2*(11-2) + 2*(8-2) = 30 — 트랙 칸 수와 정확히 맞는다.
+ */
+const COLS = 11;
+const ROWS = 8;
 
 /**
  * 트랙 i 번째 칸이 놓이는 격자 자리.
- * **우측 하단에서 시작해 아래쪽을 따라 왼쪽으로** 간다 (= 시계방향).
+ * **우측 하단 모서리 바로 옆에서 시작해 아래쪽을 따라 왼쪽으로** 간다 (= 시계방향).
  */
 function cellGridPos(i: number): { col: number; row: number } {
-  const bottom = COLS;            // 13칸 (우하 → 좌하)
-  const left = ROWS - 1;          // 8칸  (좌하 위로)
-  const top = COLS - 1;           // 12칸 (좌상 → 우상)
-  if (i < bottom) return { col: COLS - i, row: ROWS };
+  const bottom = COLS - 2;        // 9칸 (우하 → 좌하, 모서리 제외)
+  const left = ROWS - 2;          // 6칸 (좌변 위로)
+  const top = COLS - 2;           // 9칸 (좌상 → 우상)
+  if (i < bottom) return { col: COLS - 1 - i, row: ROWS };
   if (i < bottom + left) return { col: 1, row: ROWS - 1 - (i - bottom) };
   if (i < bottom + left + top) return { col: 2 + (i - bottom - left), row: 1 };
   return { col: COLS, row: 2 + (i - bottom - left - top) };
@@ -56,7 +76,12 @@ function cellGridPos(i: number): { col: number; row: number } {
 
 /** 트랙 칸 → 그 칸이 뜻하는 베팅 */
 function cellBid(i: number): { quantity: number; isSkull: boolean } {
-  return { quantity: Math.floor(i / 2) + 1, isSkull: i % 2 === 1 };
+  return TRACK[i] ?? { quantity: 1, isSkull: false };
+}
+
+/** 베팅 → 그게 놓이는 트랙 칸 번호. 트랙 밖이면 -1 */
+function bidCellIndex(quantity: number, isSkull: boolean): number {
+  return TRACK.findIndex((c) => c.quantity === quantity && c.isSkull === isSkull);
 }
 
 const CSS = `
@@ -98,6 +123,11 @@ const CSS = `
 /* 지금 말이 올라간 칸 */
 .pd-cell.marked::after{content:'';position:absolute;inset:-3px;border-radius:7px;
   border:3px solid var(--pd-marker,#fff);box-shadow:0 0 0 2px rgba(0,0,0,.35);}
+
+/* 모서리 장식 — 트랙이 아니라 진행 방향만 알려주는 다이아몬드 */
+.pd-corner{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;
+  border-radius:4px;background:#b07a34;border:1.5px solid #6b4312;color:#4a2f0e;}
+.pd-corner svg{width:68%;height:68%;}
 
 /* 가운데 패널 — 실물의 로고 자리 */
 /* 격자 무늬와 바탕을 한 background-image 로 겹쳐 쌓는다.
@@ -305,6 +335,18 @@ export class PerudoRenderer {
         style="grid-column:${col};grid-row:${row}" data-i="${i}"
         aria-label="${isSkull ? t('해골 {0}개', quantity) : t('{0}개', quantity)}">${inner}</button>`;
     }
+    // 모서리 넷은 트랙이 아니라 진행 방향 화살표다 (실물 보드의 다이아몬드 장식)
+    const corners: [number, number, string][] = [
+      [1, ROWS, 'M7 4 L3 8 L7 12 M3 8 L13 8 L13 4'],        // 좌하 → 위로
+      [1, 1, 'M4 7 L8 3 L12 7 M8 3 L8 13 L12 13'],          // 좌상 → 오른쪽
+      [COLS, 1, 'M9 4 L13 8 L9 12 M13 8 L3 8 L3 4'],        // 우상 → 아래로
+      [COLS, ROWS, 'M4 9 L8 13 L12 9 M8 13 L8 3 L4 3'],     // 우하 → 왼쪽
+    ];
+    for (const [col, row, d] of corners) {
+      html += `<div class="pd-corner" style="grid-column:${col};grid-row:${row}" aria-hidden="true">
+        <svg viewBox="0 0 16 16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6"
+          stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+    }
     html += `<div class="pd-center" id="pd-center"></div>`;
     this.boardEl.innerHTML = html;
     this.centerEl = this.boardEl.querySelector<HTMLElement>('#pd-center')!;
@@ -385,10 +427,12 @@ export class PerudoRenderer {
   private renderCells(): void {
     const s = this.state;
     const act = this.canAct();
+    // 아무도 안 걸었으면 말은 **숫자 1 칸**에서 출발한다 (실물이 그렇다).
+    // 그래서 첫 베팅은 숫자 2부터 — 1 은 말이 깔고 앉아 있다.
     const markIdx = s?.bid
-      ? (s.bid.quantity - 1) * 2 + (s.bid.face === SKULL ? 1 : 0)
-      : -1;
-    const color = s?.bidderPeerId ? this.colorOf(s.bidderPeerId) : '#fff';
+      ? bidCellIndex(s.bid.quantity, s.bid.face === SKULL)
+      : bidCellIndex(1, false);
+    const color = s?.bid && s.bidderPeerId ? this.colorOf(s.bidderPeerId) : '#fdf6e6';
 
     this.boardEl.querySelectorAll<HTMLElement>('.pd-cell').forEach((el) => {
       const i = Number(el.dataset.i);

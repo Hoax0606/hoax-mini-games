@@ -7,8 +7,16 @@ import {
 const bid = (quantity: number, face: number): Bid => ({ quantity, face: face as Bid['face'] });
 
 describe('canRaise — 첫 베팅', () => {
-  it('앞 베팅이 없으면 아무거나 된다 (집 규칙: 첫 베팅 제한 없음)', () => {
-    expect(canRaise(null, bid(1, 2))).toBe(true);
+  it('말이 숫자 1 칸에서 출발하므로 숫자는 2부터다', () => {
+    expect(canRaise(null, bid(1, 2))).toBe(false);
+    expect(canRaise(null, bid(2, 2))).toBe(true);
+  });
+
+  it('해골 트랙은 따로라 해골 1은 걸 수 있다', () => {
+    expect(canRaise(null, bid(1, SKULL))).toBe(true);
+  });
+
+  it('그 위로는 개수 제한이 없다 — 처음부터 크게 질러도 된다', () => {
     expect(canRaise(null, bid(6, SKULL))).toBe(true);
     expect(canRaise(null, bid(99, 6))).toBe(true);
   });
@@ -80,8 +88,8 @@ describe('canRaise — 해골끼리', () => {
 });
 
 describe('minQuantityFor — 거부 사유 문구용', () => {
-  it('앞 베팅이 없으면 1', () => {
-    expect(minQuantityFor(null, 3)).toBe(1);
+  it('앞 베팅이 없으면 숫자는 2, 해골은 1', () => {
+    expect(minQuantityFor(null, 3)).toBe(2);
     expect(minQuantityFor(null, SKULL)).toBe(1);
   });
 

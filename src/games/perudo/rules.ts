@@ -36,7 +36,9 @@ export const TIMEOUT_OPENING_BID: Bid = { quantity: 1, face: 2 };
  * 누르게 되어 사실상 게임이 수를 제안하는 꼴이 된다 (설계 문서의 결정).
  */
 export function minQuantityFor(prev: Bid | null, face: Face): number {
-  if (prev === null) return 1;
+  // 판이 시작되면 말이 **숫자 1 칸** 위에 놓인 채로 출발한다 (실물 보드가 그렇다).
+  // 그래서 숫자는 2부터만 걸 수 있다. 해골 트랙은 따로라 해골 1은 열려 있다.
+  if (prev === null) return face === SKULL ? 1 : 2;
 
   const prevIsSkull = prev.face === SKULL;
   const nextIsSkull = face === SKULL;
