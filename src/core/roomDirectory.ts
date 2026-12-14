@@ -28,7 +28,21 @@ import { FIREBASE_CONFIG, firebaseApp } from './firebase.config';
 
 let db: Database | null = null;
 
+/**
+ * 방 목록 끄기 스위치 (`VITE_NO_ROOM_DIRECTORY=1`).
+ *
+ * **비공개방도 디렉토리에 등록된다**(아래 publishRoom 참고). 그래서 로컬에서 테스트를
+ * 돌리면 테스트 방이 그대로 진짜 방 목록에 올라가고, 개발 중 새로고침으로 탭이 죽으면
+ * onDisconnect 가 못 돌아 좀비 방이 남는다.
+ *
+ * 테스트는 초대 링크로 들어가므로 목록이 필요 없다 — 통째로 꺼버리는 게 맞다.
+ * `npm run dev:test` 가 이 값을 켜준다 (.env.test 참고).
+ */
+const DIRECTORY_OFF =
+  ((import.meta.env.VITE_NO_ROOM_DIRECTORY as string | undefined) ?? '').trim() === '1';
+
 export function isRoomDirectoryEnabled(): boolean {
+  if (DIRECTORY_OFF) return false;
   return !!FIREBASE_CONFIG.apiKey && !!FIREBASE_CONFIG.databaseURL;
 }
 

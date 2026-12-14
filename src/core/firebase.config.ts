@@ -40,8 +40,13 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
-void analytics; // 현재는 등록만 — 미사용 변수 경고 방지
+
+// 로컬 테스트(`npm run dev:test`)에선 애널리틱스를 켜지 않는다.
+// 안 그러면 테스트하면서 띄운 탭들이 전부 page_view 로 찍혀 통계가 더러워진다.
+if (((import.meta.env.VITE_NO_ROOM_DIRECTORY as string | undefined) ?? '').trim() !== '1') {
+  const analytics = getAnalytics(app);
+  void analytics; // 현재는 등록만 — 미사용 변수 경고 방지
+}
 
 // roomDirectory.ts 에서 같은 app 인스턴스 + config 를 가져다 쓰도록 export
 export const FIREBASE_CONFIG = firebaseConfig;

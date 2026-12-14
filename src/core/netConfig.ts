@@ -36,6 +36,22 @@ const PEER_HOST: string =
 const PEER_PATH = '/hoaxmg';
 
 /**
+ * 포트와 https 여부.
+ *
+ * 배포본은 리버스 프록시 뒤라 443/wss 가 맞지만, **로컬 테스트용 PeerServer 는
+ * 9000/평문**이다. 여기를 열어두지 않으면 테스트가 늘 배포 서버로 붙어서
+ * 무료 티어 콜드스타트(30~60초)를 매번 기다리게 된다.
+ *
+ * localhost 를 가리키면 따로 안 적어도 9000/평문으로 알아서 맞춘다.
+ */
+const IS_LOCAL_PEER = /^(localhost|127\.0\.0\.1)$/i.test(PEER_HOST);
+const PEER_PORT = Number((import.meta.env.VITE_PEER_PORT as string | undefined)?.trim())
+  || (IS_LOCAL_PEER ? 9000 : 443);
+const PEER_SECURE = ((import.meta.env.VITE_PEER_SECURE as string | undefined)?.trim() || '')
+  ? (import.meta.env.VITE_PEER_SECURE as string).trim() !== 'false'
+  : !IS_LOCAL_PEER;
+
+/**
  * ICE 서버 목록.
  *   - STUN: 공개 서버 여러 개 (무료, 인증 불필요). 대부분의 가정용 NAT 는 STUN 만으로 뚫린다.
  *   - TURN: 무가입 무료 TURN(openrelay 등)은 남용으로 다 죽어서 제거했다.
@@ -87,8 +103,8 @@ if (TURN_USER && TURN_CRED) {
 export const PEER_OPTIONS: PeerJSOption = PEER_HOST
   ? {
       host: PEER_HOST,
-      port: 443,
-      secure: true, // https 배포라 wss 필요
+      port: PEER_PORT,
+      secure: PEER_SECURE, // https 배포면 wss 가 필요하고, 로컬 PeerServer 는 평문이다
       path: PEER_PATH,
       config: { iceServers: ICE_SERVERS },
     }
