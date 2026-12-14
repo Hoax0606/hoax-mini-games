@@ -54,23 +54,24 @@ const TRACK: { quantity: number; isSkull: boolean }[] = (() => {
 const TRACK_CELLS = TRACK.length;   // 30
 
 /**
- * 보드 격자. **모서리 넷은 칸이 아니라 화살표 장식**이라 트랙에서 뺀다.
- * 2*(11-2) + 2*(8-2) = 30 — 트랙 칸 수와 정확히 맞는다.
+ * 보드 격자. **모서리도 트랙 칸이다** (실물 보드가 그렇다).
+ * 2*10 + 2*7 - 4 = 30 — 트랙 칸 수와 정확히 맞는다.
  */
-const COLS = 11;
-const ROWS = 8;
+const COLS = 10;
+const ROWS = 7;
 
 /**
  * 트랙 i 번째 칸이 놓이는 격자 자리.
- * **우측 하단 모서리 바로 옆에서 시작해 아래쪽을 따라 왼쪽으로** 간다 (= 시계방향).
+ * **우측 하단 모서리에서 시작해 아래쪽을 따라 왼쪽으로** 간다 (= 시계방향).
+ * 모서리는 먼저 지나간 변이 가져간다.
  */
 function cellGridPos(i: number): { col: number; row: number } {
-  const bottom = COLS - 2;        // 9칸 (우하 → 좌하, 모서리 제외)
-  const left = ROWS - 2;          // 6칸 (좌변 위로)
-  const top = COLS - 2;           // 9칸 (좌상 → 우상)
-  if (i < bottom) return { col: COLS - 1 - i, row: ROWS };
+  const bottom = COLS;            // 10칸 (우하 모서리 → 좌하 모서리)
+  const left = ROWS - 2;          // 5칸  (좌변, 모서리는 아래·위가 가져감)
+  const top = COLS;               // 10칸 (좌상 모서리 → 우상 모서리)
+  if (i < bottom) return { col: COLS - i, row: ROWS };
   if (i < bottom + left) return { col: 1, row: ROWS - 1 - (i - bottom) };
-  if (i < bottom + left + top) return { col: 2 + (i - bottom - left), row: 1 };
+  if (i < bottom + left + top) return { col: 1 + (i - bottom - left), row: 1 };
   return { col: COLS, row: 2 + (i - bottom - left - top) };
 }
 
@@ -123,11 +124,6 @@ const CSS = `
 /* 지금 말이 올라간 칸 */
 .pd-cell.marked::after{content:'';position:absolute;inset:-3px;border-radius:7px;
   border:3px solid var(--pd-marker,#fff);box-shadow:0 0 0 2px rgba(0,0,0,.35);}
-
-/* 모서리 장식 — 트랙이 아니라 진행 방향만 알려주는 다이아몬드 */
-.pd-corner{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;
-  border-radius:4px;background:#b07a34;border:1.5px solid #6b4312;color:#4a2f0e;}
-.pd-corner svg{width:68%;height:68%;}
 
 /* 가운데 패널 — 실물의 로고 자리 */
 /* 격자 무늬와 바탕을 한 background-image 로 겹쳐 쌓는다.
@@ -335,18 +331,8 @@ export class PerudoRenderer {
         style="grid-column:${col};grid-row:${row}" data-i="${i}"
         aria-label="${isSkull ? t('해골 {0}개', quantity) : t('{0}개', quantity)}">${inner}</button>`;
     }
-    // 모서리 넷은 트랙이 아니라 진행 방향 화살표다 (실물 보드의 다이아몬드 장식)
-    const corners: [number, number, string][] = [
-      [1, ROWS, 'M7 4 L3 8 L7 12 M3 8 L13 8 L13 4'],        // 좌하 → 위로
-      [1, 1, 'M4 7 L8 3 L12 7 M8 3 L8 13 L12 13'],          // 좌상 → 오른쪽
-      [COLS, 1, 'M9 4 L13 8 L9 12 M13 8 L3 8 L3 4'],        // 우상 → 아래로
-      [COLS, ROWS, 'M4 9 L8 13 L12 9 M8 13 L8 3 L4 3'],     // 우하 → 왼쪽
-    ];
-    for (const [col, row, d] of corners) {
-      html += `<div class="pd-corner" style="grid-column:${col};grid-row:${row}" aria-hidden="true">
-        <svg viewBox="0 0 16 16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6"
-          stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
-    }
+    // 진행 방향 화살표는 두지 않는다 — 숫자가 1→20 으로 도니까 방향은 이미 드러나고,
+    // 모서리 자리는 숫자 칸이 써야 한다 (실물 보드도 모서리에 숫자가 있다).
     html += `<div class="pd-center" id="pd-center"></div>`;
     this.boardEl.innerHTML = html;
     this.centerEl = this.boardEl.querySelector<HTMLElement>('#pd-center')!;
