@@ -41,8 +41,16 @@ export interface SyncPayload {
   /** 주제 이름 (전원 공개). '랜덤' 으로 시작했어도 여기엔 확정된 주제가 담긴다 */
   theme: string;
   phase: CnPhase;
-  /** 지난 바퀴들 + 지금 바퀴 (마지막이 지금 것). 사람별 카드는 이걸로 그린다 */
+  /**
+   * 바퀴 기록. 사람별 기둥은 이걸로 그린다.
+   *
+   * `fullRounds` 가 true 면 **전부**(받는 쪽이 통째로 교체), false 면 **바뀐 것만**
+   * (받는 쪽이 no 를 키로 합친다). 평소 sync 는 마지막 한 칸만 담는다 —
+   * 9명이면 전부 싣는 것만으로 한 번에 수십 KB 가 나가고, 그걸 사람 수만큼 뿌린다.
+   */
   rounds: Round[];
+  /** 위 rounds 가 전체인가 (합류·재접속 때만 true) */
+  fullRounds: boolean;
   /** 대답 제한 시간이 끝나는 시각(Date.now 기준). 0 이면 무제한 */
   answerDeadline: number;
   /** 한 줄 소식 (정답·퇴장 같은 알림) */
@@ -72,6 +80,9 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
     phase: (['ask', 'answer', 'decide', 'over'] as const).includes(p.phase as CnPhase)
       ? (p.phase as CnPhase) : 'ask',
     rounds: Array.isArray(p.rounds) ? (p.rounds as Round[]) : [],
+    // 모양이 틀어진 값이 오면 '전체'로 쳐서 통째로 덮는 쪽이 안전하다 —
+    // 부분으로 오해하면 없는 기록을 영영 못 메운다
+    fullRounds: p.fullRounds !== false,
     answerDeadline: typeof p.answerDeadline === 'number' ? p.answerDeadline : 0,
     news: isPhrase(p.news) ? p.news : '',
   };

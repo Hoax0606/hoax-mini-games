@@ -372,7 +372,18 @@ class CallMyNameModule implements GameModule {
     this.finishAsHost();
   }
 
-  private syncFor(targetPeerId: string, hideOwnWord: boolean): GameMessage {
+  /**
+   * 게스트 — 받은 바퀴 기록을 내 것에 합친다.
+   * 전체면 그대로 갈아끼우고, 부분이면 no 를 키로 덮어쓴다(없던 번호는 새로 들어온다).
+   */
+  private mergeRounds(incoming: Round[], full: boolean): void {
+    if (full) { this.rounds = incoming.slice(-ROUND_KEEP); return; }
+    const byNo = new Map(this.rounds.map((r) => [r.no, r]));
+    for (const r of incoming) byNo.set(r.no, r);
+    this.rounds = [...byNo.values()].sort((a, b) => a.no - b.no).slice(-ROUND_KEEP);
+  }
+
+  private syncFor(targetPeerId: string, hideOwnWord: boolean, full: boolean): GameMessage {
     const view = hideOwnWord
       // 맞힌 뒤에는 더 가릴 이유가 없다 — 계속 지우면 자기 카드가 빈 채로 남는다
       ? this.players.map((p) => (p.peerId === targetPeerId && !p.solved ? { ...p, word: '' } : p))
@@ -382,23 +393,26 @@ class CallMyNameModule implements GameModule {
       turnPeerId: this.turnPeerId,
       theme: this.themeLabel,
       phase: this.phase,
-      rounds: this.rounds,
+      // 평소엔 마지막 바퀴만. 질문도 대답도 전부 거기에만 꽂히고 지난 바퀴는 안 변한다.
+      rounds: full ? this.rounds : this.rounds.slice(-1),
+      fullRounds: full,
       answerDeadline: this.answerDeadline,
       news: this.news,
     });
   }
 
-  private broadcastSync(): void {
+  /** @param full 라운드 기록을 통째로 보낼지 (합류·재접속 때만. 평소엔 마지막 바퀴만) */
+  private broadcastSync(full = false): void {
     // 사람마다 자기 단어만 지워서 보낸다 (전체 broadcast 하면 자기 걸 볼 수 있다).
     // 호스트 자신에겐 안 보낸다 — 원본을 들고 있고, 자기 단어는 렌더가 가린다.
     for (const target of this.players) {
       if (target.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(this.syncFor(target.peerId, true), { target: target.peerId });
+      this.ctx.sendToPeer(this.syncFor(target.peerId, true, full), { target: target.peerId });
     }
     // 관전자에게는 전부 보여준다 (맞힐 사람이 아니라 구경꾼이다)
     for (const p of this.ctx.players) {
       if (p.role !== 'spectator') continue;
-      this.ctx.sendToPeer(this.syncFor(p.peerId, false), { target: p.peerId });
+      this.ctx.sendToPeer(this.syncFor(p.peerId, false, full), { target: p.peerId });
     }
   }
 
@@ -452,7 +466,8 @@ class CallMyNameModule implements GameModule {
 
     if (this.isHost) {
       const hello = decodeHello(msg);
-      if (hello) { this.broadcastSync(); return; }
+      // 합류·재접속 — 기록을 못 가진 사람일 수 있으니 이때만 통째로 보낸다
+      if (hello) { this.broadcastSync(true); return; }
       const a = decodeAsk(msg);
       if (a) { this.handleAsk(a.from, a.text); return; }
       const an = decodeAnswer(msg);
@@ -470,7 +485,7 @@ class CallMyNameModule implements GameModule {
       this.turnPeerId = sync.turnPeerId;
       this.themeLabel = sync.theme;
       this.phase = sync.phase;
-      this.rounds = sync.rounds;
+      this.mergeRounds(sync.rounds, sync.fullRounds);
       this.answerDeadline = sync.answerDeadline;
       this.news = sync.news;
       this.syncedOnce = true;

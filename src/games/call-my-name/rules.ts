@@ -137,8 +137,18 @@ export function clipFeedText(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ').slice(0, FEED_TEXT_MAX);
 }
 
-/** 로그가 무한정 커지지 않게 — sync 마다 통째로 가니까 최근 것만 든다 */
-export const ROUND_KEEP = 24;
+/**
+ * 보관할 라운드 수.
+ *
+ * 예전엔 24 였다. sync 마다 라운드를 통째로 실어 보내서 그 이상은 감당이 안 됐기 때문인데,
+ * 그 탓에 사람이 서넛만 돼도 각자 8번째 질문쯤에서 **자기 Q1·Q2 가 사라졌다**.
+ * 지금은 바뀐 라운드만 보내므로(아래 참고) 이 숫자는 메모리 문제일 뿐이라 넉넉히 둔다.
+ *
+ * ⚠️ 과거 라운드는 두 번 다시 안 바뀐다는 성질에 기대고 있다 —
+ *    답/질문은 전부 마지막 라운드에만 꽂힌다. 그래서 평소엔 마지막 한 칸만 보내고,
+ *    새로 합류하거나 재접속한 사람이 hello 를 보내면 그때만 전부 보낸다.
+ */
+export const ROUND_KEEP = 150;
 
 export interface PlayerState {
   peerId: string;
