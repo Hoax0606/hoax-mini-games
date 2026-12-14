@@ -142,7 +142,7 @@ export function createPerudo(): GameModule {
       // 앞 베팅이 있으면 자동 아냐!(판이 즉시 끝남), 첫 베팅자면 고정 베팅.
       // 고정값을 쓰는 이유: 손에서 고르면 그것만으로 정보가 샌다.
       if (destroyed) return;
-      if (bid === null) applyBid(turnPeerId, TIMEOUT_OPENING_BID);
+      if (bid === null) applyBid(turnPeerId, TIMEOUT_OPENING_BID, true);
       else applyCall(turnPeerId, 'dudo');
     }, TURN_MS);
   };
@@ -188,9 +188,15 @@ export function createPerudo(): GameModule {
     }, 1200);
   };
 
-  const applyBid = (fromPeerId: string, next: Bid): void => {
+  /**
+   * @param auto 시간 초과로 호스트가 대신 내는 베팅인가.
+   *   이 경우 거부되면 **판이 영영 멈춘다** — 타이머는 이미 터졌고 아무도 다음을
+   *   안 건다. 그래서 거부 문구를 띄우는 대신 타이머를 다시 걸어 되살린다.
+   */
+  const applyBid = (fromPeerId: string, next: Bid, auto = false): void => {
     if (revealing || fromPeerId !== turnPeerId) return;
     if (!canRaise(bid, next)) {
+      if (auto) { armTurnTimer(); broadcast(); return; }
       // 왜 안 되는지는 **누른 다음에만** 알려준다. 미리 띄우면 수를 제안하는 꼴이 된다.
       const need = minQuantityFor(bid, next.face);
       // 눈은 문구에 넣지 않는다. 조사가 깨지고(`해골은(는)`), 눈이 숫자면

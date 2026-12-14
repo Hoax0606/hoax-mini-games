@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   SKULL, canRaise, minQuantityFor, countFace, resolveCall, nextStarter,
+  TIMEOUT_OPENING_BID,
   type Bid, type Face,
 } from './rules';
 
@@ -215,5 +216,17 @@ describe('nextStarter', () => {
   it('탈락자를 건너뛰며 돌아간다', () => {
     const alive = new Set(['A', 'D']);
     expect(nextStarter({ preferred: 'B', skipPreferred: false, order, alive })).toBe('D');
+  });
+});
+
+describe('TIMEOUT_OPENING_BID', () => {
+  // 시간 초과 때 호스트가 대신 내는 베팅이다. 불법이면 거부되고 아무도 다음을
+  // 안 걸어서 판이 영영 멈춘다 — 실제로 한 번 그렇게 굳었다.
+  it('첫 베팅으로 합법이어야 한다', () => {
+    expect(canRaise(null, TIMEOUT_OPENING_BID)).toBe(true);
+  });
+
+  it('손패와 무관한 고정값이어야 한다 (정보가 새면 안 된다)', () => {
+    expect(TIMEOUT_OPENING_BID).toEqual({ quantity: 2, face: 2 });
   });
 });

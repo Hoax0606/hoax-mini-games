@@ -25,9 +25,12 @@ export const TURN_MS = 45_000;
 
 /**
  * 첫 베팅자가 시간을 넘겼을 때 대신 내는 베팅.
+ *
  * **손패와 무관한 고정값**이어야 한다 — 손에서 고르면 그것만으로 정보가 샌다.
+ * 그리고 **반드시 합법이어야 한다**: 말이 숫자 1 칸에서 출발하므로 숫자는 2부터다.
+ * (예전에 1개로 뒀다가 거부당해서 판이 영영 멈췄다. 아래 테스트가 이걸 묶어둔다)
  */
-export const TIMEOUT_OPENING_BID: Bid = { quantity: 1, face: 2 };
+export const TIMEOUT_OPENING_BID: Bid = { quantity: 2, face: 2 };
 
 /**
  * `prev` 다음에 `face` 로 걸려면 최소 몇 개여야 하는지.
