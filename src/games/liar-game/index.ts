@@ -236,6 +236,14 @@ class LiarGameModule implements GameModule {
     if (!this.isHost && !this.isSpectator && this.myRole === null && now - this.lastHelloAt > 2000) {
       this.lastHelloAt = now;
       this.ctx.sendToPeer(encodeHello(this.myPeerId));
+      // 호스트 명단에 내가 없으면 hello 를 백 번 보내도 역할은 안 온다 —
+      // 호스트는 자기 game.players 에 있는 사람한테만 역할을 보내기 때문.
+      // 여기 걸리면 화면이 "제시어 없이 남 차례" 로 영영 굳었다. 그 판은 구경으로 돌린다.
+      if (this.game.players.length > 0 && !this.game.players.some((p) => p.peerId === this.myPeerId)) {
+        this.isSpectator = true;
+        this.showMessage(t('이번 판은 명단에 없어서 관전으로 봐요'));
+        this.refreshUI();
+      }
     }
 
     // 표시용 타이머 — 페이즈/차례가 바뀌면 로컬 데드라인 재시작.
@@ -545,7 +553,7 @@ class LiarGameModule implements GameModule {
       </form>
       <div class="lg-vote" id="lg-vote" style="display:none"></div>
       <form class="lg-input-form" id="lg-guess-form" autocomplete="off" style="display:none">
-        <input type="text" class="lg-input" id="lg-guess-input" maxlength="12" placeholder="제시어가 뭐였을까요? 추측!" />
+        <input type="text" class="lg-input" id="lg-guess-input" maxlength="12" placeholder="${t('제시어가 뭐였을까요? 추측!')}" />
         <button type="submit" class="lg-submit">${t('추측')}</button>
       </form>
     `;
