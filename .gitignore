@@ -32,3 +32,7 @@ dist-ssr
 
 # Playwright MCP 캡처 산출물 (로컬 전용)
 .playwright-mcp/
+
+# 테스트 중 찍은 스크린샷
+perudo-*.png
+.playwright-mcp/
