@@ -2337,6 +2337,79 @@ function buildDavinciResultHTML(args: {
 
 
 // ============================================
+// 페루도 전용 결과 HTML
+// ============================================
+
+interface PerudoRankEntry { peerId: string; nickname: string; rank: number; }
+
+function parsePerudoSummary(summary: Record<string, unknown>): {
+  myPeerId: string; rank: number; totalPlayers: number; rankings: PerudoRankEntry[];
+} | null {
+  if (summary['gameId'] !== 'perudo') return null;
+  const myPeerId = typeof summary['myPeerId'] === 'string' ? (summary['myPeerId'] as string) : null;
+  const rank = typeof summary['rank'] === 'number' ? (summary['rank'] as number) : null;
+  const totalPlayers = typeof summary['totalPlayers'] === 'number' ? (summary['totalPlayers'] as number) : null;
+  if (!myPeerId || rank === null || totalPlayers === null) return null;
+  const raw = summary['rankings'] as unknown;
+  const rankings: PerudoRankEntry[] = Array.isArray(raw)
+    ? (raw as Partial<PerudoRankEntry>[])
+        .filter((r) => typeof r.peerId === 'string' && typeof r.nickname === 'string' && typeof r.rank === 'number')
+        .map((r) => ({ peerId: r.peerId!, nickname: r.nickname!, rank: r.rank! }))
+    : [];
+  return { myPeerId, rank, totalPlayers, rankings };
+}
+
+function buildPerudoResultHTML(args: {
+  myWinner: 'me' | 'opponent' | null;
+  rank: number; totalPlayers: number; rankings: PerudoRankEntry[];
+  myPeerId: string; isHost: boolean; isSpectator: boolean;
+}): string {
+  const { myWinner, rank, totalPlayers, rankings, myPeerId, isHost, isSpectator } = args;
+  const { emoji, title, titleClass } = isSpectator
+    ? { emoji: icon('search', { size: 56, hue: '#2a9488' }), title: t('페루도 종료'), titleClass: 'result-title-draw' }
+    : winnerVisuals(myWinner);
+  const actionsHTML = buildActionsHTML(isHost);
+
+  const myBlock = isSpectator ? '' : `
+    <div class="result-tetris-rank">
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
+    </div>
+  `;
+  // 점수가 아니라 "주사위를 끝까지 지킨 순서"다. 1등이 최후 생존자.
+  const rankingsHTML = rankings.length >= 1 ? `
+    <div class="result-tetris-rankings">
+      <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('순위 (오래 버틴 순)')}</div>
+      ${rankings.map((r) => {
+        const isMe = r.peerId === myPeerId;
+        const badgeClass = r.rank <= 3 ? `rank-${r.rank}` : '';
+        const tag = r.rank === 1 ? t('최후 생존') : t('{0}등', r.rank);
+        return `
+          <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
+            <span class="result-tetris-rank-badge ${badgeClass}">${r.rank}</span>
+            <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
+            <span class="result-apple-rank-score">${tag}</span>
+            ${isMe ? meTag() : ''}
+          </div>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
+
+  return `
+    <div class="result-card result-card-tetris">
+      <div class="result-emoji">${emoji}</div>
+      <div class="result-title ${titleClass}">${title}</div>
+      ${myBlock}
+      ${rankingsHTML}
+      <div class="result-actions">
+        ${actionsHTML}
+      </div>
+    </div>
+  `;
+}
+
+
+// ============================================
 // 아발론 전용 결과 HTML
 // ============================================
 
@@ -2461,6 +2534,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
       const dodge = parseDodgeSummary(result.summary);
       const onecard = parseOneCardSummary(result.summary);
       const davinci = parseDavinciSummary(result.summary);
+      const perudo = parsePerudoSummary(result.summary);
       const rummikub = parseRummikubSummary(result.summary);
       const codenames = parseCodenamesSummary(result.summary);
       const kraken = parseKrakenSummary(result.summary);
@@ -2496,6 +2570,12 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
           myWinner: result.winner,
           rank: davinci.rank, totalPlayers: davinci.totalPlayers, rankings: davinci.rankings,
           myPeerId: davinci.myPeerId, isHost: true, isSpectator: false,
+        });
+      } else if (perudo) {
+        el.innerHTML = buildPerudoResultHTML({
+          myWinner: result.winner,
+          rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
+          myPeerId: perudo.myPeerId, isHost: true, isSpectator: false,
         });
       } else if (rummikub) {
         el.innerHTML = buildRummikubResultHTML({
@@ -2846,6 +2926,7 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
       const dodge = parseDodgeSummary(result.summary);
       const onecard = parseOneCardSummary(result.summary);
       const davinci = parseDavinciSummary(result.summary);
+      const perudo = parsePerudoSummary(result.summary);
       const rummikub = parseRummikubSummary(result.summary);
       const codenames = parseCodenamesSummary(result.summary);
       const kraken = parseKrakenSummary(result.summary);
@@ -2890,6 +2971,13 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
           myWinner: result.winner,
           rank: davinci.rank, totalPlayers: davinci.totalPlayers, rankings: davinci.rankings,
           myPeerId: isSpec ? myPeerIdForResult : davinci.myPeerId,
+          isHost: false, isSpectator: isSpec,
+        });
+      } else if (perudo) {
+        el.innerHTML = buildPerudoResultHTML({
+          myWinner: result.winner,
+          rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
+          myPeerId: isSpec ? myPeerIdForResult : perudo.myPeerId,
           isHost: false, isSpectator: isSpec,
         });
       } else if (rummikub) {
