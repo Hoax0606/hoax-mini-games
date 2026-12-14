@@ -23,7 +23,6 @@ import {
   type PublicState, type PublicPlayer, type RevealPayload,
 } from './netSync';
 import { PerudoRenderer } from './render';
-import { PerudoUI } from './ui';
 
 interface Seat {
   peerId: string;
@@ -65,49 +64,24 @@ export function createPerudo(): GameModule {
   let helloTimer: number | null = null;
 
   let renderer: PerudoRenderer | null = null;
-  let ui: PerudoUI | null = null;
 
   const mountUI = (): void => {
-    renderer = new PerudoRenderer(ctx.canvas);
-    renderer.setMyPeerId(ctx.myPlayerId);
-    ui = new PerudoUI(ctx.canvas, {
-      onBid: (b) => submitBid(b),
-      onCall: (a) => submitCall(a),
+    // 관전자는 보기만 한다 — 콜백이 와도 아무것도 보내지 않는다
+    renderer = new PerudoRenderer(ctx.canvas, {
+      onBid: (b) => { if (!ctx.isSpectator) submitBid(b); },
+      onCall: (a) => { if (!ctx.isSpectator) submitCall(a); },
     });
-    // 관전자는 조작 자체가 없다
-    if (ctx.isSpectator) ui.setVisible(false);
+    renderer.setMyPeerId(ctx.myPlayerId);
   };
   const unmountUI = (): void => {
     renderer?.destroy();
     renderer = null;
-    ui?.destroy();
-    ui = null;
   };
 
-  /** 렌더러는 rAF 로 스스로 그린다 — 여기선 상태만 밀어 넣는다 */
   const renderLocal = (): void => {
-    if (renderer) {
-      if (view) renderer.setState(view);
-      renderer.setMyDice(myDice);
-      // 베팅바 높이는 안내 문구 길이에 따라 변한다. 그릴 때마다 실측해서 넘겨야
-      // 내 주사위가 바에 깔리지 않는다.
-      if (ui && !ctx.isSpectator) renderer.setBottomInset(ui.height());
-      else renderer.setBottomInset(16);
-    }
-    if (!ui || ctx.isSpectator) return;
-
-    const meOut = view?.players.find((p) => p.peerId === ctx.myPlayerId)?.out ?? false;
-    if (meOut) { ui.setVisible(false); return; }
-
-    // 공개 연출 중엔 양쪽 다 막는다. revealing 은 호스트만 쓰는 값이라
-    // 게스트 기준으론 reveal 유무로 판단해야 한다.
-    const myTurn = reveal === null && view?.turnPeerId === ctx.myPlayerId;
-    const hasBid = view?.bid != null;
-    const turnNick = view?.players.find((p) => p.peerId === view?.turnPeerId)?.nickname ?? '';
-    ui.setEnabled(
-      myTurn, hasBid,
-      myTurn ? '' : t('{0} 님의 차례예요', turnNick),
-    );
+    if (!renderer) return;
+    if (view) renderer.setState(view);
+    renderer.setMyDice(myDice);
   };
 
   const applyState = (s: PublicState): void => {
@@ -122,7 +96,7 @@ export function createPerudo(): GameModule {
     if (view) renderer?.setState(view);
     renderer?.setReveal(r);
   };
-  const showReject = (msg: string): void => { ui?.showReject(msg); };
+  const showReject = (msg: string): void => { renderer?.showReject(msg); };
 
   const alive = (): Seat[] => seats.filter((s) => s.dice.length > 0);
   const seatOf = (peerId: string): Seat | undefined => seats.find((s) => s.peerId === peerId);
