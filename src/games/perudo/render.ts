@@ -151,8 +151,8 @@ const CSS = `
 
 /* 컵 — 남의 것. 눈은 안 그리고 개수만 점으로 */
 .pd-cup{display:flex;flex-direction:column;align-items:center;gap:3px;}
-.pd-cup-body{width:84px;height:34px;clip-path:polygon(16% 0,84% 0,100% 100%,0 100%);}
-.pd-cup.turn .pd-cup-body{outline:2px solid #ffd454;outline-offset:2px;}
+.pd-cup-svg{width:72px;height:50px;display:block;}
+.pd-cup.turn .pd-cup-svg{filter:drop-shadow(0 0 5px #ffd454);}
 .pd-cup.out{opacity:.4;}
 .pd-cup-name{font-size:12px;font-weight:800;color:#fdf6e6;max-width:120px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap;}
@@ -184,13 +184,18 @@ const CSS = `
 .pd-pick button:hover{transform:scale(1.1);}
 `;
 
-/** 주사위 눈 SVG — 이모지는 안 쓴다 (프로젝트 방침) */
-function dieFaceSVG(face: Face, ink = '#2f4a46'): string {
+/**
+ * 주사위 눈 SVG — 이모지는 안 쓴다 (프로젝트 방침).
+ *
+ * `bg` 는 **해골의 눈·코 구멍을 파낼 색**이다. 바탕색을 그대로 넣어야 한다 —
+ * 크림색으로 박아뒀더니 흰 주사위 위에선 맞고 갈색 트랙 칸에선 어긋났다.
+ */
+function dieFaceSVG(face: Face, ink = '#2f4a46', bg = '#fdfbf4'): string {
   if (face === SKULL) {
     return `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" style="color:${ink}">
 <path d="M12 2.5c-4.2 0-7.6 3.2-7.6 7.2 0 2.2 1 4.1 2.6 5.4v2.3a1 1 0 0 0 1 1h.9l.3 1.9a1 1 0 0 0 1 .8h3.6a1 1 0 0 0 1-.8l.3-1.9h.9a1 1 0 0 0 1-1v-2.3c1.6-1.3 2.6-3.2 2.6-5.4 0-4-3.4-7.2-7.6-7.2Z"/></g>
-<ellipse cx="9.1" cy="10.2" rx="2" ry="2.3" fill="#fdfbf4"/><ellipse cx="14.9" cy="10.2" rx="2" ry="2.3" fill="#fdfbf4"/>
-<path d="M12 12.6 10.6 15.2h2.8L12 12.6Z" fill="#fdfbf4"/></svg>`;
+<ellipse cx="9.1" cy="10.2" rx="2" ry="2.3" fill="${bg}"/><ellipse cx="14.9" cy="10.2" rx="2" ry="2.3" fill="${bg}"/>
+<path d="M12 12.6 10.6 15.2h2.8L12 12.6Z" fill="${bg}"/></svg>`;
   }
   const P: Record<number, [number, number][]> = {
     2: [[6, 6], [18, 18]],
@@ -201,6 +206,24 @@ function dieFaceSVG(face: Face, ink = '#2f4a46'): string {
   };
   const pips = (P[face] ?? []).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4"/>`).join('');
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="${ink}">${pips}</g></svg>`;
+}
+
+/**
+ * 엎어놓은 주사위 컵.
+ *
+ * 그냥 사다리꼴만 그렸더니 컵으로 안 읽히고 평행사변형처럼 보였다.
+ * 거꾸로 세운 컵이라 **바닥면이 위로** 오고, 테이블에 닿는 **아가리가 아래**다.
+ * 그 둘을 타원으로 그려줘야 비로소 컵이 된다.
+ */
+function cupSVG(color: string): string {
+  return `<svg class="pd-cup-svg" viewBox="0 0 64 44" aria-hidden="true">
+<ellipse cx="32" cy="37" rx="27" ry="5.5" fill="rgba(0,0,0,.3)"/>
+<path d="M17 7 H47 L53 37 H11 Z" fill="${color}"/>
+<path d="M17 7 H47 L48.6 15 H15.4 Z" fill="rgba(255,255,255,.18)"/>
+<ellipse cx="32" cy="7" rx="15" ry="4.2" fill="${color}"/>
+<ellipse cx="32" cy="7" rx="15" ry="4.2" fill="rgba(255,255,255,.26)"/>
+<ellipse cx="32" cy="37" rx="21" ry="4.6" fill="rgba(0,0,0,.26)"/>
+</svg>`;
 }
 
 function dieHTML(face: Face, px: number, border: string): string {
@@ -326,9 +349,10 @@ export class PerudoRenderer {
       const { quantity, isSkull } = cellBid(i);
       // 세로변(첫 열·마지막 열) 칸만 눕힌다. 아래쪽까지 뒤집으면 숫자를 못 읽는다
       const rot = (col === 1 || col === COLS) && row !== 1 && row !== ROWS ? ' rot' : '';
-      // 해골칸도 **해골 + 개수**를 같이 보여준다. 해골만 있으면 몇 개짜리 자리인지 모른다
+      // 해골칸도 **해골 + 개수**를 같이 보여준다. 해골만 있으면 몇 개짜리 자리인지 모른다.
+      // 구멍은 칸 바탕색으로 파낸다 (크림색으로 박으면 갈색 칸 위에서 어긋난다)
       const inner = isSkull
-        ? `${dieFaceSVG(SKULL, '#f4c76a')}<span>${quantity}</span>`
+        ? `${dieFaceSVG(SKULL, '#f4c76a', '#8a5a26')}<span>${quantity}</span>`
         : `<span>${quantity}</span>`;
       html += `<button type="button" class="pd-cell ${isSkull ? 'skull' : 'num'}${rot}"
         style="grid-column:${col};grid-row:${row}" data-i="${i}"
@@ -513,7 +537,7 @@ export class PerudoRenderer {
       const dots = Array.from({ length: p.diceCount },
         () => `<span class="pd-dot" style="background:${c}"></span>`).join('');
       return `<div class="pd-cup${p.peerId === s.turnPeerId ? ' turn' : ''}${p.out ? ' out' : ''}" data-peer="${escapeHtml(p.peerId)}">
-        <div class="pd-cup-body" style="background:${c}"></div>
+        ${cupSVG(c)}
         <div class="pd-cup-name">${escapeHtml(p.nickname)}</div>
         <div class="pd-dots">${dots}</div>
         ${p.out ? `<div class="pd-who">${escapeHtml(t('탈락'))}</div>` : '<div class="pd-timer"></div>'}
