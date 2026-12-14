@@ -1387,6 +1387,8 @@ export const games: GameEntry[] = [
       thumbnail: perudoThumbnail,
       minPlayers: 2,
       maxPlayers: 6,
+      // 원작 그대로 간다 — 고를 게 없다. 다만 GameMeta 에서 필수 필드라 빈 배열을 둔다
+      roomOptions: [],
     },
     load: async () => {
       const mod = await import('./perudo');

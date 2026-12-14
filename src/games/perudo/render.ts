@@ -18,13 +18,25 @@ import { t } from '../../core/i18n';
 
 const FONT = `'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif`;
 
-/** 펠트 천 — 캔버스라 하드코딩이 허용된다 (CLAUDE.md) */
-const FELT_DARK = '#1e5b4f';
-const FELT_LIGHT = '#2a7a69';
+/**
+ * 실물 보드 색 — 캔버스라 하드코딩이 허용된다 (CLAUDE.md).
+ * 실제 페루도 보드가 어두운 테두리 + 주황/황금 판 + 청록 중앙 패널이라 그대로 따랐다.
+ */
+const TABLE_DARK = '#241a10';
+const TABLE_LIGHT = '#3d2c1a';
+const BOARD_EDGE = '#17110a';
+const BOARD_FIELD_1 = '#e0a84a';
+const BOARD_FIELD_2 = '#c4832c';
+const TRACK_CELL = '#f4c76a';
+const TRACK_ORNAMENT = '#8a5a26';
+const TRACK_LINE = '#8a5a1e';
+const TRACK_INK = '#4a2f0e';
+const CENTER_PANEL = '#2e7d6b';
+const CENTER_PANEL_2 = '#1f5e50';
 const DIE_BODY = '#fdfbf4';
 const DIE_PIP = '#2f4a46';
-const INK = '#eaf6f2';
-const INK_DIM = 'rgba(234,246,242,0.55)';
+const INK = '#fdf6e6';
+const INK_DIM = 'rgba(253,246,230,0.6)';
 
 /** 공개 연출 타임라인 (ms) */
 const R_LIFT = 0;
@@ -42,6 +54,8 @@ export class PerudoRenderer {
   private state: PublicState | null = null;
   private myDice: Face[] = [];
   private myPeerId = '';
+  /** 캔버스 아래쪽 DOM 베팅바가 먹는 높이. 상수로 박으면 바 높이가 변할 때 어긋난다 */
+  private bottomInset = 115;
   private reveal: RevealPayload | null = null;
   private revealAt = 0;
 
@@ -60,6 +74,7 @@ export class PerudoRenderer {
   }
 
   setMyPeerId(id: string): void { this.myPeerId = id; }
+  setBottomInset(px: number): void { this.bottomInset = Math.max(0, px); }
   setState(s: PublicState): void { this.state = s; this.reveal = null; }
   setMyDice(f: Face[]): void { this.myDice = f; }
   setReveal(r: RevealPayload | null): void {
@@ -100,13 +115,63 @@ export class PerudoRenderer {
     else this.drawTable();
   }
 
+  /** 테이블 바닥 — 보드가 얹히는 어두운 나무 */
   private drawFelt(): void {
     const { g, w, h } = this;
-    const grad = g.createRadialGradient(w / 2, h * 0.42, h * 0.1, w / 2, h * 0.42, h * 0.9);
-    grad.addColorStop(0, FELT_LIGHT);
-    grad.addColorStop(1, FELT_DARK);
+    const grad = g.createRadialGradient(w / 2, h * 0.4, h * 0.1, w / 2, h * 0.4, h);
+    grad.addColorStop(0, TABLE_LIGHT);
+    grad.addColorStop(1, TABLE_DARK);
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
+  }
+
+  /** 보드가 놓이는 사각형 */
+  private boardRect(): { x: number; y: number; w: number; h: number } {
+    const L = this.layout();
+    const bh = L.boardH;
+    const bw = Math.min(this.w - 56, bh * 1.6);
+    return { x: (this.w - bw) / 2, y: L.boardY, w: bw, h: bh };
+  }
+
+  /**
+   * 고리 위의 한 점. t 는 0~1, 왼쪽 위에서 시계방향.
+   * 실물 보드의 숫자 트랙이 네 변을 한 바퀴 도는 구조라 그대로 따랐다.
+   */
+  private ringPoint(r: { x: number; y: number; w: number; h: number }, t: number): { x: number; y: number } {
+    const L = 2 * (r.w + r.h);
+    let d = ((t % 1) + 1) % 1 * L;
+    if (d < r.w) return { x: r.x + d, y: r.y };
+    d -= r.w;
+    if (d < r.h) return { x: r.x + r.w, y: r.y + d };
+    d -= r.h;
+    if (d < r.w) return { x: r.x + r.w - d, y: r.y + r.h };
+    d -= r.w;
+    return { x: r.x, y: r.y + r.h - d };
+  }
+
+  /**
+   * 세로 배치. **겹치지 않는 띠 네 개**로 나눠서 한 군데서 정한다.
+   * 1280×620 에서 스크롤 없이 들어가야 하고, 아래쪽 DOM 베팅바가 약 115px 를 먹는다.
+   */
+  private layout(): {
+    cupY: number; cupH: number; cupBandEnd: number;
+    boardY: number; boardH: number;
+    mineLabelY: number; mineY: number; mineH: number;
+  } {
+    const usable = this.h - this.bottomInset - 6;
+
+    const cupY = 12;
+    const cupH = 46;
+    const cupBandEnd = cupY + cupH + 36;        // 컵 + 닉네임 + 개수 점
+
+    const mineH = Math.min(40, Math.max(28, usable * 0.09));
+    const mineY = usable - mineH - 4;
+    const mineLabelY = mineY - 7;
+
+    const boardY = cupBandEnd + 6;
+    const boardH = Math.max(120, mineLabelY - 14 - boardY);
+
+    return { cupY, cupH, cupBandEnd, boardY, boardH, mineLabelY, mineY, mineH };
   }
 
   /** 좌석 색 — 가짜화가의 10색 팔레트를 그대로 쓴다 (서로 확실히 구분되는 색) */
@@ -122,8 +187,10 @@ export class PerudoRenderer {
     const others = s.players.filter((p) => p.peerId !== this.myPeerId);
     const me = s.players.find((p) => p.peerId === this.myPeerId);
 
-    this.drawCupRow(others, s);
+    // 보드(판 + 고리 트랙) 를 먼저 깔고 그 위에 중앙 패널을 얹는다
+    this.drawLadder(s);
     this.drawBidPanel(s);
+    this.drawCupRow(others, s);
     if (me) this.drawMyDice(me.peerId);
   }
 
@@ -131,10 +198,10 @@ export class PerudoRenderer {
   private drawCupRow(others: PublicState['players'], s: PublicState): void {
     const { w } = this;
     const n = Math.max(1, others.length);
-    const cupW = Math.min(150, (w - 48) / n - 12);
+    const cupW = Math.min(132, (w - 48) / n - 12);
     const total = n * cupW + (n - 1) * 12;
     let x = (w - total) / 2;
-    const y = 28;
+    const y = this.layout().cupY;
 
     for (const p of others) {
       this.drawCup(p, x, y, cupW, p.peerId === s.turnPeerId, s);
@@ -152,7 +219,7 @@ export class PerudoRenderer {
   ): void {
     const { g } = this;
     const color = this.colorOf(p.peerId);
-    const h = 72;
+    const h = this.layout().cupH;
 
     g.save();
     if (p.out) g.globalAlpha = 0.38;
@@ -179,11 +246,11 @@ export class PerudoRenderer {
     }
     g.restore();
 
-    // 닉네임
+    // 닉네임 — 어두운 테이블 위라 밝은 글자여야 읽힌다
     g.save();
     if (p.out) g.globalAlpha = 0.45;
     g.fillStyle = INK;
-    g.font = `700 13px ${FONT}`;
+    g.font = `800 13px ${FONT}`;
     g.textAlign = 'center';
     g.fillText(this.clip(p.nickname, w), x + w / 2, y + h + 18);
 
@@ -202,7 +269,7 @@ export class PerudoRenderer {
     }
     if (p.out) {
       g.fillStyle = INK_DIM;
-      g.font = `700 11px ${FONT}`;
+      g.font = `800 11px ${FONT}`;
       g.fillText(t('탈락'), x + w / 2, y + h + 36);
     }
     g.restore();
@@ -223,55 +290,170 @@ export class PerudoRenderer {
     g.restore();
   }
 
-  /** 테이블 중앙 — 현재 베팅 */
+  /**
+   * 현재 베팅 — 중앙 패널.
+   *
+   * **눈은 주사위 그림으로, 개수만 숫자로 쓴다.** 예전엔 `3 4개` 처럼 숫자 둘을
+   * 나란히 뒀는데 `34개` 로도 `3, 4개` 로도 읽혀서 게임을 아는 사람도 헷갈렸다.
+   */
   private drawBidPanel(s: PublicState): void {
-    const { g, w, h } = this;
-    const cy = h * 0.46;
+    const { g } = this;
+    const b = this.boardRect();
+    // 실물 보드의 로고 자리. 고리 트랙 안쪽을 통째로 쓴다.
+    const inset = 48;
+    const px = b.x + inset;
+    const py = b.y + inset * 0.72;
+    const panelW = b.w - inset * 2;
+    const panelH = b.h - inset * 1.44;
 
     g.save();
+    this.roundRect(px, py, panelW, panelH, 10);
+    const grad = g.createLinearGradient(0, py, 0, py + panelH);
+    grad.addColorStop(0, CENTER_PANEL);
+    grad.addColorStop(1, CENTER_PANEL_2);
+    g.fillStyle = grad;
+    g.fill();
+    g.strokeStyle = '#143f36';
+    g.lineWidth = 2.5;
+    g.stroke();
+
+    const cx = px + panelW / 2;
+    const cy = py + panelH / 2;
     g.textAlign = 'center';
 
     if (s.bid) {
       const bidder = s.players.find((p) => p.peerId === s.bidderPeerId);
-      g.fillStyle = INK;
-      g.font = `900 40px ${FONT}`;
-      const label = s.bid.face === SKULL ? t('해골') : String(s.bid.face);
-      g.fillText(t('{0} {1}개', label, s.bid.quantity), w / 2, cy);
+      const die = Math.min(46, panelH * 0.46);
+      this.drawDieAndCount(cx, cy - 6, die, s.bid.face, s.bid.quantity, Math.round(die * 0.86), INK, '#ffd454');
       g.fillStyle = INK_DIM;
-      g.font = `700 14px ${FONT}`;
-      g.fillText(t('{0} 님의 베팅', bidder?.nickname ?? ''), w / 2, cy + 26);
+      g.font = `700 12px ${FONT}`;
+      g.fillText(t('{0} 님의 베팅', bidder?.nickname ?? ''), cx, cy + die * 0.62 + 14);
     } else {
       const turn = s.players.find((p) => p.peerId === s.turnPeerId);
-      g.fillStyle = INK_DIM;
-      g.font = `800 20px ${FONT}`;
-      g.fillText(t('{0} 님이 첫 베팅을 해요', turn?.nickname ?? ''), w / 2, cy);
+      g.fillStyle = INK;
+      g.font = `800 16px ${FONT}`;
+      g.fillText(t('{0} 님이', turn?.nickname ?? ''), cx, cy - 6);
+      g.fillText(t('첫 베팅을 해요'), cx, cy + 16);
     }
 
     if (s.pool > 0) {
       g.fillStyle = INK_DIM;
-      g.font = `700 12px ${FONT}`;
-      g.fillText(t('빼앗긴 주사위 {0}개', s.pool), w / 2, cy + 50);
+      g.font = `700 11px ${FONT}`;
+      g.fillText(t('빼앗긴 주사위 {0}개', s.pool), cx, py + panelH - 8);
     }
     g.restore();
   }
 
+  /**
+   * 베팅 사다리 — 실물 보드의 숫자 트랙.
+   *
+   * 지금 베팅이 **어디 있는지만** 말로 표시한다. 다음에 어디로 갈 수 있는지는
+   * 알려주지 않는다 (설계 결정: 도와주지 않는다). 실물 보드도 딱 그만큼만 해준다.
+   * 해골 줄이 따로 떨어져 있는 걸 보는 것만으로 "저긴 계산이 다르다" 가 드러난다.
+   */
+  private drawLadder(s: PublicState): void {
+    const { g } = this;
+    const b = this.boardRect();
+    const total = s.players.reduce((n, p) => n + p.diceCount, 0) + s.pool;
+    // 실물 보드가 20칸이다. 사람이 많아 주사위가 더 많으면 그만큼 늘린다.
+    const cells = Math.max(20, total);
+
+    // ── 판 ──
+    g.save();
+    this.roundRect(b.x, b.y, b.w, b.h, 12);
+    g.fillStyle = BOARD_EDGE;
+    g.fill();
+
+    const inner = 9;
+    const grad = g.createLinearGradient(0, b.y, 0, b.y + b.h);
+    grad.addColorStop(0, BOARD_FIELD_1);
+    grad.addColorStop(1, BOARD_FIELD_2);
+    this.roundRect(b.x + inner, b.y + inner, b.w - inner * 2, b.h - inner * 2, 7);
+    g.fillStyle = grad;
+    g.fill();
+
+    // ── 고리 트랙 ──
+    const cellW = 26;
+    const cellH = 19;
+    const ring = {
+      x: b.x + inner + cellW / 2 + 3,
+      y: b.y + inner + cellH / 2 + 3,
+      w: b.w - inner * 2 - cellW - 6,
+      h: b.h - inner * 2 - cellH - 6,
+    };
+
+    g.font = `900 11px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+
+    for (let i = 0; i < cells; i += 1) {
+      const p = this.ringPoint(ring, i / cells);
+      this.roundRect(p.x - cellW / 2, p.y - cellH / 2, cellW, cellH, 4);
+      g.fillStyle = TRACK_CELL;
+      g.fill();
+      g.strokeStyle = TRACK_LINE;
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.fillStyle = TRACK_INK;
+      g.fillText(String(i + 1), p.x, p.y + 0.5);
+
+      // 숫자칸 사이 장식칸 — 실물 보드에 있는 갈색 칸
+      const q = this.ringPoint(ring, (i + 0.5) / cells);
+      this.roundRect(q.x - 7, q.y - 7, 14, 14, 3);
+      g.fillStyle = TRACK_ORNAMENT;
+      g.fill();
+      g.strokeStyle = 'rgba(255,230,180,0.35)';
+      g.lineWidth = 1;
+      g.stroke();
+    }
+
+    // ── 말 — 지금 베팅한 개수 자리 ──
+    if (s.bid) {
+      const idx = s.bid.quantity - 1;
+      const color = this.colorOf(s.bidderPeerId ?? '');
+      if (idx >= 0 && idx < cells) {
+        const p = this.ringPoint(ring, idx / cells);
+        // 꽉 찬 원으로 두면 숫자를 가려서 몇 번 칸인지 못 읽는다 → 고리 모양으로
+        g.beginPath();
+        g.arc(p.x, p.y, 11, 0, Math.PI * 2);
+        g.strokeStyle = '#fff';
+        g.lineWidth = 6;
+        g.stroke();
+        g.beginPath();
+        g.arc(p.x, p.y, 11, 0, Math.PI * 2);
+        g.strokeStyle = color;
+        g.lineWidth = 3.5;
+        g.stroke();
+      } else {
+        // 테이블 주사위보다 많이 걸면 트랙 밖이다. 막지 않는 대신 밖이라고 알린다
+        g.fillStyle = TRACK_INK;
+        g.font = `800 11px ${FONT}`;
+        g.fillText(t('트랙 밖 ({0}개)', s.bid.quantity), b.x + b.w / 2, b.y + b.h - 16);
+      }
+    }
+    g.restore();
+    g.textBaseline = 'alphabetic';
+  }
+
   /** 내 주사위 — 아래쪽에 크게 */
   private drawMyDice(myPeerId: string): void {
-    const { g, w, h } = this;
-    const size = 46;
-    const gap = 10;
+    const { g, w } = this;
     const n = this.myDice.length;
     if (n === 0) return;
+    const L = this.layout();
+    const gap = 10;
+    // 칼사로 늘어나면 10개까지도 간다 — 넘치지 않게 줄인다
+    const size = Math.min(L.mineH, (w - 80 - (n - 1) * gap) / n);
     const total = n * size + (n - 1) * gap;
     let x = (w - total) / 2;
-    const y = h - 150;
+    const y = L.mineY;
     const color = this.colorOf(myPeerId);
 
     g.save();
     g.fillStyle = INK_DIM;
-    g.font = `700 12px ${FONT}`;
+    g.font = `800 12px ${FONT}`;
     g.textAlign = 'center';
-    g.fillText(t('내 주사위'), w / 2, y - 10);
+    g.fillText(t('내 주사위'), w / 2, L.mineLabelY);
     g.restore();
 
     for (const f of this.myDice) {
@@ -370,6 +552,12 @@ export class PerudoRenderer {
     const { g, w, h } = this;
     const el = performance.now() - this.revealAt;
 
+    // 보드가 밝은 주황이라 그 위에 그대로 그리면 주사위도 글씨도 안 읽힌다.
+    // 공개 순간엔 어두운 막을 덮어서 주사위에 시선이 몰리게 한다.
+    const veil = Math.min(0.82, (el / 350) * 0.82);
+    g.fillStyle = `rgba(28,22,14,${veil})`;
+    g.fillRect(0, 0, w, h);
+
     // 세는 대상 — 숫자면 해골도 함께 센다
     const counts = (f: Face): boolean => f === r.bid.face || (r.bid.face !== SKULL && f === SKULL);
 
@@ -411,26 +599,25 @@ export class PerudoRenderer {
       this.drawDie(x, y + dy, size, d.face, this.colorOf(d.peerId), alpha * (0.3 + 0.7 * spread));
     });
 
-    // 세어진 숫자
+    // 세어진 개수 — 눈은 그림으로
+    const baseY = Math.max(startY + rows * (size + gap) + 60, h * 0.6);
     g.save();
     g.textAlign = 'center';
     if (el >= R_COUNT) {
-      g.fillStyle = INK;
-      g.font = `900 48px ${FONT}`;
-      const label = r.bid.face === SKULL ? t('해골') : String(r.bid.face);
-      g.fillText(t('{0} {1}개', label, shown), w / 2, h * 0.68);
+      this.drawDieAndCount(w / 2, baseY, 46, r.bid.face, shown, 44, INK, '#ffd454');
+
+      // 베팅은 작게 한 줄 — 비교 대상이라 같이 보여야 한다
       g.fillStyle = INK_DIM;
-      g.font = `700 15px ${FONT}`;
-      g.fillText(
-        t('{0} 님의 베팅: {1} {2}개', this.nickOf(r.bidderPeerId), label, r.bid.quantity),
-        w / 2, h * 0.68 + 26,
-      );
+      g.font = `700 14px ${FONT}`;
+      g.fillText(t('{0} 님의 베팅', this.nickOf(r.bidderPeerId)), w / 2, baseY + 44);
+      this.drawDieAndCount(w / 2, baseY + 68, 22, r.bid.face, r.bid.quantity, 18, INK_DIM, '#b9a06a');
     }
 
     if (el >= R_VERDICT) {
       g.fillStyle = '#ffd454';
-      g.font = `900 22px ${FONT}`;
-      g.fillText(this.verdictText(r), w / 2, h * 0.68 + 62);
+      g.font = `900 20px ${FONT}`;
+      g.textAlign = 'center';
+      g.fillText(this.verdictText(r), w / 2, baseY + 104);
     }
     g.restore();
   }
@@ -444,6 +631,34 @@ export class PerudoRenderer {
       return t('{0} 님의 허풍이었어요 — 주사위를 하나 잃어요', this.nickOf(r.bidderPeerId));
     }
     return t('베팅이 맞았어요 — {0} 님이 주사위를 하나 잃어요', this.nickOf(r.callerPeerId));
+  }
+
+  /**
+   * `주사위그림 + N개` 를 한 덩어리로 가운데 정렬해 그린다.
+   *
+   * 눈을 숫자로 쓰면 `3 6개` 가 `36개` 로도 `3, 6개` 로도 읽혀서 못 읽는다.
+   * 눈은 그림, 개수는 숫자로 역할을 갈라놓는 게 핵심이다.
+   */
+  private drawDieAndCount(
+    cx: number, cy: number, dieSize: number, face: Face, count: number,
+    fontPx: number, inkColor: string, dieStroke: string,
+  ): void {
+    const { g } = this;
+    const text = t('{0}개', count);
+    g.save();
+    g.font = `900 ${fontPx}px ${FONT}`;
+    const gap = Math.round(fontPx * 0.35);
+    const tw = g.measureText(text).width;
+    const groupW = dieSize + gap + tw;
+    const x = cx - groupW / 2;
+    this.drawDie(x, cy - dieSize / 2, dieSize, face, dieStroke, 1);
+    g.fillStyle = inkColor;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText(text, x + dieSize + gap, cy + 1);
+    g.restore();
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
   }
 
   private nickOf(peerId: string): string {

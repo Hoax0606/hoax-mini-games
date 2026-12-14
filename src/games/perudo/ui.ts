@@ -173,6 +173,15 @@ export class PerudoUI {
     this.root.style.display = v ? '' : 'none';
   }
 
+  /**
+   * 이 바가 캔버스 아래쪽에서 먹는 높이.
+   * 렌더러가 이만큼을 빼고 배치해야 내 주사위가 바에 깔리지 않는다.
+   * 글자 수·줄바꿈에 따라 변해서 상수로 박으면 어긋난다.
+   */
+  height(): number {
+    return this.root.getBoundingClientRect().height;
+  }
+
   destroy(): void {
     if (this.rejectTimer !== null) window.clearTimeout(this.rejectTimer);
     this.root.remove();

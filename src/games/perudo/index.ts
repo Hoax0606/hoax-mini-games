@@ -11,7 +11,7 @@
 import type { GameModule, GameContext, GameMessage, GameResult } from '../types';
 import { t } from '../../core/i18n';
 import {
-  SKULL, START_DICE, TURN_MS, TIMEOUT_OPENING_BID,
+  START_DICE, TURN_MS, TIMEOUT_OPENING_BID,
   canRaise, minQuantityFor, resolveCall, nextStarter,
   type Bid, type Face, type CallAction,
 } from './rules';
@@ -89,6 +89,10 @@ export function createPerudo(): GameModule {
     if (renderer) {
       if (view) renderer.setState(view);
       renderer.setMyDice(myDice);
+      // 베팅바 높이는 안내 문구 길이에 따라 변한다. 그릴 때마다 실측해서 넘겨야
+      // 내 주사위가 바에 깔리지 않는다.
+      if (ui && !ctx.isSpectator) renderer.setBottomInset(ui.height());
+      else renderer.setBottomInset(16);
     }
     if (!ui || ctx.isSpectator) return;
 
@@ -215,8 +219,10 @@ export function createPerudo(): GameModule {
     if (!canRaise(bid, next)) {
       // 왜 안 되는지는 **누른 다음에만** 알려준다. 미리 띄우면 수를 제안하는 꼴이 된다.
       const need = minQuantityFor(bid, next.face);
-      const label = next.face === SKULL ? t('해골') : String(next.face);
-      const reason = t('{0}은(는) {1}개부터 가능해요', label, need);
+      // 눈은 문구에 넣지 않는다. 조사가 깨지고(`해골은(는)`), 눈이 숫자면
+      // `4은(는) 8개부터` 처럼 숫자 둘이 붙어 못 읽는다.
+      // 어차피 고른 눈은 버튼에 선택 표시로 보이고 있다.
+      const reason = t('{0}개부터 걸 수 있어요', need);
       if (fromPeerId === ctx.myPlayerId) showReject(reason);
       else ctx.sendToPeer(encodeReject(reason), { target: fromPeerId });
       return;
