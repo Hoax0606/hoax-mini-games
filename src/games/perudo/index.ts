@@ -23,6 +23,7 @@ import {
   type PublicState, type PublicPlayer, type RevealPayload,
 } from './netSync';
 import { PerudoRenderer } from './render';
+import { PerudoUI } from './ui';
 
 interface Seat {
   peerId: string;
@@ -62,25 +63,47 @@ export function createPerudo(): GameModule {
   let myDice: Face[] = [];
   let reveal: RevealPayload | null = null;
   let helloTimer: number | null = null;
-  /** 거부 사유 — Task 6 의 UI 가 읽어 띄운다 */
-  let rejectMsg = '';
 
   let renderer: PerudoRenderer | null = null;
+  let ui: PerudoUI | null = null;
 
   const mountUI = (): void => {
     renderer = new PerudoRenderer(ctx.canvas);
     renderer.setMyPeerId(ctx.myPlayerId);
+    ui = new PerudoUI(ctx.canvas, {
+      onBid: (b) => submitBid(b),
+      onCall: (a) => submitCall(a),
+    });
+    // 관전자는 조작 자체가 없다
+    if (ctx.isSpectator) ui.setVisible(false);
   };
   const unmountUI = (): void => {
     renderer?.destroy();
     renderer = null;
+    ui?.destroy();
+    ui = null;
   };
+
   /** 렌더러는 rAF 로 스스로 그린다 — 여기선 상태만 밀어 넣는다 */
   const renderLocal = (): void => {
-    if (!renderer) return;
-    if (view) renderer.setState(view);
-    renderer.setMyDice(myDice);
-    if (reveal) renderer.setReveal(reveal);
+    if (renderer) {
+      if (view) renderer.setState(view);
+      renderer.setMyDice(myDice);
+    }
+    if (!ui || ctx.isSpectator) return;
+
+    const meOut = view?.players.find((p) => p.peerId === ctx.myPlayerId)?.out ?? false;
+    if (meOut) { ui.setVisible(false); return; }
+
+    // 공개 연출 중엔 양쪽 다 막는다. revealing 은 호스트만 쓰는 값이라
+    // 게스트 기준으론 reveal 유무로 판단해야 한다.
+    const myTurn = reveal === null && view?.turnPeerId === ctx.myPlayerId;
+    const hasBid = view?.bid != null;
+    const turnNick = view?.players.find((p) => p.peerId === view?.turnPeerId)?.nickname ?? '';
+    ui.setEnabled(
+      myTurn, hasBid,
+      myTurn ? '' : t('{0} 님의 차례예요', turnNick),
+    );
   };
 
   const applyState = (s: PublicState): void => {
@@ -95,7 +118,7 @@ export function createPerudo(): GameModule {
     if (view) renderer?.setState(view);
     renderer?.setReveal(r);
   };
-  const showReject = (msg: string): void => { rejectMsg = msg; };
+  const showReject = (msg: string): void => { ui?.showReject(msg); };
 
   const alive = (): Seat[] => seats.filter((s) => s.dice.length > 0);
   const seatOf = (peerId: string): Seat | undefined => seats.find((s) => s.peerId === peerId);
@@ -275,9 +298,6 @@ export function createPerudo(): GameModule {
     if (isHost) applyCall(ctx.myPlayerId, a);
     else ctx.sendToPeer(encodeCall(ctx.myPlayerId, a));
   };
-  // Task 6 에서 UI 에 연결한다. 그 전까진 쓰이지 않아 경고가 날 수 있다.
-  void submitBid;
-  void submitCall;
 
   const start = (c: GameContext): void => {
     ctx = c;
