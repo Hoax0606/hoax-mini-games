@@ -40,6 +40,7 @@ import subwayTypingThumbnail from './subway-typing/thumbnail.svg';
 import theMindThumbnail from './the-mind/thumbnail.svg';
 import davinciCodeThumbnail from './davinci-code/thumbnail.svg';
 import spaceCrewThumbnail from './space-crew/thumbnail.svg';
+import perudoThumbnail from './perudo/thumbnail.svg';
 
 export const games: GameEntry[] = [
   {
@@ -1360,6 +1361,36 @@ export const games: GameEntry[] = [
     load: async () => {
       const mod = await import('./subway-typing');
       return mod.createSubwayTyping();
+    },
+  },
+  {
+    meta: {
+      id: 'perudo',
+      categories: ['보드게임', '추리'],
+      name: '페루도',
+      description: '주사위를 컵에 숨기고 테이블 전체에 어떤 눈이 몇 개 있는지 허풍을 쳐요. 해골은 모든 숫자로 쳐줘요. 의심받은 쪽이 주사위를 하나 잃고, 마지막까지 남으면 승리!',
+      help: {
+        goal: '주사위를 끝까지 지켜서 마지막 한 명으로 남으면 이겨요.',
+        steps: [
+          '다 같이 굴리고 자기 주사위만 봐요.',
+          '내 차례에 테이블 전체에 어떤 눈이 최소 몇 개 있는지 걸어요.',
+          '앞 사람보다 개수를 올리거나, 개수를 그대로 두고 눈을 올려요.',
+          '못 믿겠으면 아냐!, 딱 그 개수 같으면 맞아! 를 불러요.',
+          '아냐! 가 맞으면 건 사람이, 틀리면 부른 사람이 주사위를 하나 잃어요.',
+        ],
+        tips: [
+          '해골은 모든 숫자로 세어져요. 단 해골 개수를 걸 땐 해골만 세요.',
+          '숫자에서 해골로 갈 땐 개수가 절반(올림), 해골에서 숫자로 올 땐 2배 + 1 이에요.',
+          '맞아! 가 정확히 맞으면 잃었던 주사위를 하나 되찾아요. 5개를 넘어도 돼요.',
+        ],
+      },
+      thumbnail: perudoThumbnail,
+      minPlayers: 2,
+      maxPlayers: 6,
+    },
+    load: async () => {
+      const mod = await import('./perudo');
+      return mod.createPerudo();
     },
   },
 ];

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <!-- 배경: 파스텔 청록→연노랑 그라데이션 -->
+  <defs>
+    <linearGradient id="pdBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ddf2ef"/>
+      <stop offset="1" stop-color="#fff8e1"/>
+    </linearGradient>
+    <linearGradient id="pdCup" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5fc9b4"/>
+      <stop offset="1" stop-color="#2e9b86"/>
+    </linearGradient>
+    <linearGradient id="pdCupB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd454"/>
+      <stop offset="1" stop-color="#e0a81c"/>
+    </linearGradient>
+    <linearGradient id="pdCupC" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b89aff"/>
+      <stop offset="1" stop-color="#7a5fc7"/>
+    </linearGradient>
+    <!-- 소프트 입체: 중앙 일러스트 드롭섀도 -->
+    <filter id="pdLift" x="-35%" y="-35%" width="170%" height="170%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#3a6b63" flood-opacity="0.26"/></filter>
+    <filter id="pdLiftS" x="-35%" y="-35%" width="170%" height="170%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#3a6b63" flood-opacity="0.22"/></filter>
+  </defs>
+  <rect width="320" height="200" rx="22" fill="url(#pdBg)"/>
+
+  <!-- 배경 데코: 작은 점들 -->
+  <circle cx="28" cy="28" r="3" fill="#c5e8e1"/>
+  <circle cx="292" cy="38" r="2.5" fill="#ffeeb8"/>
+  <circle cx="282" cy="172" r="3" fill="#8ccfc6"/>
+  <circle cx="38" cy="176" r="2.2" fill="#c5e8e1"/>
+
+  <!-- 작은 별 데코 -->
+  <path d="M 44,52 L 46,57 L 51,57 L 47,60 L 49,65 L 44,62 L 39,65 L 41,60 L 37,57 L 42,57 Z"
+        fill="#c5e8e1" opacity="0.7"/>
+  <path d="M 276,146 L 278,151 L 283,151 L 279,154 L 281,159 L 276,156 L 271,159 L 273,154 L 269,151 L 274,151 Z"
+        fill="#ffeeb8" opacity="0.7"/>
+
+  <!-- 보조 컵 2개 (비스듬히, 뒤쪽) -->
+  <g filter="url(#pdLiftS)" opacity="0.9">
+    <path d="M 56,86 L 86,82 L 92,124 L 50,124 Z" fill="url(#pdCupB)" transform="rotate(-8 71 103)"/>
+  </g>
+  <g filter="url(#pdLiftS)" opacity="0.9">
+    <path d="M 234,82 L 264,86 L 270,124 L 228,124 Z" fill="url(#pdCupC)" transform="rotate(8 249 103)"/>
+  </g>
+
+  <!-- 중앙: 엎어진 컵 -->
+  <g filter="url(#pdLift)">
+    <path d="M 130,56 L 190,56 L 202,126 L 118,126 Z" fill="url(#pdCup)"/>
+    <rect x="118" y="118" width="84" height="9" rx="3" fill="#1f6a55"/>
+  </g>
+
+  <!-- 컵 앞 주사위 3알 -->
+  <!-- 해골 주사위 -->
+  <g filter="url(#pdLiftS)">
+    <rect x="104" y="132" width="40" height="40" rx="9" fill="#fdfbf4" stroke="#2e9b86" stroke-width="2.5"/>
+    <rect x="110" y="137" width="28" height="8" rx="4" fill="#ffffff" opacity="0.55"/>
+    <ellipse cx="124" cy="150" rx="12" ry="11" fill="#2f4a46"/>
+    <rect x="118" y="158" width="12" height="6" rx="2" fill="#2f4a46"/>
+    <ellipse cx="119.5" cy="149" rx="3.4" ry="4" fill="#fdfbf4"/>
+    <ellipse cx="128.5" cy="149" rx="3.4" ry="4" fill="#fdfbf4"/>
+    <path d="M 124,153 L 121.5,158 L 126.5,158 Z" fill="#fdfbf4"/>
+  </g>
+  <!-- 5 -->
+  <g filter="url(#pdLiftS)">
+    <rect x="148" y="140" width="38" height="38" rx="9" fill="#fdfbf4" stroke="#e0a81c" stroke-width="2.5"/>
+    <rect x="154" y="145" width="26" height="7" rx="3.5" fill="#ffffff" opacity="0.55"/>
+    <circle cx="158.5" cy="150.5" r="3.1" fill="#2f4a46"/>
+    <circle cx="175.5" cy="150.5" r="3.1" fill="#2f4a46"/>
+    <circle cx="167" cy="159" r="3.1" fill="#2f4a46"/>
+    <circle cx="158.5" cy="167.5" r="3.1" fill="#2f4a46"/>
+    <circle cx="175.5" cy="167.5" r="3.1" fill="#2f4a46"/>
+  </g>
+  <!-- 3 -->
+  <g filter="url(#pdLiftS)">
+    <rect x="190" y="134" width="36" height="36" rx="8" fill="#fdfbf4" stroke="#7a5fc7" stroke-width="2.5"/>
+    <rect x="196" y="139" width="24" height="7" rx="3.5" fill="#ffffff" opacity="0.55"/>
+    <circle cx="199.5" cy="143.5" r="2.9" fill="#2f4a46"/>
+    <circle cx="208" cy="152" r="2.9" fill="#2f4a46"/>
+    <circle cx="216.5" cy="160.5" r="2.9" fill="#2f4a46"/>
+  </g>
+</svg>
