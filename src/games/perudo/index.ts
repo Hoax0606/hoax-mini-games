@@ -22,6 +22,7 @@ import {
   decodeReject, decodeEnd,
   type PublicState, type PublicPlayer, type RevealPayload,
 } from './netSync';
+import { PerudoRenderer } from './render';
 
 interface Seat {
   peerId: string;
@@ -61,24 +62,25 @@ export function createPerudo(): GameModule {
   let myDice: Face[] = [];
   let reveal: RevealPayload | null = null;
   let helloTimer: number | null = null;
+  /** 거부 사유 — Task 6 의 UI 가 읽어 띄운다 */
+  let rejectMsg = '';
 
-  // Task 5~6 에서 실제 구현으로 교체한다
-  const mountUI = (): void => {};
-  const unmountUI = (): void => {};
+  let renderer: PerudoRenderer | null = null;
+
+  const mountUI = (): void => {
+    renderer = new PerudoRenderer(ctx.canvas);
+    renderer.setMyPeerId(ctx.myPlayerId);
+  };
+  const unmountUI = (): void => {
+    renderer?.destroy();
+    renderer = null;
+  };
+  /** 렌더러는 rAF 로 스스로 그린다 — 여기선 상태만 밀어 넣는다 */
   const renderLocal = (): void => {
-    // 임시 — 콘솔로 턴 진행을 확인한다
-    if (view) {
-      // eslint-disable-next-line no-console
-      console.log('[perudo]', `R${view.round}`, 'turn=', view.turnPeerId,
-        'bid=', view.bid, 'pool=', view.pool,
-        'dice=', view.players.map((p) => `${p.nickname}:${p.diceCount}`).join(' '),
-        'mine=', myDice.join(','));
-    }
-    if (reveal) {
-      // eslint-disable-next-line no-console
-      console.log('[perudo] reveal', reveal.action, reveal.bid, '실제', reveal.actual,
-        'loser=', reveal.loserPeerId, 'gainer=', reveal.gainerPeerId);
-    }
+    if (!renderer) return;
+    if (view) renderer.setState(view);
+    renderer.setMyDice(myDice);
+    if (reveal) renderer.setReveal(reveal);
   };
 
   const applyState = (s: PublicState): void => {
@@ -88,11 +90,12 @@ export function createPerudo(): GameModule {
     renderLocal();
   };
   const setMyDice = (f: Face[]): void => { myDice = f; renderLocal(); };
-  const playReveal = (r: RevealPayload): void => { reveal = r; renderLocal(); };
-  const showReject = (msg: string): void => {
-    // eslint-disable-next-line no-console
-    console.log('[perudo] 거부:', msg);
+  const playReveal = (r: RevealPayload): void => {
+    reveal = r;
+    if (view) renderer?.setState(view);
+    renderer?.setReveal(r);
   };
+  const showReject = (msg: string): void => { rejectMsg = msg; };
 
   const alive = (): Seat[] => seats.filter((s) => s.dice.length > 0);
   const seatOf = (peerId: string): Seat | undefined => seats.find((s) => s.peerId === peerId);
