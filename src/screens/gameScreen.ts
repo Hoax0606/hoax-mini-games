@@ -527,13 +527,16 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
     roomState.players.splice(0, roomState.players.length, ...activePlayers, ...spectators);
   };
 
-  /** 정원 = 활성 플레이어 + 관전(대기)자. 이 수가 maxPlayers 넘으면 입장 거부. */
-  const roomMaxPlayers = getGameById(roomState.gameId)?.meta.maxPlayers ?? 2;
-  const currentOccupancy = (): number => activePlayers.length + spectators.length;
-  /** 공개/비공개방 인원수(대기 포함)+상태 갱신 — 게임 시작 시 + 관전자 들어오고 나갈 때.
+  /**
+   * 공개목록에 띄울 인원 = **판에 앉은 사람만**. 관전자는 빼고 센다.
+   * 관전은 MAX_SPECTATORS 로 따로 정원을 치니까 게임 정원과 섞으면 안 된다 —
+   * 섞으면 자리가 비었는데도 목록에 '꽉 참' 으로 뜬다.
+   */
+  const seatedCount = (): number => activePlayers.length;
+  /** 공개/비공개방 인원수+상태 갱신 — 게임 시작 시 + 관전자 들어오고 나갈 때.
    *  항목 자체는 대기실에서 publish 됐고 여기선 부분 갱신만(status='playing'). */
   const publishCount = (): void => {
-    updatePublicRoom(roomState.roomId, { playerCount: currentOccupancy(), status: 'playing' });
+    updatePublicRoom(roomState.roomId, { playerCount: seatedCount(), status: 'playing' });
   };
 
   return {

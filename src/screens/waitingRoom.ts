@@ -190,6 +190,12 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
   const seatedGuests = (): number => guestPlayers.filter((g) => g.role !== 'spectator').length;
   /** 관전 중인 게스트 수 */
   const watchingGuests = (): number => guestPlayers.length - seatedGuests();
+  /**
+   * 판에 앉는 총인원 (방장 + 앉은 게스트). **게임 정원과 비교할 땐 반드시 이걸 쓴다.**
+   * 예전엔 `1 + guestPlayers.length` 로 세서 관전자까지 정원을 먹었다 —
+   * 참가 2 + 관전 2 인데 "4명이라 에어하키 못 한다"고 거부당하던 게 이것 때문.
+   */
+  const seatedCount = (): number => 1 + seatedGuests();
 
   const currentGame = () => getGameById(gameId);
   const maxPlayers = (): number => currentGame()?.meta.maxPlayers ?? GLOBAL_MAX_PLAYERS;
@@ -407,7 +413,9 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
       const selectGame = (newGameId: string, newOptions: Record<string, string>): void => {
         const g = getGameById(newGameId);
         if (!g) return;
-        const playerCount = 1 + guestPlayers.length;
+        // 관전자는 자리를 안 먹으니 세지 않는다. 타일 잠금(buildGameTilesHTML)도 같은 기준이라
+        // 여기서 전체 인원을 세면 "열려 있는 타일을 눌렀는데 거부당하는" 꼴이 된다
+        const playerCount = seatedCount();
         // 현재 인원이 그 게임 최대 인원을 넘으면 못 고름 (picker 에서 이미 비활성이지만 방어)
         if (playerCount > g.meta.maxPlayers) {
           showToast(t('{0}은(는) {1}명까지예요 (현재 {2}명)', t(g.meta.name), g.meta.maxPlayers, playerCount), { kind: 'warn' });
@@ -453,7 +461,7 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
             // 게임·설정이 바뀔 때마다 준비를 풀었더니 방장이 고르는 사이 계속 다시 눌러야 했다.
             // 이제 준비는 그대로 둔다 — 바뀐 게임이 싫으면 게스트가 직접 준비를 풀면 된다.
             host.send({ type: 'room_state', roomState: snapshotRoomState() });
-            if (!migrated) updatePublicRoom(host.roomId, { playerCount: 1 + guestPlayers.length }).catch(() => {});
+            if (!migrated) updatePublicRoom(host.roomId, { playerCount: seatedCount() }).catch(() => {});
             refreshUI(); // 시작 버튼/참가자 준비 배지 갱신
           });
         });
@@ -516,7 +524,7 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         refreshUI();
         enteringPeerId = null;
         appendChatSystemMessage(el, t('{0} 님이 들어왔어요', nickname));
-        if (!migrated) updatePublicRoom(host.roomId, { playerCount: 1 + guestPlayers.length }).catch(() => {});
+        if (!migrated) updatePublicRoom(host.roomId, { playerCount: seatedCount() }).catch(() => {});
       };
 
       host.onGuestDisconnected = (peerId) => {
@@ -531,7 +539,7 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         // 접히는 모션이 끝난 뒤에 다시 그린다.
         appendChatSystemMessage(el, t('{0} 님이 나갔어요', removed?.nickname ?? t('게스트')));
         collapseParticipant(peerId, refreshUI);
-        if (!migrated) updatePublicRoom(host.roomId, { playerCount: 1 + guestPlayers.length }).catch(() => {});
+        if (!migrated) updatePublicRoom(host.roomId, { playerCount: seatedCount() }).catch(() => {});
       };
 
       // 게스트가 일시적으로 끊겼다 유예 안에 재연결 — 현재 방 상태를 돌려줘 그대로 복구
@@ -759,7 +767,7 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
 
           <div class="waiting-body">
             <div class="waiting-left">
-              <div class="waiting-section-title">${t('참가자')} <span class="waiting-count" id="player-count">${t('{0} / {1}명', roomState.players.length, guestMaxPlayers())}</span></div>
+              <div class="waiting-section-title">${t('참가자')} <span class="waiting-count" id="player-count">${t('{0} / {1}명', roomState.players.filter((p) => p.role !== 'spectator').length, guestMaxPlayers())}</span></div>
               <div class="participants" id="participants"></div>
               <button class="btn btn-primary btn-lg btn-block" id="ready-btn" disabled>
                 ${t('방장이 게임을 고르는 중')}
@@ -863,7 +871,9 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
         gamePickedEl.innerHTML = buildPickedGameHTML(roomState.gameId);
         // 전체 목록은 방장 그리드를 그대로 쓴다. enforceMin=false — 인원이 모자라도
         // "이런 게임도 있다" 를 보여주는 게 목적이라 감추면 안 된다.
-        gameAllEl.innerHTML = buildGameTilesHTML(roomState.players.length, roomState.gameId, { enforceMin: false });
+        // 잠금 기준은 방장 그리드와 같아야 한다 — 관전자를 세면 게스트 화면에서만
+        // 멀쩡한 게임이 "인원 초과" 로 잠겨 보인다
+        gameAllEl.innerHTML = buildGameTilesHTML(count, roomState.gameId, { enforceMin: false });
         // hidden 속성은 .waiting-picked 의 display:flex 에 짐룡다 — style 로 직접 끊는다
         gamePickedEl.style.display = showingAll ? 'none' : '';
         gameAllEl.style.display = showingAll ? '' : 'none';
