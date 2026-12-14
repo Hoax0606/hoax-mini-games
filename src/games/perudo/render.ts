@@ -116,6 +116,12 @@ const CSS = `
 .pd-bid-count{font-size:clamp(22px,4.4vh,40px);font-weight:900;color:#fdf6e6;}
 .pd-who{font-size:12px;font-weight:700;color:rgba(253,246,230,.62);}
 .pd-firstbid{font-size:15px;font-weight:800;color:#fdf6e6;text-align:center;line-height:1.5;}
+/* 지금 차례 — 가운데에서 제일 자주 보는 정보 */
+.pd-turn{font-size:14px;font-weight:900;color:#ffd454;}
+/* 빼앗긴 주사위 — 칼사로 되찾을 게 있는지가 판단 재료라 항상 보여준다 */
+.pd-pool{margin-top:6px;padding:3px 12px;border-radius:999px;
+  background:rgba(0,0,0,.26);font-size:11.5px;font-weight:700;color:rgba(253,246,230,.7);}
+.pd-pool b{color:#fdf6e6;font-size:13px;margin-left:4px;}
 
 /* 컵 — 남의 것. 눈은 안 그리고 개수만 점으로 */
 .pd-cup{display:flex;flex-direction:column;align-items:center;gap:3px;}
@@ -400,17 +406,19 @@ export class PerudoRenderer {
 
     if (this.reveal) { this.renderRevealCenter(this.reveal); return; }
 
-    if (s.bid) {
-      const who = s.players.find((p) => p.peerId === s.bidderPeerId)?.nickname ?? '';
-      this.centerEl.innerHTML = `
-        <div class="pd-bid">${dieHTML(s.bid.face, 44, '#ffd454')}
-          <span class="pd-bid-count">${t('{0}개', s.bid.quantity)}</span></div>
-        <div class="pd-who">${escapeHtml(t('{0} 님의 베팅', who))}</div>
-        ${s.pool > 0 ? `<div class="pd-who">${escapeHtml(t('빼앗긴 주사위 {0}개', s.pool))}</div>` : ''}`;
-    } else {
-      const who = s.players.find((p) => p.peerId === s.turnPeerId)?.nickname ?? '';
-      this.centerEl.innerHTML = `<div class="pd-firstbid">${escapeHtml(t('{0} 님이', who))}<br>${escapeHtml(t('첫 베팅을 해요'))}</div>`;
-    }
+    // 누가 걸었는지는 보드 위 **말 색깔**이 이미 말해준다.
+    // 가운데엔 더 자주 필요한 것 — 지금 누구 차례인지 — 를 둔다.
+    const turn = s.players.find((p) => p.peerId === s.turnPeerId)?.nickname ?? '';
+    const head = s.bid
+      ? `<div class="pd-bid">${dieHTML(s.bid.face, 44, '#ffd454')}
+           <span class="pd-bid-count">${t('{0}개', s.bid.quantity)}</span></div>`
+      : `<div class="pd-firstbid">${escapeHtml(t('아직 아무도 안 걸었어요'))}</div>`;
+
+    this.centerEl.innerHTML = `
+      ${head}
+      <div class="pd-turn">${escapeHtml(t('{0} 님 차례', turn))}</div>
+      <div class="pd-pool">${escapeHtml(t('빼앗긴 주사위'))}
+        <b>${s.pool}</b></div>`;
   }
 
   /** 공개 — 전원 주사위를 중앙에 펼치고 세는 대상만 밝게 */
@@ -441,7 +449,7 @@ export class PerudoRenderer {
     }
     return r.loserPeerId === r.bidderPeerId
       ? t('{0} 님의 허풍이었어요 — 주사위를 하나 잃어요', nick(r.bidderPeerId))
-      : t('베팅이 맞았어요 — {0} 님이 주사위를 하나 잃어요', nick(r.callerPeerId));
+      : t('진짜였어요 — {0} 님이 주사위를 하나 잃어요', nick(r.callerPeerId));
   }
 
   /** 남의 컵 — 보드 양옆. 왼쪽부터 번갈아 채운다 */
@@ -488,9 +496,9 @@ export class PerudoRenderer {
     const dice = this.myDice.map((f) => dieHTML(f, 34, color)).join('');
     const who = s.players.find((p) => p.peerId === s.turnPeerId)?.nickname ?? '';
     const hint = this.reveal ? t('공개 중이에요')
-      : act ? t('칸을 눌러 베팅해요')
+      : act ? t('내 차례예요 — 칸을 눌러요')
         : me?.out ? t('탈락했어요 — 구경해요')
-          : t('{0} 님의 차례예요', who);
+          : t('{0} 님 차례', who);
 
     this.footEl.innerHTML = `
       ${me && !me.out ? `<div class="pd-mine"><span class="pd-mine-label">${escapeHtml(t('내 주사위'))}</span>${dice}</div>` : ''}
