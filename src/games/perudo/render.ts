@@ -129,24 +129,30 @@ export class PerudoRenderer {
   private boardRect(): { x: number; y: number; w: number; h: number } {
     const L = this.layout();
     const bh = L.boardH;
-    const bw = Math.min(this.w - 56, bh * 1.6);
+    // 실물 보드 비율(약 1.45:1). 양옆엔 컵이 설 여백을 남긴다.
+    const bw = Math.min(this.w - 260, bh * 1.45);
     return { x: (this.w - bw) / 2, y: L.boardY, w: bw, h: bh };
   }
 
   /**
-   * 고리 위의 한 점. t 는 0~1, 왼쪽 위에서 시계방향.
+   * 고리 위의 한 점과 그 자리의 방향. t 는 0~1, 왼쪽 위에서 시계방향.
    * 실물 보드의 숫자 트랙이 네 변을 한 바퀴 도는 구조라 그대로 따랐다.
+   *
+   * `side` 는 칸을 어느 쪽으로 눕힐지 정하는 데 쓴다 — 실물은 둘러앉으니까
+   * 옆면 숫자가 90도 돌아가 있다.
    */
-  private ringPoint(r: { x: number; y: number; w: number; h: number }, t: number): { x: number; y: number } {
+  private ringPoint(
+    r: { x: number; y: number; w: number; h: number }, t: number,
+  ): { x: number; y: number; side: 'top' | 'right' | 'bottom' | 'left' } {
     const L = 2 * (r.w + r.h);
     let d = ((t % 1) + 1) % 1 * L;
-    if (d < r.w) return { x: r.x + d, y: r.y };
+    if (d < r.w) return { x: r.x + d, y: r.y, side: 'top' };
     d -= r.w;
-    if (d < r.h) return { x: r.x + r.w, y: r.y + d };
+    if (d < r.h) return { x: r.x + r.w, y: r.y + d, side: 'right' };
     d -= r.h;
-    if (d < r.w) return { x: r.x + r.w - d, y: r.y + r.h };
+    if (d < r.w) return { x: r.x + r.w - d, y: r.y + r.h, side: 'bottom' };
     d -= r.w;
-    return { x: r.x, y: r.y + r.h - d };
+    return { x: r.x, y: r.y + r.h - d, side: 'left' };
   }
 
   /**
@@ -154,24 +160,22 @@ export class PerudoRenderer {
    * 1280×620 에서 스크롤 없이 들어가야 하고, 아래쪽 DOM 베팅바가 약 115px 를 먹는다.
    */
   private layout(): {
-    cupY: number; cupH: number; cupBandEnd: number;
+    cupH: number;
     boardY: number; boardH: number;
     mineLabelY: number; mineY: number; mineH: number;
   } {
     const usable = this.h - this.bottomInset - 6;
 
-    const cupY = 12;
-    const cupH = 46;
-    const cupBandEnd = cupY + cupH + 36;        // 컵 + 닉네임 + 개수 점
+    // 보드가 주인공이다. 남들 컵은 **보드 양옆 여백**에 세우고(실제로 둘러앉는 모양),
+    // 세로는 통째로 보드에 준다 — 칸이 작아지면 실물 느낌이 사라진다.
+    const mineH = Math.min(38, Math.max(26, usable * 0.095));
+    const mineY = usable - mineH - 2;
+    const mineLabelY = mineY - 6;
 
-    const mineH = Math.min(40, Math.max(28, usable * 0.09));
-    const mineY = usable - mineH - 4;
-    const mineLabelY = mineY - 7;
+    const boardY = 10;
+    const boardH = Math.max(150, mineLabelY - 10 - boardY);
 
-    const boardY = cupBandEnd + 6;
-    const boardH = Math.max(120, mineLabelY - 14 - boardY);
-
-    return { cupY, cupH, cupBandEnd, boardY, boardH, mineLabelY, mineY, mineH };
+    return { cupH: 34, boardY, boardH, mineLabelY, mineY, mineH };
   }
 
   /** 좌석 색 — 가짜화가의 10색 팔레트를 그대로 쓴다 (서로 확실히 구분되는 색) */
@@ -190,23 +194,40 @@ export class PerudoRenderer {
     // 보드(판 + 고리 트랙) 를 먼저 깔고 그 위에 중앙 패널을 얹는다
     this.drawLadder(s);
     this.drawBidPanel(s);
-    this.drawCupRow(others, s);
+    this.drawCups(others, s);
     if (me) this.drawMyDice(me.peerId);
   }
 
-  /** 남의 컵들을 위쪽에 한 줄로. 6명이면 최대 5개라 한 줄에 들어간다 */
-  private drawCupRow(others: PublicState['players'], s: PublicState): void {
-    const { w } = this;
-    const n = Math.max(1, others.length);
-    const cupW = Math.min(132, (w - 48) / n - 12);
-    const total = n * cupW + (n - 1) * 12;
-    let x = (w - total) / 2;
-    const y = this.layout().cupY;
+  /**
+   * 남의 컵은 **보드 양옆 여백**에 세운다 — 실제로 보드를 둘러앉는 모양이다.
+   * 위쪽 한 줄로 늘어놓으면 보드가 쓸 세로를 다 먹어서 판이 쪼그라든다.
+   *
+   * 왼쪽부터 번갈아 채운다. 5명이면 왼쪽 3 · 오른쪽 2.
+   */
+  private drawCups(others: PublicState['players'], s: PublicState): void {
+    const b = this.boardRect();
+    const L = this.layout();
+    const marginL = b.x;
+    const marginR = this.w - (b.x + b.w);
+    const cupW = Math.max(74, Math.min(124, Math.min(marginL, marginR) - 22));
 
-    for (const p of others) {
-      this.drawCup(p, x, y, cupW, p.peerId === s.turnPeerId, s);
-      x += cupW + 12;
-    }
+    const left: typeof others = [];
+    const right: typeof others = [];
+    others.forEach((p, i) => (i % 2 === 0 ? left : right).push(p));
+
+    const place = (list: typeof others, cx: number): void => {
+      if (list.length === 0) return;
+      const slotH = L.cupH + 34;                 // 컵 + 닉네임 + 개수 점
+      const totalH = list.length * slotH;
+      let y = b.y + (b.h - totalH) / 2 + 6;
+      for (const p of list) {
+        this.drawCup(p, cx - cupW / 2, y, cupW, p.peerId === s.turnPeerId, s);
+        y += slotH;
+      }
+    };
+
+    place(left, marginL / 2);
+    place(right, b.x + b.w + marginR / 2);
   }
 
   /**
@@ -313,8 +334,30 @@ export class PerudoRenderer {
     grad.addColorStop(1, CENTER_PANEL_2);
     g.fillStyle = grad;
     g.fill();
-    g.strokeStyle = '#143f36';
-    g.lineWidth = 2.5;
+
+    // 실물 중앙 패널의 격자(돗자리) 무늬 — 패널 안쪽만 칠한다
+    g.save();
+    this.roundRect(px, py, panelW, panelH, 10);
+    g.clip();
+    g.strokeStyle = 'rgba(190,214,96,0.16)';
+    g.lineWidth = 1;
+    const step = 13;
+    for (let x = px; x < px + panelW; x += step) {
+      g.beginPath(); g.moveTo(x, py); g.lineTo(x, py + panelH); g.stroke();
+    }
+    for (let y = py; y < py + panelH; y += step) {
+      g.beginPath(); g.moveTo(px, y); g.lineTo(px + panelW, y); g.stroke();
+    }
+    g.restore();
+
+    // 금테 두 겹
+    this.roundRect(px, py, panelW, panelH, 10);
+    g.strokeStyle = '#0f3831';
+    g.lineWidth = 4;
+    g.stroke();
+    this.roundRect(px + 4, py + 4, panelW - 8, panelH - 8, 7);
+    g.strokeStyle = 'rgba(214,170,92,0.6)';
+    g.lineWidth = 1.5;
     g.stroke();
 
     const cx = px + panelW / 2;
@@ -358,13 +401,18 @@ export class PerudoRenderer {
     // 실물 보드가 20칸이다. 사람이 많아 주사위가 더 많으면 그만큼 늘린다.
     const cells = Math.max(20, total);
 
-    // ── 판 ──
+    // ── 두꺼운 검정 프레임 ──
     g.save();
-    this.roundRect(b.x, b.y, b.w, b.h, 12);
+    this.roundRect(b.x, b.y, b.w, b.h, 14);
     g.fillStyle = BOARD_EDGE;
     g.fill();
+    // 프레임 안쪽 금선
+    this.roundRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8, 11);
+    g.strokeStyle = 'rgba(214,170,92,0.55)';
+    g.lineWidth = 1.5;
+    g.stroke();
 
-    const inner = 9;
+    const inner = 14;
     const grad = g.createLinearGradient(0, b.y, 0, b.y + b.h);
     grad.addColorStop(0, BOARD_FIELD_1);
     grad.addColorStop(1, BOARD_FIELD_2);
@@ -373,39 +421,50 @@ export class PerudoRenderer {
     g.fill();
 
     // ── 고리 트랙 ──
-    const cellW = 26;
-    const cellH = 19;
+    // 칸은 실물처럼 큼직하게. 고리 둘레에 숫자칸 + 장식칸이 번갈아 들어가야 하므로
+    // 둘레를 (칸수 × 2) 로 나눈 값이 한 칸이 차지할 수 있는 폭이다.
+    const ringGuess = 2 * ((b.w - inner * 2) + (b.h - inner * 2));
+    const slot = ringGuess / (cells * 2);
+    const cellW = Math.max(18, Math.min(34, slot * 1.25));
+    const cellH = Math.max(16, Math.min(26, cellW * 0.82));
+    const ornSize = Math.max(11, Math.min(20, slot * 0.72));
+
     const ring = {
-      x: b.x + inner + cellW / 2 + 3,
+      x: b.x + inner + cellH / 2 + 3,
       y: b.y + inner + cellH / 2 + 3,
-      w: b.w - inner * 2 - cellW - 6,
+      w: b.w - inner * 2 - cellH - 6,
       h: b.h - inner * 2 - cellH - 6,
     };
 
-    g.font = `900 11px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
 
     for (let i = 0; i < cells; i += 1) {
       const p = this.ringPoint(ring, i / cells);
-      this.roundRect(p.x - cellW / 2, p.y - cellH / 2, cellW, cellH, 4);
+      // 실물은 둘러앉는 보드라 옆면 칸이 90도 돌아가 있다.
+      // 다만 화면은 다 같은 쪽에서 보므로 **아래쪽은 뒤집지 않는다** — 숫자가 거꾸로 되면 못 읽는다.
+      const rot = p.side === 'right' ? Math.PI / 2 : p.side === 'left' ? -Math.PI / 2 : 0;
+
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(rot);
+      this.roundRect(-cellW / 2, -cellH / 2, cellW, cellH, 4);
       g.fillStyle = TRACK_CELL;
       g.fill();
       g.strokeStyle = TRACK_LINE;
-      g.lineWidth = 1.2;
+      g.lineWidth = 2;
       g.stroke();
       g.fillStyle = TRACK_INK;
-      g.fillText(String(i + 1), p.x, p.y + 0.5);
+      g.font = `900 ${Math.round(cellH * 0.68)}px ${FONT}`;
+      g.fillText(String(i + 1), 0, 0.5);
+      g.restore();
 
-      // 숫자칸 사이 장식칸 — 실물 보드에 있는 갈색 칸
+      // 숫자칸 사이 장식칸 — 실물 보드의 문양 메달
       const q = this.ringPoint(ring, (i + 0.5) / cells);
-      this.roundRect(q.x - 7, q.y - 7, 14, 14, 3);
-      g.fillStyle = TRACK_ORNAMENT;
-      g.fill();
-      g.strokeStyle = 'rgba(255,230,180,0.35)';
-      g.lineWidth = 1;
-      g.stroke();
+      this.drawMedallion(q.x, q.y, ornSize);
     }
+
+    this.drawCornerArrows(b, inner);
 
     // ── 말 — 지금 베팅한 개수 자리 ──
     if (s.bid) {
@@ -511,6 +570,60 @@ export class PerudoRenderer {
       g.arc(x + px, y + py, pr, 0, Math.PI * 2);
       g.fill();
     }
+  }
+
+  /** 숫자칸 사이의 문양 메달 — 실물 보드의 갈색 장식칸 */
+  private drawMedallion(cx: number, cy: number, size: number): void {
+    const { g } = this;
+    const r = size / 2;
+    g.save();
+    this.roundRect(cx - r, cy - r, size, size, 3);
+    g.fillStyle = TRACK_ORNAMENT;
+    g.fill();
+    g.strokeStyle = 'rgba(28,17,8,0.55)';
+    g.lineWidth = 1.5;
+    g.stroke();
+
+    // 꽃 모양 — 작아도 "무늬가 있다" 는 인상만 남으면 된다
+    g.fillStyle = 'rgba(244,199,106,0.85)';
+    const petals = 6;
+    for (let i = 0; i < petals; i += 1) {
+      const a = (i / petals) * Math.PI * 2;
+      g.beginPath();
+      g.arc(cx + Math.cos(a) * r * 0.42, cy + Math.sin(a) * r * 0.42, r * 0.2, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.beginPath();
+    g.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  /** 네 모서리의 진행 방향 화살표 */
+  private drawCornerArrows(b: { x: number; y: number; w: number; h: number }, inner: number): void {
+    const { g } = this;
+    const d = inner + 4;
+    const corners: [number, number, number][] = [
+      [b.x + d, b.y + d, 0],                       // 좌상 → 오른쪽
+      [b.x + b.w - d, b.y + d, Math.PI / 2],       // 우상 → 아래
+      [b.x + b.w - d, b.y + b.h - d, Math.PI],     // 우하 → 왼쪽
+      [b.x + d, b.y + b.h - d, -Math.PI / 2],      // 좌하 → 위
+    ];
+    g.save();
+    g.fillStyle = '#c0392b';
+    for (const [cx, cy, rot] of corners) {
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(rot);
+      g.beginPath();
+      g.moveTo(-4, -5);
+      g.lineTo(5, 0);
+      g.lineTo(-4, 5);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+    g.restore();
   }
 
   /** 두개골 — 작게 줄여도 실루엣만으로 구분되게 단순하게 */
