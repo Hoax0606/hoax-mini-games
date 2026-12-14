@@ -61,3 +61,78 @@ export function canRaise(prev: Bid | null, next: Bid): boolean {
   if (next.face < 1 || next.face > 6) return false;
   return next.quantity >= minQuantityFor(prev, next.face);
 }
+
+/**
+ * `face` 가 테이블에 몇 개 있는지.
+ * 숫자를 셀 땐 해골을 함께 세고, 해골을 셀 땐 해골만 센다.
+ */
+export function countFace(dice: readonly Face[], face: Face): number {
+  if (face === SKULL) return dice.filter((d) => d === SKULL).length;
+  return dice.filter((d) => d === face || d === SKULL).length;
+}
+
+export type CallAction = 'dudo' | 'calza';
+
+export interface Resolution {
+  /** 실제 개수 — 공개 연출에서 그대로 보여준다 */
+  actual: number;
+  /** 주사위를 잃는 사람. 칼사 적중이면 null */
+  loserPeerId: string | null;
+  /** 주사위를 얻는 사람. 칼사 적중일 때만 */
+  gainerPeerId: string | null;
+}
+
+export function resolveCall(args: {
+  action: CallAction;
+  bid: Bid;
+  bidderPeerId: string;
+  callerPeerId: string;
+  allDice: readonly Face[];
+}): Resolution {
+  const actual = countFace(args.allDice, args.bid.face);
+
+  if (args.action === 'calza') {
+    // 딱 맞아야 한다. 많아도 틀린 것이다.
+    const exact = actual === args.bid.quantity;
+    return {
+      actual,
+      loserPeerId: exact ? null : args.callerPeerId,
+      gainerPeerId: exact ? args.callerPeerId : null,
+    };
+  }
+
+  // 아냐! — 선언은 '최소 N개' 라는 주장이다. 실제가 그보다 적어야 의심이 맞는다.
+  const bluffed = actual < args.bid.quantity;
+  return {
+    actual,
+    loserPeerId: bluffed ? args.bidderPeerId : args.callerPeerId,
+    gainerPeerId: null,
+  };
+}
+
+/**
+ * 다음 라운드의 선.
+ *
+ * 기본은 주사위를 잃은 사람이지만, 잃고 **탈락했으면 선이 될 수 없어서** 다음
+ * 살아있는 사람으로 넘긴다. 칼사 적중이면 아무도 안 잃으므로 부른 사람의 다음 사람.
+ */
+export function nextStarter(args: {
+  preferred: string;
+  skipPreferred: boolean;
+  /** 전체 자리 순서 — 탈락자도 들어 있다 */
+  order: readonly string[];
+  /** 판정 후 살아있는 사람 */
+  alive: ReadonlySet<string>;
+}): string {
+  const { order, alive } = args;
+  const start = order.indexOf(args.preferred);
+  if (start < 0) return [...alive][0] ?? args.preferred;
+
+  if (!args.skipPreferred && alive.has(args.preferred)) return args.preferred;
+
+  for (let i = 1; i <= order.length; i += 1) {
+    const candidate = order[(start + i) % order.length]!;
+    if (alive.has(candidate)) return candidate;
+  }
+  return args.preferred; // 아무도 안 남은 경우 — 호출부가 이미 게임을 끝냈어야 한다
+}

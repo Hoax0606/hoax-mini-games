@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { SKULL, canRaise, minQuantityFor, type Bid } from './rules';
+import {
+  SKULL, canRaise, minQuantityFor, countFace, resolveCall, nextStarter,
+  type Bid, type Face,
+} from './rules';
 
 const bid = (quantity: number, face: number): Bid => ({ quantity, face: face as Bid['face'] });
 
@@ -102,5 +105,107 @@ describe('minQuantityFor — 거부 사유 문구용', () => {
 
   it('해골 → 해골이면 +1', () => {
     expect(minQuantityFor(bid(4, SKULL), SKULL)).toBe(5);
+  });
+});
+
+const hand = (...faces: number[]): Face[] => faces as Face[];
+
+describe('countFace', () => {
+  it('숫자를 셀 땐 해골을 함께 센다 (해골은 만능)', () => {
+    expect(countFace(hand(SKULL, SKULL, 3, 5, 3), 3)).toBe(4);
+  });
+
+  it('해골을 셀 땐 해골만 센다', () => {
+    expect(countFace(hand(SKULL, SKULL, 3, 5, 3), SKULL)).toBe(2);
+  });
+
+  it('해골이 없으면 그냥 그 눈만 센다', () => {
+    expect(countFace(hand(2, 2, 2), 2)).toBe(3);
+  });
+
+  it('하나도 없으면 0', () => {
+    expect(countFace(hand(2, 3, 4), 6)).toBe(0);
+  });
+});
+
+describe('resolveCall — 아냐! (두도)', () => {
+  const base = {
+    action: 'dudo' as const,
+    bid: { quantity: 5, face: 3 as Face },
+    bidderPeerId: 'B',
+    callerPeerId: 'C',
+  };
+
+  it('실제가 선언보다 적으면 베팅한 사람이 잃는다', () => {
+    const r = resolveCall({ ...base, allDice: hand(3, 3, 3, SKULL, 6, 6) });
+    expect(r.actual).toBe(4);
+    expect(r.loserPeerId).toBe('B');
+    expect(r.gainerPeerId).toBe(null);
+  });
+
+  it('실제가 선언과 같으면 아냐! 부른 사람이 잃는다', () => {
+    const r = resolveCall({ ...base, allDice: hand(3, 3, 3, 3, SKULL, 6) });
+    expect(r.actual).toBe(5);
+    expect(r.loserPeerId).toBe('C');
+  });
+
+  it('실제가 선언보다 많아도 아냐! 부른 사람이 잃는다', () => {
+    const r = resolveCall({ ...base, allDice: hand(3, 3, 3, 3, SKULL, SKULL) });
+    expect(r.actual).toBe(6);
+    expect(r.loserPeerId).toBe('C');
+  });
+});
+
+describe('resolveCall — 맞아! (칼사)', () => {
+  const base = {
+    action: 'calza' as const,
+    bid: { quantity: 5, face: 3 as Face },
+    bidderPeerId: 'B',
+    callerPeerId: 'C',
+  };
+
+  it('정확히 맞으면 부른 사람이 얻는다', () => {
+    const r = resolveCall({ ...base, allDice: hand(3, 3, 3, 3, SKULL, 6) });
+    expect(r.actual).toBe(5);
+    expect(r.gainerPeerId).toBe('C');
+    expect(r.loserPeerId).toBe(null);
+  });
+
+  it('적으면 부른 사람이 잃는다', () => {
+    const r = resolveCall({ ...base, allDice: hand(3, 3, 3, SKULL, 6, 6) });
+    expect(r.loserPeerId).toBe('C');
+    expect(r.gainerPeerId).toBe(null);
+  });
+
+  it('많아도 부른 사람이 잃는다 — 딱 맞아야 한다', () => {
+    const r = resolveCall({ ...base, allDice: hand(3, 3, 3, 3, SKULL, SKULL) });
+    expect(r.loserPeerId).toBe('C');
+  });
+});
+
+describe('nextStarter', () => {
+  const order = ['A', 'B', 'C', 'D'];
+  const all = new Set(order);
+
+  it('주사위를 잃은 사람이 다음 선이다', () => {
+    expect(nextStarter({ preferred: 'B', skipPreferred: false, order, alive: all })).toBe('B');
+  });
+
+  it('잃고 탈락했으면 그 다음 살아있는 사람이 선이다', () => {
+    const alive = new Set(['A', 'C', 'D']);
+    expect(nextStarter({ preferred: 'B', skipPreferred: false, order, alive })).toBe('C');
+  });
+
+  it('칼사 적중이면 부른 사람의 다음 사람이 선이다', () => {
+    expect(nextStarter({ preferred: 'B', skipPreferred: true, order, alive: all })).toBe('C');
+  });
+
+  it('끝에서 처음으로 돌아간다', () => {
+    expect(nextStarter({ preferred: 'D', skipPreferred: true, order, alive: all })).toBe('A');
+  });
+
+  it('탈락자를 건너뛰며 돌아간다', () => {
+    const alive = new Set(['A', 'D']);
+    expect(nextStarter({ preferred: 'B', skipPreferred: false, order, alive })).toBe('D');
   });
 });
