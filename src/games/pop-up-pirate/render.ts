@@ -43,7 +43,16 @@ const CLICKABLE_HALF_ANGLE = 75;
  * 작게 두면 **정면 구멍의 칼이 카메라를 그대로 찔러서** 선 하나로 납작해진다
  * (22도로 해봤더니 거의 안 보였다). 40도쯤 세워야 앞칼도 비스듬한 막대로 읽힌다.
  */
-const SWORD_TILT_DEG = 32;
+const SWORD_TILT_SIDE_DEG = 26;
+/**
+ * 정면 구멍 칼을 얼마나 더 세울지.
+ *
+ * 옆쪽 칼은 길이가 화면에 그대로 비치지만 **정면 칼은 길이 방향이 카메라를
+ * 향해서** 아무리 그려도 짧게 뭉친다. 26도로 두면 길이의 30% 남짓밖에 안 보여
+ * 옆 칼과 차이가 너무 크다. 정면에 가까울수록 더 세워서 보이는 길이를 맞춘다.
+ * 통을 돌리면 앞으로 오는 칼이 스르륵 들리는데, 그게 오히려 연출처럼 보인다.
+ */
+const SWORD_TILT_FRONT_DEG = 48;
 
 /**
  * 통 높이 / 반지름. 실물 통아저씨는 키보다 폭이 넓은 **뭉툭한** 통이다.
@@ -57,11 +66,18 @@ const PIRATE_ASPECT = 1;
 /** 쉴 때 통 위로 올라와 있는 정도 (아저씨 높이 기준). 수염까지 보여야 한다 */
 const PIRATE_SIT = 0.72;
 /** 터질 때 더 솟는 정도 (아저씨 높이 기준) */
-const PIRATE_POP_RISE = 0.75;
+const PIRATE_POP_RISE = 0.7;
+/**
+ * 통 아래로 더 비워둘 자리 (통 반지름 기준).
+ * 바닥 매트가 통보다 넓은 데다 기울임 때문에 앞쪽이 통 바닥보다 더 내려온다.
+ */
+const FLOOR_ROOM_R = 0.55;
 /** 카메라가 통을 살짝 내려다본다 */
 const SCENE_TILT_DEG = 12;
 /** 드래그 1px 당 도는 각도 */
 const DRAG_DEG_PER_PX = 0.45;
+/** 이만큼까지 움직인 건 누른 것으로 친다. 손 떨림으로 꽂기가 씹히면 안 된다 */
+const DRAG_SLOP_PX = 8;
 /** 화살표 버튼 한 번에 한 방향 */
 const STEP_DEG = 360 / COLUMNS;
 
@@ -252,7 +268,10 @@ export class PirateRenderer {
   private tick: number;
   private dragId: number | null = null;
   private dragX = 0;
-  private dragMoved = false;
+  /** 누른 뒤 포인터가 움직인 총 거리. 이만큼 넘으면 꽂기가 아니라 돌리기다 */
+  private dragDist = 0;
+  /** 누르기 시작한 구멍. 떼었을 때 같은 구멍이어야 꽂는다 */
+  private downHole: HTMLElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, private cb: PirateCallbacks) {
     if (!document.getElementById('pp-style')) {
@@ -420,19 +439,23 @@ export class PirateRenderer {
     const pirateH_R = PIRATE_W_RATIO * PIRATE_ASPECT;
     const aboveCenter_R = BARREL_H_RATIO / 2
       + (PIRATE_SIT + 0.5 + PIRATE_POP_RISE) * pirateH_R;
-    const sceneH_R = (aboveCenter_R + BARREL_H_RATIO / 2) * 1.08;
+    // 아래쪽도 통 바닥이 끝이 아니다. **바닥 매트가 통보다 넓게 깔리고**,
+    // 기울임 때문에 앞쪽 가장자리가 통 바닥보다 더 내려온다. 이걸 안 세면
+    // 매트가 잘리고 통이 화면 맨 아래에 붙어 보인다.
+    const belowCenter_R = BARREL_H_RATIO / 2 + FLOOR_ROOM_R;
+    const sceneH_R = aboveCenter_R + belowCenter_R;
 
     const R = Math.min(availW / 3.2, availH / sceneH_R);
     this.R = Math.max(60, Math.floor(R));
     this.H = Math.round(this.R * BARREL_H_RATIO);
-    this.swordLen = Math.round(this.R * 0.58);
-    // 3단이 통 높이에 고루 퍼지되 위아래 테(5~11%, 89~95%)는 안 건드리는 간격
-    this.rowGap = Math.round(this.H * 0.21);
+    this.swordLen = Math.round(this.R * 0.52);
+    // 3단이 통 높이에 고루 퍼지되 위아래 테(5~11%, 89~95%)는 안 건드리는 간격.
+    // **정면 칼이 윗칸 구멍을 가리지 않을 만큼**은 벌려야 한다
+    this.rowGap = Math.round(this.H * 0.23);
 
-    const riseRoom = Math.round(aboveCenter_R * this.R - this.H / 2);
-    const sceneH = this.H + riseRoom;
+    const sceneH = Math.round(sceneH_R * this.R);
     // 통 중심은 장면 **아래쪽**에 둔다. 가운데 두면 솟을 자리가 안 나온다
-    this.cy = riseRoom + this.H / 2;
+    this.cy = Math.round(aboveCenter_R * this.R);
 
     this.sceneEl.style.width = `${Math.round(this.R * 2.95)}px`;
     this.sceneEl.style.height = `${sceneH}px`;
@@ -516,42 +539,61 @@ export class PirateRenderer {
 
   // ────────────────────── 회전 ──────────────────────
 
+  /**
+   * 통 돌리기와 칼 꽂기.
+   *
+   * ⚠️ **`click` 이벤트를 쓰지 않는다.** 드래그를 매끄럽게 하려고 `setPointerCapture`
+   * 를 거는데, 포인터 캡처가 걸려 있으면 뒤따르는 `click` 의 타깃이 누른 구멍이
+   * 아니라 **캡처한 무대**로 바뀐다. 그래서 `closest('.pp-hole')` 이 null 이 되고
+   * 구멍을 눌러도 아무 일도 안 일어났다.
+   * (코드로 `el.click()` 을 부르면 캡처를 안 거쳐서 멀쩡히 동작한다 — 그래서
+   *  자동 테스트로는 안 잡히고 손으로 눌러봐야 드러났다.)
+   *
+   * 그래서 누른 구멍을 `pointerdown` 에서 기억해두고, `pointerup` 때 **그 사이
+   * 거의 안 움직였으면** 꽂는다. 움직였으면 통을 돌린 것이다.
+   */
   private bindInput(): void {
     this.stageEl.addEventListener('pointerdown', (e) => {
       this.dragId = e.pointerId;
       this.dragX = e.clientX;
-      this.dragMoved = false;
+      this.dragDist = 0;
+      this.downHole = (e.target as HTMLElement).closest<HTMLElement>('.pp-hole');
       this.barrelEl.style.transition = 'none';
       this.stageEl.setPointerCapture(e.pointerId);
     });
     this.stageEl.addEventListener('pointermove', (e) => {
       if (this.dragId !== e.pointerId) return;
       const dx = e.clientX - this.dragX;
-      if (Math.abs(dx) > 3) this.dragMoved = true;
+      this.dragDist += Math.abs(dx);
       this.dragX = e.clientX;
       this.spin += dx * DRAG_DEG_PER_PX;
       this.applySpin();
     });
-    const endDrag = (e: PointerEvent): void => {
+    this.stageEl.addEventListener('pointerup', (e) => {
       if (this.dragId !== e.pointerId) return;
       this.dragId = null;
-    };
-    this.stageEl.addEventListener('pointerup', endDrag);
-    this.stageEl.addEventListener('pointercancel', endDrag);
+      const hole = this.downHole;
+      this.downHole = null;
+      // 손이 떨려 몇 px 흔들리는 건 누른 것으로 친다. 그 이상이면 돌린 것이다
+      if (this.dragDist > DRAG_SLOP_PX || !hole) return;
+      this.tryStab(hole);
+    });
+    this.stageEl.addEventListener('pointercancel', (e) => {
+      if (this.dragId !== e.pointerId) return;
+      this.dragId = null;
+      this.downHole = null;
+    });
 
     this.root.querySelector('#pp-rot-l')!.addEventListener('click', () => this.step(-1));
     this.root.querySelector('#pp-rot-r')!.addEventListener('click', () => this.step(1));
+  }
 
-    // 구멍 클릭. 드래그로 돌린 직후의 클릭은 무시한다 (돌리다 손 떼면 꽂혀버린다)
-    this.barrelEl.addEventListener('click', (e) => {
-      if (this.dragMoved) { this.dragMoved = false; return; }
-      // 판이 끝났으면 더 못 꽂는다. hot 클래스로도 막히지만, 연출 중에 상태가
-      // 한 박자 늦게 오는 순간이 있어서 여기서 한 번 더 본다
-      if (this.popped || this.state?.over) return;
-      const el = (e.target as HTMLElement).closest<HTMLElement>('.pp-hole');
-      if (!el || !el.classList.contains('hot')) return;
-      this.cb.onStab(Number(el.dataset['slot']));
-    });
+  private tryStab(hole: HTMLElement): void {
+    // 판이 끝났으면 더 못 꽂는다. hot 클래스로도 막히지만, 연출 중에 상태가
+    // 한 박자 늦게 오는 순간이 있어서 여기서 한 번 더 본다
+    if (this.popped || this.state?.over) return;
+    if (!hole.classList.contains('hot')) return;
+    this.cb.onStab(Number(hole.dataset['slot']));
   }
 
   private step(dir: number): void {
@@ -628,10 +670,21 @@ export class PirateRenderer {
    * 구멍에서 떠서 **구멍도 없는 자리에 칼이 박힌 것처럼** 보였다.
    */
   private swordTransform(slot: number): string {
+    // 칼은 **납작한 카드**다. 아무것도 안 하면 카드의 면이 통의 접선을 보기 때문에,
+    // 옆쪽(±90도) 구멍 칼은 면이 보여 멀쩡한데 **정면 구멍 칼은 카드를 옆에서 본
+    // 꼴이라 선 하나로 뭉개진다.** 그래서 칼을 제 길이축으로 굴려서 면이 늘
+    // 카메라를 보게 한다 (빌보드). ±90도에서 0, 정면에서 90도 굴리면 되고,
+    // 부호를 좌우 대칭으로 나눠야 반대쪽에서 카드가 뒤집히지 않는다.
+    const rel = normalizeDeg(slotAngleDeg(slot) + this.spin);
+    const roll = rel >= 0 ? rel - 90 : rel + 90;
+    // 정면에 가까울수록 더 세운다 (상수 주석 참고). cos² 이라 돌릴 때 부드럽다
+    const face = Math.cos((rel * Math.PI) / 180);
+    const tilt = SWORD_TILT_SIDE_DEG
+      + (SWORD_TILT_FRONT_DEG - SWORD_TILT_SIDE_DEG) * face * face;
     return `rotateY(${slotAngleDeg(slot)}deg)`
       + ` translateZ(${this.R}px)`
       + ` translateY(${this.rowOffset(slot)}px)`
-      + ` rotateY(-90deg) rotateZ(${-SWORD_TILT_DEG}deg)`;
+      + ` rotateY(-90deg) rotateZ(${(-tilt).toFixed(1)}deg) rotateX(${roll.toFixed(1)}deg)`;
   }
 
   private sizeSword(slot: number, el: HTMLElement): void {
