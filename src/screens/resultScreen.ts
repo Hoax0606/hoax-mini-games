@@ -8,7 +8,7 @@ import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptH
 import { storage } from '../core/storage';
 import { getGameById } from '../games/registry';
 import { buildChatPanelHTML, wireChatPanel, appendChatMessage } from '../ui/chat';
-import { escapeHtml, escapeAttr } from '../ui/escape';
+import { escapeHtml } from '../ui/escape';
 import { unpublishRoom } from '../core/roomDirectory';
 import { showReconnectOverlay, hideReconnectOverlay } from '../ui/reconnectOverlay';
 import { icon } from '../ui/icons';

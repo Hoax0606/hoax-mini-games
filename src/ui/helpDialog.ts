@@ -9,7 +9,6 @@
 
 import { escapeHtml } from './escape';
 import { t } from '../core/i18n';
-import { icon } from './icons';
 import type { GameMeta } from '../games/types';
 
 function playersText(m: GameMeta): string {
@@ -75,11 +74,4 @@ export function showGameHelp(meta: GameMeta): void {
   document.body.appendChild(overlay);
   requestAnimationFrame(() => overlay.classList.add('is-in'));
   overlay.querySelector<HTMLButtonElement>('[data-act="close"]')?.focus();
-}
-
-/** 어디에나 붙이는 `?` 버튼 HTML. 누르면 호출부가 showGameHelp 를 연다 */
-export function helpButtonHTML(id: string, title = ''): string {
-  const label = title || t('도움말');
-  return `<button type="button" class="help-btn" id="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${
-    icon('question', { size: 15, hue: '#2a9488' })}<span>${t('도움말')}</span></button>`;
 }

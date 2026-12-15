@@ -58,24 +58,6 @@ export function parseRoute(raw: string | undefined): Route {
   };
 }
 
-/** 고를 수 있는 모든 운행 — 레지스트리 옵션과 화면 표기의 단일 출처 */
-export function allRoutes(): { value: string; label: string }[] {
-  const out: { value: string; label: string }[] = [];
-  for (const region of ['kr', 'jp'] as const) {
-    const tag = region === 'kr' ? t('수도권') : t('도쿄');
-    const unit = region === 'kr' ? t('역') : '駅';
-    for (const l of linesOf(region)) {
-      for (const dir of ['down', 'up'] as const) {
-        out.push({
-          value: `${region}:${l.name}|${dir}`,
-          label: `[${tag}] ${l.name} ${destLabel(region, l.name, dir)} (${l.stations.length}${unit})`,
-        });
-      }
-    }
-  }
-  return out;
-}
-
 function lineOf(region: Region, lineName: string): AnyLine {
   const ls = linesOf(region);
   return ls.find((l) => l.name === lineName) ?? ls[0]!;
@@ -111,11 +93,6 @@ export function destLabel(region: Region, lineName: string, dir: Direction): str
   const course = buildCourse(region, lineName, dir);
   const last = course[course.length - 1] ?? '';
   return region === 'jp' ? `${last}行き` : t('{0}행', last);
-}
-
-/** 출발역 — 화면 안내용 */
-export function originLabel(region: Region, lineName: string, dir: Direction): string {
-  return buildCourse(region, lineName, dir)[0] ?? '';
 }
 
 // ============================================

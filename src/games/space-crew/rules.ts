@@ -35,10 +35,6 @@ export function sameCard(a: Card, b: Card): boolean {
   return a.suit === b.suit && a.num === b.num;
 }
 
-export function cardKey(c: Card): string {
-  return `${c.suit}${c.num}`;
-}
-
 /** 40장 — 색 4종 × 1~9 + 로켓 1~4 */
 export function buildDeck(): Card[] {
   const deck: Card[] = [];
@@ -152,11 +148,6 @@ export function commSlotsFor(hand: Card[], card: Card): CommSlot[] {
   return slots;
 }
 
-/** 손패에서 공개 가능한 카드들 — 화면이 고를 수 있는 것만 보여주려고 */
-export function communicableCards(hand: Card[]): Card[] {
-  return hand.filter((c) => commSlotsFor(hand, c).length > 0);
-}
-
 // ============================================
 // 임무 판정
 // ============================================
@@ -203,20 +194,6 @@ export function judgeTrick(tasks: Task[], trickCards: Card[], winnerId: string):
 
   const allDone = tasks.every((t) => t.done || completed.includes(t));
   return { completed, failed: null, allDone };
-}
-
-/** 트릭을 다 쓰도록 남은 임무가 있으면 실패 */
-export function outOfTricks(tasks: Task[]): boolean {
-  return tasks.some((t) => !t.done);
-}
-
-/** 임무를 사람들에게 최대한 고르게 나눌 때, 다음에 고를 사람 (사령관부터 시계방향) */
-export function nextTaskPicker(
-  order: string[],
-  commanderIndex: number,
-  picked: number,
-): string {
-  return order[(commanderIndex + picked) % order.length]!;
 }
 
 /** 화면에 쓸 색 이름 */

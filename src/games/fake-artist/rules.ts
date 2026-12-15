@@ -66,7 +66,6 @@ export const TOTAL_ROUNDS = 5;
 export const DRAW_LAPS_DEFAULT = 2;
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 10;
-export const GUESS_MAXLEN = 16;
 const DUMMY_PREFIX = '__fa_dummy_';
 
 /** 플레이어 고정 색 팔레트 — 서로 확실히 구분되는 10색 (좌석 순서대로 배정) */

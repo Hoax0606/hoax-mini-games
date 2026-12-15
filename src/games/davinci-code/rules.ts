@@ -89,11 +89,6 @@ export function insertIndexFor(tiles: Tile[], tile: Tile): number {
   return tiles.length;
 }
 
-/** 조커를 넣을 수 있는 자리 수 (0 ~ tiles.length). 사람이 그 중 하나를 고른다 */
-export function jokerSlotCount(tiles: Tile[]): number {
-  return tiles.length + 1;
-}
-
 /** 타일을 i 번째에 끼워 넣은 새 배열 */
 export function insertAt(tiles: Tile[], tile: Tile, index: number): Tile[] {
   const i = Math.max(0, Math.min(index, tiles.length));

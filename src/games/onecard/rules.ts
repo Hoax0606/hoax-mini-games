@@ -80,11 +80,6 @@ export function canPlay(card: Card, activeColor: Color, topKind: CardKind): bool
   return false;
 }
 
-/** 손패에 낼 수 있는 카드가 하나라도 있는지 (뽑기 강제 판정용) */
-export function hasPlayable(hand: Card[], activeColor: Color, topKind: CardKind): boolean {
-  return hand.some((c) => canPlay(c, activeColor, topKind));
-}
-
 /** 첫 시작 카드로 쓸 수 있는 카드인지 (와일드/특수는 시작 카드로 부적절 → 숫자만) */
 export function isPlainNumber(card: Card): boolean {
   return card.color !== 'w' && !['skip', 'reverse', 'draw2', 'wild', 'wild4'].includes(card.kind);

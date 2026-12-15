@@ -221,13 +221,6 @@ export function createInitialGame(
 // 턴 / 승패 판정
 // ============================================
 
-/** 살아있는(알 ≥ 1) 플레이어 인덱스 목록 — turn 순서 결정용 */
-export function getAlivePlayerIndices(game: AlgagiGame): PlayerIndex[] {
-  return game.players
-    .filter((p) => p.liveCount > 0)
-    .map((p) => p.index);
-}
-
 /**
  * 다음 턴 플레이어 — 현재 좌석 "다음 위치"부터 한 바퀴 돌며 처음 살아있는 사람.
  * 현재 플레이어가 자기 마지막 알을 없애 사망해도(과거 alive.indexOf(-1)→0 으로

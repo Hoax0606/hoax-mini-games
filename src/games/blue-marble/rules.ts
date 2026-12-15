@@ -377,11 +377,6 @@ export interface BMState {
 // ============================================
 // 순수 계산 함수
 // ============================================
-
-/** 소유자가 가진 관광지 총 개수(섬+해변) */
-export function islandCount(state: BMState, peerId: string): number {
-  return ISLAND_TILES.filter((i) => state.owner[i] === peerId).length;
-}
 /** 소유자가 가진 "섬(파랑, 개수기반)" 개수 — 섬 통행료 배수용 */
 export function seaIslandCount(state: BMState, peerId: string): number {
   return ISLAND_TILES.filter((i) => state.owner[i] === peerId && (BOARD[i] as IslandTile).spot === 'island').length;

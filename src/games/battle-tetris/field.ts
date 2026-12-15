@@ -195,8 +195,3 @@ export function dropDistance(field: Field, piece: PieceState): number {
   }
   return dy;
 }
-
-/** 필드 깊은 복제 (네트워크 전송 스냅샷용) */
-export function cloneField(field: Field): Field {
-  return field.map((row) => row.slice());
-}

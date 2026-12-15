@@ -16,7 +16,6 @@
  * 유효성 검사와 점수 계산이 같은 자리 찾기 로직을 공유한다.
  */
 
-import { t } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 
 export type TileColor = 'red' | 'blue' | 'black' | 'orange';
@@ -154,11 +153,6 @@ export function normalizeSet(tiles: TileSet): TileSet {
     out.push(hit ?? jokers.pop()!);
   }
   return out;
-}
-
-/** 테이블 전체가 유효한가 (조합 하나라도 깨지면 턴을 못 끝낸다) */
-export function validateTable(table: TileSet[]): boolean {
-  return table.every((s) => validateSet(s));
 }
 
 // ============================================

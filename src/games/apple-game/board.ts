@@ -17,9 +17,6 @@ import { createRng, randInt } from './rng';
 
 export const BOARD_COLS = 17;
 export const BOARD_ROWS = 10;
-export const TOTAL_CELLS = BOARD_COLS * BOARD_ROWS; // 170 — 만점 상한
-
-/** 한 칸. 1~9 숫자이거나 null(빈칸). */
 export type Cell = number | null;
 export type Board = Cell[][]; // [row][col]
 

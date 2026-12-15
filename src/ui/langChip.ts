@@ -7,7 +7,7 @@
  * 못 한다" 를 알려주는 역할을 한다.
  */
 
-import { getLang, LANGS, LANG_CODE, type Lang } from '../core/i18n';
+import { LANGS, LANG_CODE, type Lang } from '../core/i18n';
 import type { GameMeta } from '../games/types';
 
 export function langChipHTML(meta: GameMeta): string {
@@ -18,9 +18,4 @@ export function langChipHTML(meta: GameMeta): string {
   return `<span class="lang-chip${only ? ' is-only' : ''}">${
     langs.map((l) => `<b class="lc-${l}">${LANG_CODE[l]}</b>`).join('')
   }</span>`;
-}
-
-/** 지금 언어로 못 하는 게임인가 (목록에서 빼는 판단은 registry 쪽 supportsLang) */
-export function isOtherLangOnly(meta: GameMeta): boolean {
-  return !!meta.langs && !meta.langs.includes(getLang());
 }

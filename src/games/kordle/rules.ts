@@ -160,11 +160,6 @@ export function findComposition(
   return rec(0, '');
 }
 
-/** 보여주기용 — 조합 가능한 아무 단어나 하나 (없으면 null) */
-export function composeAny(jamo: readonly string[]): string | null {
-  return findComposition(jamo, () => true);
-}
-
 /**
  * 물리 키 → 기본 자모 (두벌식 자리 그대로).
  * `event.code` 로 보기 때문에 **한영 상태와 무관하게** 동작하고,

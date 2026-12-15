@@ -52,8 +52,6 @@ export const FORT_RISE = 7;
 export const BLAST_RADIUS = 62;
 /** 직격 최대 피해 — 일반탄 기본값 */
 export const MAX_DAMAGE = 42;
-/** 지형 크레이터 반경 — 일반탄 기본값 */
-export const CRATER_RADIUS = 34;
 /**
  * 폭발 데미지 거리 계산에서 수직 성분에 곱하는 가중치(<1).
  * 수평 근접이 더 지배적이게 만들어, 울퉁불퉁한 지형(크레이터/경사)에서

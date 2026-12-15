@@ -7,7 +7,6 @@
  */
 
 import { randomStartIndex } from '../_shared/turnOrder';
-import { t } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';

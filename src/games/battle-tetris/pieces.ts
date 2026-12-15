@@ -137,8 +137,6 @@ export const PIECES: Record<PieceId, PieceDef> = {
   Z: { id: 'Z', color: COLORS.Z.fill, stroke: COLORS.Z.stroke, shapes: Z_SHAPES },
 };
 
-export const ALL_PIECE_IDS: readonly PieceId[] = ['I', 'O', 'T', 'L', 'J', 'S', 'Z'];
-
 // ============================================
 // SRS Wall-Kick 테이블
 // ============================================

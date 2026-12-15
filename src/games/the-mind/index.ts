@@ -23,7 +23,6 @@ import {
   encodeEnd, decodeEnd, type Phase,
 } from './netSync';
 import { sound } from '../../core/sound';
-import { t } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 
 /** 게스트가 hello 를 보내고 sync 가 안 오면 재시도하는 간격 */

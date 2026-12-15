@@ -74,12 +74,6 @@ export const WIDTHS = [2, 4, 7, 12, 20] as const;
 // 좌표 변환 — 마우스 픽셀 → 그림 논리 좌표 (0~DRAW_W, 0~DRAW_H)
 // ============================================
 
-export function canvasToDraw(px: number, py: number, rect: DOMRect): { x: number; y: number } {
-  const x = px * (CANVAS_W / rect.width);
-  const y = py * (CANVAS_H / rect.height);
-  return { x, y };
-}
-
 export function isInDrawArea(x: number, y: number): boolean {
   return x >= DRAW_X && x <= DRAW_X + DRAW_W && y >= DRAW_Y && y <= DRAW_Y + DRAW_H;
 }

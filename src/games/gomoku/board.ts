@@ -258,8 +258,3 @@ export function isBoardFull(board: Board): boolean {
   }
   return true;
 }
-
-/** 보드 깊은 복제 (네트워크 스냅샷/재시작용) */
-export function cloneBoard(board: Board): Board {
-  return board.map((row) => row.slice());
-}

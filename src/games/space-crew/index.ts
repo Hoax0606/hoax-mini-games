@@ -28,7 +28,6 @@ import {
   type Phase, type SyncPayload, type CommView,
 } from './netSync';
 import { ScRenderer } from './render';
-import { storage } from '../../core/storage';
 import { sound } from '../../core/sound';
 
 const HELLO_RETRY_MS = 1_500;

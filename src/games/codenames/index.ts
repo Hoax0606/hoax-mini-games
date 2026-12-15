@@ -21,7 +21,6 @@ import {
   type SyncPayload, type SyncPlayer, type MaskedCard, type CdPhase,
 } from './netSync';
 import { sound } from '../../core/sound';
-import { t } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 
 const HELLO_RETRY_MS = 1_500;

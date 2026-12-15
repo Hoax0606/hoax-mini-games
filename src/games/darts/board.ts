@@ -157,23 +157,3 @@ function angleToSegment(x: number, y: number): number {
 /** Cricket 모드에서 유효한 타겟 섹터들 */
 export const CRICKET_TARGETS = [15, 16, 17, 18, 19, 20] as const;
 export type CricketTarget = typeof CRICKET_TARGETS[number] | 'bull';
-
-/**
- * 히트 결과를 Cricket 타겟과 마킹 수로 변환.
- * - segment 15~20 맞히면 그 번호 + multiplier 만큼 마킹
- * - outer-bull / inner-bull 은 'bull' 타겟 (inner=+2, outer=+1)
- * - 그 외는 target=null (무효)
- */
-export function cricketMarking(
-  hit: HitResult,
-): { target: CricketTarget | null; marks: number } {
-  // Bull 계열
-  if (hit.kind === 'inner-bull') return { target: 'bull', marks: 2 };
-  if (hit.kind === 'outer-bull') return { target: 'bull', marks: 1 };
-
-  // 일반 세그먼트: 15~20만 인정
-  if (hit.segment >= 15 && hit.segment <= 20) {
-    return { target: hit.segment as CricketTarget, marks: hit.multiplier };
-  }
-  return { target: null, marks: 0 };
-}

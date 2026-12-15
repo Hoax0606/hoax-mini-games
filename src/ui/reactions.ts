@@ -21,7 +21,6 @@ export const REACTION_EMOJIS = [
   '😭', '🥺', '😢', '😡', '🫢', '🙏', '❤️', '💖',
   '👀', '👋', '🤝', '⚡', '🌟', '🍀', '🎯', '😇',
 ] as const;
-export type ReactionEmoji = typeof REACTION_EMOJIS[number];
 
 /**
  * 이모지 버튼 바 HTML 반환.

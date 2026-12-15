@@ -12,7 +12,6 @@
 import type { GameMessage, GameResult } from '../types';
 import type { MindPlayer, NewsLine } from './rules';
 import { isPhrase } from '../../core/i18n';
-import type { Phrase } from '../../core/i18n';
 
 const T_HELLO = 'tm:hello';
 const T_SYNC = 'tm:sync';

@@ -12,7 +12,7 @@
  */
 
 import type { Mark } from './rules';
-import { JAMO_ROWS, MAX_TRIES, KEY_TO_JAMO, decompose, decomposeInput, mergeKeyboard } from './rules';
+import { JAMO_ROWS, MAX_TRIES, KEY_TO_JAMO, decompose, mergeKeyboard } from './rules';
 import type { KdPublic } from './netSync';
 import { icon } from '../../ui/icons';
 import { escapeHtml } from '../../ui/escape';

@@ -19,11 +19,6 @@ export const TERRAIN_WIDTH = 800;
 /** 논리 세로(고정) */
 export const TERRAIN_HEIGHT = 400;
 
-/** 인원수에 따른 지형 폭 — 많을수록 넓게 (2인 800 → 6인 1320). (구버전 호환용) */
-export function mapWidthForPlayers(n: number): number {
-  return TERRAIN_WIDTH + Math.max(0, n - 2) * 130;
-}
-
 /** 포대 '개수' 기준 지형 폭 — 카메라 스크롤 전제. 포대당 ~190px + 여백, 최소 900. */
 export function mapWidthForForts(fortCount: number): number {
   const MARGIN = 90;
