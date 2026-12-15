@@ -6,6 +6,11 @@
  *   호스트는 방 만들 때 publish, 게스트는 listPublic 으로 보고 입장.
  *   PeerJS 의 실제 연결은 그대로 P2P 라 Firebase 는 "이름표 등록판" 역할만 한다.
  *
+ * ⚠️ **firebase SDK 는 쓸 때 가서 가져온다 (동적 import).**
+ *   메뉴 첫 화면은 방 목록이 필요 없는데, 정적으로 import 하면 SDK 가 메인 번들에
+ *   통째로 실려 모든 방문자가 받는다 — 실측 index.js 415KB → 591KB (gzip 111→161KB).
+ *   그래서 아래 loadDb() 가 **처음 필요해진 순간에 한 번만** 불러온다.
+ *
  * 안전 장치:
  *   - firebase.config.ts 가 비어있으면 모든 함수가 no-op (공개방 비활성).
  *     비공개방(코드 입력) 흐름은 영향 X.
@@ -13,20 +18,8 @@
  *   - subscribe 콜백은 호출 시점에 즉시 빈 배열 1번 emit 으로 안전 시작.
  */
 
-import {
-  getDatabase,
-  ref,
-  set,
-  update,
-  remove,
-  onValue,
-  onDisconnect,
-  type Database,
-  type DataSnapshot,
-} from 'firebase/database';
-import { FIREBASE_CONFIG, firebaseApp } from './firebase.config';
-
-let db: Database | null = null;
+import type { Database, DataSnapshot } from 'firebase/database';
+import { FIREBASE_CONFIG, ANALYTICS_ENABLED } from './firebase.config';
 
 /**
  * 방 목록 끄기 스위치 (`VITE_NO_ROOM_DIRECTORY=1`).
@@ -46,18 +39,36 @@ export function isRoomDirectoryEnabled(): boolean {
   return !!FIREBASE_CONFIG.apiKey && !!FIREBASE_CONFIG.databaseURL;
 }
 
-function ensureInit(): boolean {
-  if (!isRoomDirectoryEnabled()) return false;
-  if (!db) {
+/** firebase/database 모듈 — 로드된 뒤에만 채워진다 */
+type Rtdb = typeof import('firebase/database');
+
+let loading: Promise<{ db: Database; m: Rtdb } | null> | null = null;
+
+/**
+ * firebase 를 처음 필요해진 순간에 가져온다. 두 번째부터는 같은 Promise 를 돌려줘
+ * 동시에 여러 곳에서 불러도 SDK 는 한 번만 받는다.
+ */
+function loadDb(): Promise<{ db: Database; m: Rtdb } | null> {
+  if (!isRoomDirectoryEnabled()) return Promise.resolve(null);
+  if (loading) return loading;
+  loading = (async () => {
     try {
-      // firebase.config.ts 에서 이미 initializeApp 된 app 을 재사용
-      db = getDatabase(firebaseApp);
+      const [{ initializeApp }, m] = await Promise.all([
+        import('firebase/app'),
+        import('firebase/database'),
+      ]);
+      const app = initializeApp(FIREBASE_CONFIG);
+      if (ANALYTICS_ENABLED) {
+        // 애널리틱스는 있으면 좋은 정도라 실패해도 방 목록까지 막지 않는다
+        import('firebase/analytics').then(({ getAnalytics }) => getAnalytics(app)).catch(() => {});
+      }
+      return { db: m.getDatabase(app), m };
     } catch (err) {
-      console.error('[roomDirectory] getDatabase failed', err);
-      return false;
+      console.error('[roomDirectory] firebase 로드 실패', err);
+      return null;
     }
-  }
-  return !!db;
+  })();
+  return loading;
 }
 
 export interface PublicRoomEntry {
@@ -79,11 +90,12 @@ export interface PublicRoomEntry {
  * 새 공개방 등록. 호스트의 탭이 닫히면 자동 제거되도록 onDisconnect 도 같이 등록한다.
  */
 export async function publishRoom(entry: PublicRoomEntry): Promise<void> {
-  if (!ensureInit() || !db) return;
-  const r = ref(db, `publicRooms/${entry.roomId}`);
-  await set(r, entry);
+  const fb = await loadDb();
+  if (!fb) return;
+  const r = fb.m.ref(fb.db, `publicRooms/${entry.roomId}`);
+  await fb.m.set(r, entry);
   // 비정상 종료(브라우저 닫기, 새로고침, 네트워크 끊김) 대비 자동 제거
-  onDisconnect(r).remove().catch(() => {});
+  fb.m.onDisconnect(r).remove().catch(() => {});
 }
 
 /** 인원/상태 변경 — set 대신 부분 update */
@@ -91,27 +103,31 @@ export async function updatePublicRoom(
   roomId: string,
   partial: Partial<PublicRoomEntry>,
 ): Promise<void> {
-  if (!ensureInit() || !db) return;
-  await update(ref(db, `publicRooms/${roomId}`), partial);
+  const fb = await loadDb();
+  if (!fb) return;
+  await fb.m.update(fb.m.ref(fb.db, `publicRooms/${roomId}`), partial);
 }
 
 export async function unpublishRoom(roomId: string): Promise<void> {
-  if (!ensureInit() || !db) return;
-  await remove(ref(db, `publicRooms/${roomId}`));
+  const fb = await loadDb();
+  if (!fb) return;
+  await fb.m.remove(fb.m.ref(fb.db, `publicRooms/${roomId}`));
 }
 
 /**
  * 공개방 목록 실시간 구독. 매 변화마다 콜백에 최신 배열 전달.
  * 반환값: 구독 해제 함수.
+ *
+ * SDK 로드가 비동기라 구독이 한 박자 늦게 붙는다. 그 사이에 호출부가 화면을 떠나
+ * 해제 함수를 먼저 부를 수 있으므로, 플래그를 두고 **늦게 붙는 구독을 즉시 끊는다**
+ * (안 그러면 사라진 화면에 콜백이 계속 날아온다).
  */
 export function subscribePublicRooms(
   callback: (rooms: PublicRoomEntry[]) => void,
 ): () => void {
-  if (!ensureInit() || !db) {
-    callback([]);
-    return () => {};
-  }
-  const roomsRef = ref(db, 'publicRooms');
+  let stopped = false;
+  let detach: (() => void) | null = null;
+
   const handler = (snap: DataSnapshot): void => {
     const val = snap.val();
     if (!val || typeof val !== 'object') {
@@ -126,8 +142,20 @@ export function subscribePublicRooms(
       .sort((a, b) => b.createdAt - a.createdAt);
     callback(rooms);
   };
-  // onValue 가 unsubscribe 함수를 반환 (firebase v9+ modular SDK)
-  return onValue(roomsRef, handler);
+
+  void loadDb().then((fb) => {
+    if (stopped) return;
+    if (!fb) { callback([]); return; }
+    // onValue 가 unsubscribe 함수를 반환 (firebase v9+ modular SDK)
+    detach = fb.m.onValue(fb.m.ref(fb.db, 'publicRooms'), handler);
+    if (stopped) { detach(); detach = null; }
+  });
+
+  return () => {
+    stopped = true;
+    detach?.();
+    detach = null;
+  };
 }
 
 function isValidEntry(v: unknown): v is PublicRoomEntry {
