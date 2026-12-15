@@ -8,10 +8,15 @@
 
 /** 칼 구멍 수. 원작 그대로 24개 */
 export const SLOTS = 24;
-/** 둘레 방향 수 */
-export const COLUMNS = 12;
-/** 한 방향에 위아래 두 칸 */
-export const ROWS = 2;
+/**
+ * 둘레 방향 수. 한 방향에 ROWS 개씩 들어가 COLUMNS × ROWS = SLOTS 가 된다.
+ *
+ * 8 × 3 인 이유: 2단만 두면 통이 휑해 보이고, 반대로 6방향(4단)까지 줄이면
+ * 한 번에 60도씩 돌아서 조작이 뚝뚝 끊긴다. 45도가 적당하다.
+ */
+export const COLUMNS = 8;
+/** 한 방향에 아래·가운데·위 세 칸 */
+export const ROWS = 3;
 
 export const MIN_PLAYERS = 1;
 export const MAX_PLAYERS = 10;

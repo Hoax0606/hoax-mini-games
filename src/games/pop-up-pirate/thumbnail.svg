@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200">
+  <defs>
+    <linearGradient id="ppBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ddf2ef"/>
+      <stop offset="1" stop-color="#fff8e1"/>
+    </linearGradient>
+    <linearGradient id="ppWood" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a5526"/>
+      <stop offset="0.3" stop-color="#c98c4b"/>
+      <stop offset="0.62" stop-color="#b5793c"/>
+      <stop offset="1" stop-color="#8a5526"/>
+    </linearGradient>
+    <filter id="ppShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#3a6b63" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <rect width="320" height="200" rx="22" fill="url(#ppBg)"/>
+
+  <circle cx="34" cy="30" r="7" fill="#c5e8e1"/>
+  <circle cx="288" cy="26" r="5.5" fill="#ffeeb8"/>
+  <circle cx="28" cy="170" r="5" fill="#8ccfc6"/>
+  <circle cx="292" cy="166" r="7" fill="#c5e8e1"/>
+
+  <path d="M62 44 L65.4 51.6 L73 55 L65.4 58.4 L62 66 L58.6 58.4 L51 55 L58.6 51.6 Z" fill="#ffeeb8"/>
+  <path d="M262 136 L264.6 141.8 L270 144 L264.6 146.2 L262 152 L259.4 146.2 L254 144 L259.4 141.8 Z" fill="#8ccfc6"/>
+
+  <g filter="url(#ppShadow)">
+    <!-- 통 -->
+    <path d="M104 96 Q100 134 110 164 Q160 176 210 164 Q220 134 216 96 Q160 86 104 96 Z" fill="url(#ppWood)"/>
+    <ellipse cx="160" cy="97" rx="56" ry="13" fill="#c98c4b"/>
+    <ellipse cx="160" cy="97" rx="56" ry="13" fill="none" stroke="#7d828a" stroke-width="3.5"/>
+    <path d="M103 112 Q160 122 217 112 L217 121 Q160 131 103 121 Z" fill="#7d828a"/>
+    <path d="M108 150 Q160 160 212 150 L212 159 Q160 169 108 159 Z" fill="#7d828a"/>
+
+    <!-- 꽂힌 칼 -->
+    <g stroke-linecap="round">
+      <rect x="86" y="129" width="26" height="6" rx="3" fill="#2e6fd9"/>
+      <circle cx="84" cy="132" r="6" fill="#2e6fd9"/>
+      <rect x="208" y="136" width="26" height="6" rx="3" fill="#2eb872"/>
+      <circle cx="236" cy="139" r="6" fill="#2eb872"/>
+      <rect x="92" y="98" width="22" height="5.5" rx="2.75" fill="#ff8a3c" transform="rotate(-14 103 101)"/>
+      <circle cx="90" cy="96" r="5.5" fill="#ff8a3c"/>
+    </g>
+
+    <!-- 튀어나온 아저씨 -->
+    <g transform="translate(160 54)">
+      <path d="M-15 16 Q-16 42 0 52 Q16 42 15 16 Z" fill="#2b2b33"/>
+      <circle cx="0" cy="8" r="22" fill="#f2c9a0"/>
+      <path d="M-22 3 Q0 -16 22 3 Q22 -10 0 -13 Q-22 -10 -22 3 Z" fill="#cf3b4e"/>
+      <circle cx="-13" cy="-3" r="2" fill="#ffe9ec"/>
+      <circle cx="0" cy="-7" r="2" fill="#ffe9ec"/>
+      <circle cx="13" cy="-3" r="2" fill="#ffe9ec"/>
+      <path d="M-20 14 Q0 52 20 14 Q10 24 0 24 Q-10 24 -20 14 Z" fill="#2b2b33"/>
+      <circle cx="-8" cy="8" r="2.6" fill="#2b2b33"/>
+      <circle cx="8" cy="8" r="2.6" fill="#2b2b33"/>
+    </g>
+
+    <!-- 날아간 뚜껑 -->
+    <ellipse cx="238" cy="58" rx="24" ry="8" fill="#c98c4b" stroke="#7d828a" stroke-width="2.5"
+      transform="rotate(26 238 58)"/>
+  </g>
+</svg>

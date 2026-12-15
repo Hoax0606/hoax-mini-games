@@ -41,6 +41,7 @@ import theMindThumbnail from './the-mind/thumbnail.svg';
 import davinciCodeThumbnail from './davinci-code/thumbnail.svg';
 import spaceCrewThumbnail from './space-crew/thumbnail.svg';
 import perudoThumbnail from './perudo/thumbnail.svg';
+import popUpPirateThumbnail from './pop-up-pirate/thumbnail.svg';
 
 export const games: GameEntry[] = [
   {
@@ -1393,6 +1394,37 @@ export const games: GameEntry[] = [
     load: async () => {
       const mod = await import('./perudo');
       return mod.createPerudo();
+    },
+  },
+  {
+    meta: {
+      id: 'pop-up-pirate',
+      name: '통아저씨',
+      description: '통에 칼을 꽂다가 아저씨를 튀어나오게 하면 꼴찌예요.',
+      help: {
+        goal: '아저씨를 튀어나오게 하지 않으면 돼요.',
+        steps: [
+          '통에는 구멍이 24개 있고, 그중 딱 한 칸이 당첨이에요.',
+          '차례가 오면 빈 구멍 하나를 골라 칼을 꽂아요.',
+          '통을 좌우로 돌려서 뒤쪽 구멍도 고를 수 있어요.',
+          '당첨 칸에 꽂으면 아저씨가 튀어나오고, 그 사람이 꼴찌예요.',
+        ],
+        tips: [
+          '빈 칸이 줄수록 터질 확률이 올라가요. 마지막 한 칸은 반드시 터져요.',
+          '시간을 넘기면 남은 칸 중 아무 데나 대신 꽂혀요.',
+        ],
+      },
+      thumbnail: popUpPirateThumbnail,
+      minPlayers: 1,
+      maxPlayers: 10,
+      categories: ['보드게임'],
+      // 원작 그대로 간다 — 칼 개수를 고르게 하면 몇 개가 맞는지를 매번 정해야 한다.
+      // 다만 GameMeta 에서 필수 필드라 빈 배열을 둔다 (빠뜨리면 대기실이 터진다)
+      roomOptions: [],
+    },
+    load: async () => {
+      const mod = await import('./pop-up-pirate');
+      return mod.createPopUpPirate();
     },
   },
 ];

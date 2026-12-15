@@ -5,10 +5,11 @@ import {
 } from './rules';
 
 describe('보드 모양', () => {
-  it('칼 구멍은 24개, 12방향 2단이다', () => {
+  it('칼 구멍은 24개, 8방향 3단이다', () => {
     expect(SLOTS).toBe(24);
     expect(COLUMNS * ROWS).toBe(SLOTS);
-    expect(COLUMNS).toBe(12);
+    expect(COLUMNS).toBe(8);
+    expect(ROWS).toBe(3);
   });
 
   it('구멍마다 방향과 단이 유일하게 정해진다', () => {
@@ -17,11 +18,21 @@ describe('보드 모양', () => {
     expect(seen.size).toBe(SLOTS);
   });
 
-  it('방향 간격은 30도다', () => {
+  it('단마다 구멍 수가 같다 — 한 줄만 성긴 일이 없어야 한다', () => {
+    const perRow = new Array<number>(ROWS).fill(0);
+    for (let s = 0; s < SLOTS; s += 1) perRow[slotRow(s)] += 1;
+    expect(perRow.every((n) => n === COLUMNS)).toBe(true);
+  });
+
+  it('방향 간격은 45도로 일정하다', () => {
     expect(slotAngleDeg(0)).toBe(0);
-    expect(slotAngleDeg(1)).toBe(30);
-    // 같은 방향의 위아래 두 칸은 각도가 같다
+    expect(slotAngleDeg(1)).toBe(45);
+    for (let c = 1; c < COLUMNS; c += 1) {
+      expect(slotAngleDeg(c) - slotAngleDeg(c - 1)).toBeCloseTo(360 / COLUMNS);
+    }
+    // 같은 방향의 위아래 칸은 각도가 같다
     expect(slotAngleDeg(COLUMNS)).toBe(slotAngleDeg(0));
+    expect(slotAngleDeg(COLUMNS * 2)).toBe(slotAngleDeg(0));
   });
 });
 
