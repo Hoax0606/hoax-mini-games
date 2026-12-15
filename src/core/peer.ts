@@ -29,6 +29,47 @@ const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 32자 (헷갈�
 const PEER_ID_PREFIX = 'hoaxmg-';
 
 // ============================================
+// 연결 방식 (직접 / 중계)
+// ============================================
+
+/**
+ * 이 연결이 직접(P2P)인지 TURN 중계인지.
+ *
+ * 왜 보는가: 중계로 떨어진 연결은 TURN 서버를 한 번 더 거쳐서 지연이 붙고,
+ * 우리 TURN 무료 한도도 그만큼 깎인다. 그런데 **누가 중계로 떨어지는지 알 길이
+ * 없었다** — 렉 제보가 와도 거리 탓인지 중계 탓인지 구분이 안 됐다.
+ *
+ * WebRTC 가 실제로 고른 후보 쌍(candidate-pair)을 읽어서 판별한다.
+ * 양쪽 중 하나라도 `relay` 면 그 연결은 TURN 을 지난다.
+ */
+export type ConnKind = 'direct' | 'relay' | 'unknown';
+
+export async function connectionKind(conn: DataConnection): Promise<ConnKind> {
+  const pc = (conn as unknown as { peerConnection?: RTCPeerConnection }).peerConnection;
+  if (!pc) return 'unknown';
+  try {
+    const stats = await pc.getStats();
+    let pair: RTCIceCandidatePairStats | null = null;
+    stats.forEach((r) => {
+      if (r.type !== 'candidate-pair') return;
+      const p = r as RTCIceCandidatePairStats & { nominated?: boolean };
+      // 실제로 쓰이는 쌍만. succeeded 인 후보는 여럿일 수 있어 nominated 를 본다
+      if (p.state === 'succeeded' && p.nominated) pair = p;
+    });
+    if (!pair) return 'unknown';
+    const chosen = pair as RTCIceCandidatePairStats;
+    const local = stats.get(chosen.localCandidateId) as { candidateType?: string } | undefined;
+    const remote = stats.get(chosen.remoteCandidateId) as { candidateType?: string } | undefined;
+    if (!local?.candidateType || !remote?.candidateType) return 'unknown';
+    return local.candidateType === 'relay' || remote.candidateType === 'relay'
+      ? 'relay'
+      : 'direct';
+  } catch {
+    return 'unknown';
+  }
+}
+
+// ============================================
 // 연결 진단 로그
 // ============================================
 // 여러 명이 붙은 실전 방에서만 터지는 문제는 개발 장비에서 재현이 안 된다.
@@ -227,6 +268,22 @@ export class HostSession {
   /** 읽기 전용 ping 맵 (gameScreen 이 참조) */
   get pings(): ReadonlyMap<string, number> {
     return this._pings;
+  }
+
+  /**
+   * 게스트별 연결 방식 (직접 / 중계).
+   *
+   * 호스트가 허브라 **모든 연결이 여기를 지난다** — 즉 호스트에서 보면
+   * 방 전체의 중계 여부를 한눈에 알 수 있다.
+   */
+  async connectionKinds(): Promise<Map<string, ConnKind>> {
+    const out = new Map<string, ConnKind>();
+    await Promise.all(
+      [...this.acceptedConns.entries()].map(async ([peerId, conn]) => {
+        out.set(peerId, await connectionKind(conn));
+      }),
+    );
+    return out;
   }
 
   /** 내 PeerJS ID (방장 이양/target 메시지 주소용) */
@@ -648,6 +705,11 @@ export class GuestSession {
   /** 현재 내 편도 ping. null = 아직 측정 전이거나 끊김 */
   get myPing(): number | null {
     return this._myPing;
+  }
+
+  /** 호스트와의 연결이 직접인지 TURN 중계인지 */
+  connectionKind(): Promise<ConnKind> {
+    return connectionKind(this.conn);
   }
 
   /** 내 PeerJS ID — 호스트가 참가자 목록에 포함시킬 때 알아내는 용도 */

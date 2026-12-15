@@ -41,6 +41,17 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-15-net-tuning',
+    date: '2026-12-15',
+    kind: 'feature',
+    title: '에어하키가 가벼워지고, 연결 상태를 볼 수 있어요',
+    items: [
+      '에어하키가 주고받는 데이터를 절반 넘게 줄였어요. 화면은 그대로지만 느린 인터넷에서 덜 끊겨요',
+      '게임 중 설정(⚙️)을 열면 연결 상태가 나와요. 직접 이면 정상, 중계 면 멀리 돌아가는 중이라 느릴 수 있어요',
+      '렉이 걸리면 거기 뭐라고 뜨는지 알려주세요. 원인을 찾는 데 큰 도움이 돼요',
+    ],
+  },
+  {
     id: '2026-12-15-pop-up-pirate',
     gameId: 'pop-up-pirate',
     date: '2026-12-15',

@@ -1,6 +1,6 @@
 import type { Screen } from '../core/screen';
 import { router } from '../core/screen';
-import type { HostSession, GuestSession, JoinRequest, JoinDecision } from '../core/peer';
+import type { HostSession, GuestSession, JoinRequest, JoinDecision, ConnKind } from '../core/peer';
 import { getGameById, MAX_SPECTATORS } from '../games/registry';
 import { updatePublicRoom, unpublishRoom } from '../core/roomDirectory';
 import type { GameContext, GameModule, Player, RoomState, SpectatorLine } from '../games/types';
@@ -238,6 +238,10 @@ function buildGameMenuModalHTML(): string {
           <div class="toggle" id="gm-sfx-toggle"></div>
         </div>
 
+        <!-- 연결 상태. 렉 제보가 왔을 때 "거리 탓인지 중계 탓인지"를 가리는 용도라
+             헤더가 아니라 여기 둔다 (헤더는 심플하게 유지하기로 한 결정이 있다) -->
+        <div class="gm-net" id="gm-net"></div>
+
         <button class="btn btn-primary btn-block" id="gm-close" style="margin-top: 16px;">
           ${t('계속하기')}
         </button>
@@ -306,6 +310,29 @@ function wireExitChoice(
 interface GameMenuCallbacks {
   onOpen?: () => void;
   onClose?: () => void;
+  /**
+   * 열 때 연결 상태 줄을 채운다 (직접/중계 + 핑).
+   * 안 주면 그 칸은 아예 안 보인다 (결과 화면 등 연결 정보가 무의미한 곳).
+   */
+  netInfo?: () => Promise<string>;
+}
+
+/** 연결 방식을 사람이 읽는 말로 */
+function connKindLabel(k: ConnKind): string {
+  if (k === 'relay') return t('중계');
+  if (k === 'direct') return t('직접');
+  return t('확인 중');
+}
+
+/** 연결 상태 한 줄 */
+function netRowHTML(name: string, kind: ConnKind, ms: number | null): string {
+  return `
+    <div class="gm-net-row">
+      <span class="gm-net-name">${escapeHtml(name)}</span>
+      <span class="gm-net-kind ${kind}">${connKindLabel(kind)}</span>
+      <span class="gm-net-ms">${ms === null ? '-' : `${ms}ms`}</span>
+    </div>
+  `;
 }
 function wireGameMenuModal(el: HTMLElement, callbacks: GameMenuCallbacks): () => void {
   const overlay = el.querySelector<HTMLDivElement>('#game-menu-overlay')!;
@@ -324,9 +351,22 @@ function wireGameMenuModal(el: HTMLElement, callbacks: GameMenuCallbacks): () =>
     sfxToggle.classList.toggle('on', s.sfxEnabled);
   };
 
+  const netEl = overlay.querySelector<HTMLDivElement>('#gm-net')!;
+
   const open = (): void => {
     if (!overlay.hidden) return;
     syncFromStorage();
+    // 연결 상태는 getStats() 가 비동기라 먼저 띄우고 나중에 채운다
+    if (callbacks.netInfo) {
+      netEl.hidden = false;
+      netEl.innerHTML = `<div class="gm-net-title">${t('연결 상태')}</div>`;
+      void callbacks.netInfo().then((html) => {
+        if (overlay.hidden) return; // 그 사이 닫혔으면 버린다
+        netEl.innerHTML = `<div class="gm-net-title">${t('연결 상태')}</div>${html}`;
+      });
+    } else {
+      netEl.hidden = true;
+    }
     overlay.hidden = false;
     callbacks.onOpen?.();
   };
@@ -886,7 +926,20 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
       leaveBtn.addEventListener('click', showExit);
 
       // 인게임 설정 모달 (⚙️ / Esc) — 열림/닫힘 시 정지/재개.
-      cleanupMenu = wireGameMenuModal(el, { onOpen: pauseByMe, onClose: resumeByMe });
+      cleanupMenu = wireGameMenuModal(el, {
+        onOpen: pauseByMe,
+        onClose: resumeByMe,
+        // 호스트가 허브라 모든 연결이 여기를 지난다 → 방 전체 중계 여부가 한눈에 보인다
+        netInfo: async () => {
+          const kinds = await host.connectionKinds();
+          const pings = host.pings;
+          return roomState.players
+            .filter((p) => p.peerId !== host.myPeerId)
+            .map((p) => netRowHTML(p.nickname, kinds.get(p.peerId) ?? 'unknown',
+              pings.get(p.peerId) ?? null))
+            .join('');
+        },
+      });
 
       // 보스키(Esc) — 내가 켜면 전원에게 boss 플래그 pause broadcast(동기화). 끄면 boss resume.
       bossHandle = mountBossKey(
@@ -1209,6 +1262,12 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
 
       // 인게임 메뉴 모달 (⚙️ / Esc) — 열림/닫힘 시 pause/resume 송신 + 게임 모듈 정지
       cleanupMenu = wireGameMenuModal(el, {
+        // 게스트는 호스트와의 연결 한 줄만 본다
+        netInfo: async () => netRowHTML(
+          t('방장과의 연결'),
+          await guest.connectionKind(),
+          guest.myPing,
+        ),
         onOpen: () => {
           // 관전자는 전체 일시정지를 걸 수 없음 — 관전자가 메뉴 열었다고 플레이어들 게임이
           //   멈추면 안 됨(그리핑 방지). 관전자 메뉴는 나가기 용도로만.

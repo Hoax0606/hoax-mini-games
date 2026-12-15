@@ -425,6 +425,67 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
+/* 게임 설정 모달의 연결 상태 (직접 / 중계 + 핑) */
+.gm-net {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.gm-net-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.gm-net-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  font-size: 14px;
+}
+
+.gm-net-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-main);
+}
+
+.gm-net-kind {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-inset);
+  color: var(--text-muted);
+}
+
+/* 직접 연결이 정상. 중계는 느려질 수 있다는 뜻이라 경고색으로 눈에 띄게 */
+.gm-net-kind.direct {
+  background: var(--mint-100);
+  color: var(--mint-500);
+}
+
+.gm-net-kind.relay {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.gm-net-ms {
+  flex: 0 0 auto;
+  min-width: 48px;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
 /* 토글 */
 .toggle-row {
   display: flex;
