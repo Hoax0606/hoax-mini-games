@@ -41,6 +41,25 @@ import {
 } from './netSync';
 import { sound } from '../../core/sound';
 
+/**
+ * 네트워크 전송 **최소 간격**(ms).
+ *
+ * 예전엔 매 프레임 보냈다. 물리는 60Hz 고정인데 전송만 프레임마다라,
+ * 144Hz 모니터를 쓰는 호스트는 초당 144번을 쐈다 — 필요한 양의 2~5배다.
+ * 게스트는 이미 외삽(dead-reckoning)으로 스냅샷 사이를 메우므로
+ * (guestTick 참고) 30Hz 면 화면이 같다. 줄어드는 건 트래픽뿐이고,
+ * 느린 회선에서는 큐가 덜 밀려 오히려 반응이 낫다.
+ *
+ * **왜 33.3(=1/30초)이 아니라 30인가**: 60fps 의 프레임 간격이 16.7ms 라
+ * 임계값을 33.3 으로 두면 딱 두 프레임과 같아진다. 지터로 한 번만 밀리면
+ * 세 프레임(50ms)까지 기다려서 실측이 20Hz 로 떨어진다(실제로 19Hz 가 나왔다).
+ * 30 으로 낮춰두면 두 프레임째가 항상 통과해 30Hz 로 안정된다.
+ *
+ * ⚠️ 이 간격은 **평상시에만** 적용한다. 골·충돌 같은 이벤트가 난 프레임은
+ *    즉시 보낸다 — 그걸 30ms 늦추면 때리는 손맛이 뭉갠다.
+ */
+const NET_SEND_MS = 30;
+
 class AirHockeyGame implements GameModule {
   private ctx!: GameContext;
   private canvas!: HTMLCanvasElement;
@@ -58,6 +77,10 @@ class AirHockeyGame implements GameModule {
   private physAccum = 0;
   private lastPhysTime = 0;
   private pendingEvents: PhysicsEvent[] = [];
+  /** 호스트: 마지막으로 상태를 전송한 시각 (NET_SEND_MS 간격으로 묶는다) */
+  private lastStateSentAt = 0;
+  /** 게스트: 마지막으로 입력을 전송한 시각 */
+  private lastInputSentAt = 0;
   private gameEnded = false;
   /** 일시정지 — gameScreen 의 setPaused 호출로 토글. true 면 물리/입력 송신 스킵, 렌더만 */
   private paused = false;
@@ -222,8 +245,14 @@ class AirHockeyGame implements GameModule {
       this.physAccum -= PHYSICS.FIXED_DT;
     }
 
-    // 2) 상태 + 이벤트를 게스트에 송신 (프레임당 1회, 서브스텝 이벤트 합쳐서)
-    this.ctx.sendToPeer(encodeState(this.state, events));
+    // 2) 상태 + 이벤트를 게스트에 송신.
+    //    평상시엔 NET_SEND_MS 간격으로 묶고, **이벤트가 난 프레임은 즉시** 보낸다
+    //    (상수 주석 참고). 이벤트를 건너뛰면 그 프레임의 events 는 사라지므로
+    //    events.length 검사가 먼저 와야 한다.
+    if (events.length > 0 || now - this.lastStateSentAt >= NET_SEND_MS) {
+      this.lastStateSentAt = now;
+      this.ctx.sendToPeer(encodeState(this.state, events));
+    }
 
     // 3) 로컬 렌더
     this.renderer.render(this.state, events);
@@ -258,8 +287,14 @@ class AirHockeyGame implements GameModule {
   }
 
   private guestTick(): void {
-    // 1) 자기 입력을 호스트에 송신
-    this.ctx.sendToPeer(encodeInput(this.myTarget));
+    // 1) 자기 입력을 호스트에 송신. 상태와 같은 이유로 주기를 묶는다.
+    //    내 말렛은 아래에서 로컬 예측으로 즉시 그리므로 체감 지연은 없고,
+    //    호스트 물리도 말렛 속도 상한이 있어 33ms 늦은 목표값은 티가 안 난다.
+    const nowMs = performance.now();
+    if (nowMs - this.lastInputSentAt >= NET_SEND_MS) {
+      this.lastInputSentAt = nowMs;
+      this.ctx.sendToPeer(encodeInput(this.myTarget));
+    }
 
     // 2) 로컬 예측 + 외삽으로 부드럽게:
     //    - 내 말렛: 로컬 target 으로 즉시(1:1) 덮어씀 (입력 지연 0)
