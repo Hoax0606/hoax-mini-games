@@ -2561,21 +2561,28 @@ export interface ResultScreenAsHostArgs {
   password: string;
 }
 
-export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Screen {
-  const { host, roomState, result, isPrivate, password } = args;
-  let closeOnDispose = true;
-  let cleanupChat: (() => void) | null = null;
-  /** "다른 게임 선택" 오버레이 정리 함수 (열려있으면 document keydown 리스너 제거) */
-
-  // 전적 기록 (호스트는 관전자 될 일 없음 → isSpectator=false 고정)
-  recordResultToStats(roomState.gameId, result.winner, result.summary, false);
-
-  return {
-    render() {
-      const el = document.createElement('div');
-      el.className = 'screen';
-
-      // 게임별 전용 UI 우선 분기, 그 외는 기존 2인 점수판
+/**
+ * 결과 카드 HTML — **호스트와 게스트가 같은 한 벌을 쓴다.**
+ *
+ * 예전엔 이 27분기 체인이 호스트용·게스트용으로 **두 벌** 있었다. 게임을 하나
+ * 추가할 때마다 양쪽에 똑같이 손대야 했고, 한쪽을 빠뜨리면 그 게임만 조용히
+ * "0 : 0" 점수판으로 떨어졌다 (페루도에서 실제로 그랬다). 한 벌로 합쳐서
+ * 그 실수가 아예 일어날 수 없게 만든다.
+ *
+ * 호스트는 "관전자가 아닌 참가자" 라는 특수한 경우일 뿐이다 — 분기마다 붙은
+ * `!ctx.isHost &&` 가 관전 판정을 항상 false 로 만들어 예전 호스트 동작을 그대로 낸다.
+ */
+function buildResultCardHTML(
+  result: GameResult,
+  roomState: RoomState,
+  ctx: {
+    isHost: boolean;
+    /** 관전 판정에 쓰는 내 peerId. 호스트는 쓸 일이 없어 빈 문자열 */
+    myPeerIdForResult: string;
+    /** 방 기준 내 관전 여부. 호스트는 항상 false */
+    isSpectator: boolean;
+  },
+): string {
       const tetris = parseTetrisSummary(result.summary);
       const apple = parseAppleSummary(result.summary);
       const gomoku = parseGomokuSummary(result.summary);
@@ -2604,137 +2611,157 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
       const cmn = parseCallMyNameSummary(result.summary);
       const mind = parseTheMindSummary(result.summary);
       if (tetris) {
-        el.innerHTML = buildTetrisResultHTML({
+        return buildTetrisResultHTML({
           myWinner: result.winner,
           rank: tetris.rank,
           totalPlayers: tetris.totalPlayers,
           myStats: tetris.myStats,
           rankings: tetris.rankings,
           myPeerId: tetris.myPeerId,
-          isHost: true,
+          isHost: ctx.isHost,
         });
       } else if (dodge) {
-        el.innerHTML = buildDodgeResultHTML({
-          myWinner: result.winner, summary: dodge, isHost: true, isSpectator: false,
+        const isSpec = !ctx.isHost && (!dodge.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildDodgeResultHTML({
+          myWinner: result.winner,
+          summary: isSpec ? { ...dodge, myPeerId: ctx.myPeerIdForResult } : dodge,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (onecard) {
-        el.innerHTML = buildOneCardResultHTML({
+        const isSpec = !ctx.isHost && (!onecard.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildOneCardResultHTML({
           myWinner: result.winner,
           rank: onecard.rank, totalPlayers: onecard.totalPlayers, rankings: onecard.rankings,
-          myPeerId: onecard.myPeerId, isHost: true, isSpectator: false,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : onecard.myPeerId,
+          isHost: ctx.isHost, isSpectator: isSpec,
         });
       } else if (davinci) {
-        el.innerHTML = buildDavinciResultHTML({
+        return buildDavinciResultHTML({
           myWinner: result.winner,
           rank: davinci.rank, totalPlayers: davinci.totalPlayers, rankings: davinci.rankings,
-          myPeerId: davinci.myPeerId, isHost: true, isSpectator: false,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : davinci.myPeerId,
+          isHost: ctx.isHost, isSpectator: ctx.isSpectator,
         });
       } else if (perudo) {
-        el.innerHTML = buildPerudoResultHTML({
+        return buildPerudoResultHTML({
           myWinner: result.winner,
           rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
-          myPeerId: perudo.myPeerId, isHost: true, isSpectator: false,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : perudo.myPeerId,
+          isHost: ctx.isHost, isSpectator: ctx.isSpectator,
         });
       } else if (popUpPirate) {
-        el.innerHTML = buildPopUpPirateResultHTML({
+        return buildPopUpPirateResultHTML({
           myWinner: result.winner,
-          myPeerId: popUpPirate.myPeerId,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : popUpPirate.myPeerId,
           loserPeerId: popUpPirate.loserPeerId,
           loserNickname: popUpPirate.loserNickname,
           stabCount: popUpPirate.stabCount,
           totalPlayers: popUpPirate.totalPlayers,
-          isHost: true, isSpectator: false,
+          isHost: ctx.isHost, isSpectator: ctx.isSpectator,
         });
       } else if (rummikub) {
-        el.innerHTML = buildRummikubResultHTML({
+        return buildRummikubResultHTML({
           myWinner: result.winner,
           rank: rummikub.rank, totalPlayers: rummikub.totalPlayers,
           myLeft: rummikub.myLeft, myPenalty: rummikub.myPenalty,
-          rankings: rummikub.rankings, myPeerId: rummikub.myPeerId,
-          isHost: true, isSpectator: false,
+          rankings: rummikub.rankings,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : rummikub.myPeerId,
+          isHost: ctx.isHost, isSpectator: ctx.isSpectator,
         });
       } else if (codenames) {
-        el.innerHTML = buildCodenamesResultHTML({
+        return buildCodenamesResultHTML({
           myWinner: result.winner,
           winnerTeam: codenames.winnerTeam, myTeam: codenames.myTeam,
           players: codenames.players, left: codenames.left,
-          myPeerId: codenames.myPeerId, isHost: true, isSpectator: false,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : codenames.myPeerId,
+          isHost: ctx.isHost, isSpectator: ctx.isSpectator,
         });
       } else if (kraken) {
-        el.innerHTML = buildKrakenResultHTML({
+        return buildKrakenResultHTML({
           myWinner: result.winner,
           winnerRole: kraken.winnerRole, myRole: kraken.myRole,
           players: kraken.players, treasureFound: kraken.treasureFound,
           totalTreasure: kraken.totalTreasure, round: kraken.round,
-          myPeerId: kraken.myPeerId, isHost: true, isSpectator: false,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : kraken.myPeerId,
+          isHost: ctx.isHost, isSpectator: ctx.isSpectator,
         });
       } else if (reflex) {
-        el.innerHTML = buildReflexResultHTML({
+        const isSpec = !ctx.isHost && (!reflex.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildReflexResultHTML({
           myWinner: result.winner,
           rank: reflex.rank,
           totalPlayers: reflex.totalPlayers,
           rankings: reflex.rankings,
-          myPeerId: reflex.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : reflex.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (darts) {
-        el.innerHTML = buildDartsResultHTML({
+        const isSpec = !ctx.isHost && (!darts.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildDartsResultHTML({
           myWinner: result.winner,
-          summary: darts,
-          isHost: true,
-          isSpectator: false,
+          summary: isSpec ? { ...darts, myPeerId: ctx.myPeerIdForResult } : darts,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (algagi) {
-        el.innerHTML = buildAlgagiResultHTML({
+        const isSpec = !ctx.isHost && (!algagi.players.some((p) => p.peerId === ctx.myPeerIdForResult));
+        return buildAlgagiResultHTML({
           myWinner: result.winner,
-          summary: algagi,
-          isHost: true,
-          isSpectator: false,
+          summary: isSpec ? { ...algagi, myPeerId: ctx.myPeerIdForResult } : algagi,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (wordChain) {
-        el.innerHTML = buildWordChainResultHTML({
+        const isSpec = !ctx.isHost && (!wordChain.players.some((p) => p.peerId === ctx.myPeerIdForResult));
+        return buildWordChainResultHTML({
           myWinner: result.winner,
-          summary: wordChain,
-          isHost: true,
-          isSpectator: false,
+          summary: isSpec ? { ...wordChain, myPeerId: ctx.myPeerIdForResult } : wordChain,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (drawQuiz) {
-        el.innerHTML = buildDrawQuizResultHTML({
+        const isSpec = !ctx.isHost && (!drawQuiz.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildDrawQuizResultHTML({
           myWinner: result.winner,
-          summary: drawQuiz,
-          isHost: true,
-          isSpectator: false,
+          summary: isSpec ? { ...drawQuiz, myPeerId: ctx.myPeerIdForResult } : drawQuiz,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (fortress) {
-        el.innerHTML = buildFortressResultHTML({
+        const isSpec = !ctx.isHost && (!fortress.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildFortressResultHTML({
           myWinner: result.winner,
-          summary: fortress,
-          isHost: true,
-          isSpectator: false,
+          summary: isSpec ? { ...fortress, myPeerId: ctx.myPeerIdForResult } : fortress,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (liar) {
-        el.innerHTML = buildLiarResultHTML({
+        const isSpec = !ctx.isHost && (!liar.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildLiarResultHTML({
           myWinner: result.winner,
           rank: liar.rank,
           totalPlayers: liar.totalPlayers,
           rankings: liar.rankings,
-          myPeerId: liar.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : liar.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (fakeArtist) {
-        el.innerHTML = buildFakeArtistResultHTML({
+        const isSpec = !ctx.isHost && (!fakeArtist.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildFakeArtistResultHTML({
           myWinner: result.winner,
           rank: fakeArtist.rank,
           totalPlayers: fakeArtist.totalPlayers,
           rankings: fakeArtist.rankings,
-          myPeerId: fakeArtist.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : fakeArtist.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (kordle) {
-        el.innerHTML = buildKordleResultHTML({
+        const isSpec = !ctx.isHost && (!kordle.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildKordleResultHTML({
           myWinner: result.winner,
           rank: kordle.rank,
           totalPlayers: kordle.totalPlayers,
@@ -2742,12 +2769,13 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
           jamoLen: kordle.jamoLen,
           rounds: kordle.rounds,
           rankings: kordle.rankings,
-          myPeerId: kordle.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : kordle.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (subway) {
-        el.innerHTML = buildSubwayResultHTML({
+        const isSpec = !ctx.isHost && (!subway.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildSubwayResultHTML({
           myWinner: result.winner,
           rank: subway.rank,
           totalPlayers: subway.totalPlayers,
@@ -2757,12 +2785,13 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
           myKpm: subway.myKpm,
           myMistakes: subway.myMistakes,
           rankings: subway.rankings,
-          myPeerId: subway.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : subway.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (cmn) {
-        el.innerHTML = buildCallMyNameResultHTML({
+        const isSpecCmn = !ctx.isHost && (!cmn.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildCallMyNameResultHTML({
           myWinner: result.winner,
           rank: cmn.rank,
           totalPlayers: cmn.totalPlayers,
@@ -2771,70 +2800,107 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
           mySolved: cmn.mySolved,
           myTries: cmn.myTries,
           rankings: cmn.rankings,
-          myPeerId: cmn.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpecCmn ? ctx.myPeerIdForResult : cmn.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpecCmn,
         });
       } else if (mind) {
-        el.innerHTML = buildTheMindResultHTML({
+        const isSpecTm = !ctx.isHost && (!mind.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildTheMindResultHTML({
           won: mind.won,
           level: mind.level,
           goal: mind.goal,
           lives: mind.lives,
           rankings: mind.rankings,
-          myPeerId: mind.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpecTm ? ctx.myPeerIdForResult : mind.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpecTm,
         });
       } else if (ramen) {
-        el.innerHTML = buildRamenResultHTML({
+        const isSpec = !ctx.isHost && (!ramen.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildRamenResultHTML({
           myWinner: result.winner,
           rank: ramen.rank,
           totalPlayers: ramen.totalPlayers,
           myScore: ramen.myScore,
           rankings: ramen.rankings,
-          myPeerId: ramen.myPeerId,
-          isHost: true,
-          isSpectator: false,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : ramen.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (bomb) {
-        el.innerHTML = buildBombResultHTML({ summary: bomb, isHost: true, isSpectator: false });
+        const isSpec = !ctx.isHost && (!bomb.players.some((p) => p.peerId === ctx.myPeerIdForResult));
+        return buildBombResultHTML({
+          summary: isSpec ? { ...bomb, myPeerId: ctx.myPeerIdForResult } : bomb,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
+        });
       } else if (apple) {
-        el.innerHTML = buildAppleResultHTML({
+        const isSpec = !ctx.isHost && (!apple.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
+        return buildAppleResultHTML({
           myWinner: result.winner,
           rank: apple.rank,
           totalPlayers: apple.totalPlayers,
           myScore: apple.myScore,
           rankings: apple.rankings,
-          myPeerId: apple.myPeerId,
-          isHost: true,
-          isSpectator: false, // 호스트는 관전자일 수 없음
+          myPeerId: isSpec ? ctx.myPeerIdForResult : apple.myPeerId,
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (gomoku) {
-        el.innerHTML = buildGomokuResultHTML({
+        // 오목은 2인 전용이라 관전자 감지는 roomState.players 로 판단.
+        const mySelf = roomState.players.find((p) => p.peerId === ctx.myPeerIdForResult);
+        const isSpec = !ctx.isHost && (mySelf?.role === 'spectator');
+        return buildGomokuResultHTML({
           myWinner: result.winner,
           summary: gomoku,
-          isHost: true,
-          isSpectator: false, // 호스트는 항상 플레이어
+          isHost: ctx.isHost,
+          isSpectator: isSpec,
         });
       } else if (blueMarble) {
-        el.innerHTML = buildBlueMarbleResultHTML({ myWinner: result.winner, summary: blueMarble, isHost: true, isSpectator: false });
+        return buildBlueMarbleResultHTML({ myWinner: result.winner, summary: blueMarble, isHost: ctx.isHost, isSpectator: ctx.isSpectator });
       } else if (avalon) {
-        el.innerHTML = buildAvalonResultHTML({ myWinner: result.winner, summary: avalon, isHost: true, isSpectator: false });
+        const isSpecAv = !ctx.isHost && (!avalon.players.some((p) => p.peerId === ctx.myPeerIdForResult));
+        return buildAvalonResultHTML({
+          myWinner: result.winner,
+          summary: isSpecAv ? { ...avalon, myPeerId: ctx.myPeerIdForResult } : avalon,
+          isHost: ctx.isHost, isSpectator: isSpecAv,
+        });
       } else if (isStoryDrawSummary(result.summary)) {
-        el.innerHTML = buildStoryDrawResultHTML(true);
+        return buildStoryDrawResultHTML(ctx.isHost);
       } else {
         const hostScore = Number(result.summary['hostScore']) || 0;
         const guestScore = Number(result.summary['guestScore']) || 0;
-        el.innerHTML = buildResultHTML({
+        return buildResultHTML({
           hostNickname: roomState.hostNickname,
-          guestNickname: roomState.guestNickname ?? t('상대'),
+          guestNickname: roomState.guestNickname ?? (ctx.isHost ? t('상대') : t('나')),
           hostScore,
           guestScore,
           myWinner: result.winner,
-          isHost: true,
+          isHost: ctx.isHost,
         });
       }
+}
+
+
+export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Screen {
+  const { host, roomState, result, isPrivate, password } = args;
+  let closeOnDispose = true;
+  let cleanupChat: (() => void) | null = null;
+  /** "다른 게임 선택" 오버레이 정리 함수 (열려있으면 document keydown 리스너 제거) */
+
+  // 전적 기록 (호스트는 관전자 될 일 없음 → isSpectator=false 고정)
+  recordResultToStats(roomState.gameId, result.winner, result.summary, false);
+
+  return {
+    render() {
+      const el = document.createElement('div');
+      el.className = 'screen';
+
+      // 게임별 전용 UI 우선 분기, 그 외는 기존 2인 점수판
+      el.innerHTML = buildResultCardHTML(result, roomState, {
+        isHost: true, myPeerIdForResult: '', isSpectator: false,
+      });
 
       // 채팅 패널을 결과 카드 옆에 추가
       el.insertAdjacentHTML('beforeend', buildChatPanelHTML());
@@ -2979,306 +3045,9 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
       const el = document.createElement('div');
       el.className = 'screen';
 
-      const tetris = parseTetrisSummary(result.summary);
-      const apple = parseAppleSummary(result.summary);
-      const gomoku = parseGomokuSummary(result.summary);
-      const reflex = parseReflexSummary(result.summary);
-      const darts = parseDartsSummary(result.summary);
-      const algagi = parseAlgagiSummary(result.summary);
-      const wordChain = parseWordChainSummary(result.summary);
-      const drawQuiz = parseDrawQuizSummary(result.summary);
-      const fortress = parseFortressSummary(result.summary);
-      const liar = parseLiarSummary(result.summary);
-      const ramen = parseRamenSummary(result.summary);
-      const bomb = parseBombSummary(result.summary);
-      const dodge = parseDodgeSummary(result.summary);
-      const onecard = parseOneCardSummary(result.summary);
-      const davinci = parseDavinciSummary(result.summary);
-      const perudo = parsePerudoSummary(result.summary);
-      const popUpPirate = parsePopUpPirateSummary(result.summary);
-      const rummikub = parseRummikubSummary(result.summary);
-      const codenames = parseCodenamesSummary(result.summary);
-      const kraken = parseKrakenSummary(result.summary);
-      const blueMarble = parseBlueMarbleSummary(result.summary);
-      const avalon = parseAvalonSummary(result.summary);
-      const fakeArtist = parseFakeArtistSummary(result.summary);
-      const kordle = parseKordleSummary(result.summary);
-      const subway = parseSubwaySummary(result.summary);
-      const cmn = parseCallMyNameSummary(result.summary);
-      const mind = parseTheMindSummary(result.summary);
-      // 관전자는 summary.myPeerId 가 자기가 아닐 수 있음 — 자기 peerId 는 guest.myPeerId.
-      // rankings 에 "나" 가 없으면 관전자로 간주.
-      const myPeerIdForResult = guest.myPeerId;
-      if (tetris) {
-        el.innerHTML = buildTetrisResultHTML({
-          myWinner: result.winner,
-          rank: tetris.rank,
-          totalPlayers: tetris.totalPlayers,
-          myStats: tetris.myStats,
-          rankings: tetris.rankings,
-          myPeerId: tetris.myPeerId,
-          isHost: false,
-        });
-      } else if (dodge) {
-        const isSpec = !dodge.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildDodgeResultHTML({
-          myWinner: result.winner,
-          summary: isSpec ? { ...dodge, myPeerId: myPeerIdForResult } : dodge,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (onecard) {
-        const isSpec = !onecard.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildOneCardResultHTML({
-          myWinner: result.winner,
-          rank: onecard.rank, totalPlayers: onecard.totalPlayers, rankings: onecard.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : onecard.myPeerId,
-          isHost: false, isSpectator: isSpec,
-        });
-      } else if (davinci) {
-        el.innerHTML = buildDavinciResultHTML({
-          myWinner: result.winner,
-          rank: davinci.rank, totalPlayers: davinci.totalPlayers, rankings: davinci.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : davinci.myPeerId,
-          isHost: false, isSpectator: isSpec,
-        });
-      } else if (perudo) {
-        el.innerHTML = buildPerudoResultHTML({
-          myWinner: result.winner,
-          rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : perudo.myPeerId,
-          isHost: false, isSpectator: isSpec,
-        });
-      } else if (popUpPirate) {
-        el.innerHTML = buildPopUpPirateResultHTML({
-          myWinner: result.winner,
-          myPeerId: isSpec ? myPeerIdForResult : popUpPirate.myPeerId,
-          loserPeerId: popUpPirate.loserPeerId,
-          loserNickname: popUpPirate.loserNickname,
-          stabCount: popUpPirate.stabCount,
-          totalPlayers: popUpPirate.totalPlayers,
-          isHost: false, isSpectator: isSpec,
-        });
-      } else if (rummikub) {
-        el.innerHTML = buildRummikubResultHTML({
-          myWinner: result.winner,
-          rank: rummikub.rank, totalPlayers: rummikub.totalPlayers,
-          myLeft: rummikub.myLeft, myPenalty: rummikub.myPenalty,
-          rankings: rummikub.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : rummikub.myPeerId,
-          isHost: false, isSpectator: isSpec,
-        });
-      } else if (codenames) {
-        el.innerHTML = buildCodenamesResultHTML({
-          myWinner: result.winner,
-          winnerTeam: codenames.winnerTeam, myTeam: codenames.myTeam,
-          players: codenames.players, left: codenames.left,
-          myPeerId: isSpec ? myPeerIdForResult : codenames.myPeerId,
-          isHost: false, isSpectator: isSpec,
-        });
-      } else if (kraken) {
-        el.innerHTML = buildKrakenResultHTML({
-          myWinner: result.winner,
-          winnerRole: kraken.winnerRole, myRole: kraken.myRole,
-          players: kraken.players, treasureFound: kraken.treasureFound,
-          totalTreasure: kraken.totalTreasure, round: kraken.round,
-          myPeerId: isSpec ? myPeerIdForResult : kraken.myPeerId,
-          isHost: false, isSpectator: isSpec,
-        });
-      } else if (reflex) {
-        const isSpec = !reflex.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildReflexResultHTML({
-          myWinner: result.winner,
-          rank: reflex.rank,
-          totalPlayers: reflex.totalPlayers,
-          rankings: reflex.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : reflex.myPeerId,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (darts) {
-        const isSpec = !darts.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildDartsResultHTML({
-          myWinner: result.winner,
-          summary: isSpec ? { ...darts, myPeerId: myPeerIdForResult } : darts,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (algagi) {
-        const isSpec = !algagi.players.some((p) => p.peerId === myPeerIdForResult);
-        el.innerHTML = buildAlgagiResultHTML({
-          myWinner: result.winner,
-          summary: isSpec ? { ...algagi, myPeerId: myPeerIdForResult } : algagi,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (wordChain) {
-        const isSpec = !wordChain.players.some((p) => p.peerId === myPeerIdForResult);
-        el.innerHTML = buildWordChainResultHTML({
-          myWinner: result.winner,
-          summary: isSpec ? { ...wordChain, myPeerId: myPeerIdForResult } : wordChain,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (drawQuiz) {
-        const isSpec = !drawQuiz.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildDrawQuizResultHTML({
-          myWinner: result.winner,
-          summary: isSpec ? { ...drawQuiz, myPeerId: myPeerIdForResult } : drawQuiz,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (fortress) {
-        const isSpec = !fortress.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildFortressResultHTML({
-          myWinner: result.winner,
-          summary: isSpec ? { ...fortress, myPeerId: myPeerIdForResult } : fortress,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (liar) {
-        const isSpec = !liar.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildLiarResultHTML({
-          myWinner: result.winner,
-          rank: liar.rank,
-          totalPlayers: liar.totalPlayers,
-          rankings: liar.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : liar.myPeerId,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (fakeArtist) {
-        const isSpec = !fakeArtist.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildFakeArtistResultHTML({
-          myWinner: result.winner,
-          rank: fakeArtist.rank,
-          totalPlayers: fakeArtist.totalPlayers,
-          rankings: fakeArtist.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : fakeArtist.myPeerId,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (kordle) {
-        const isSpec = !kordle.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildKordleResultHTML({
-          myWinner: result.winner,
-          rank: kordle.rank,
-          totalPlayers: kordle.totalPlayers,
-          myScore: kordle.myScore,
-          jamoLen: kordle.jamoLen,
-          rounds: kordle.rounds,
-          rankings: kordle.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : kordle.myPeerId,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (subway) {
-        const isSpec = !subway.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildSubwayResultHTML({
-          myWinner: result.winner,
-          rank: subway.rank,
-          totalPlayers: subway.totalPlayers,
-          lineName: subway.lineName,
-          stationCount: subway.stationCount,
-          myTimeMs: subway.myTimeMs,
-          myKpm: subway.myKpm,
-          myMistakes: subway.myMistakes,
-          rankings: subway.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : subway.myPeerId,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (cmn) {
-        const isSpecCmn = !cmn.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildCallMyNameResultHTML({
-          myWinner: result.winner,
-          rank: cmn.rank,
-          totalPlayers: cmn.totalPlayers,
-          theme: cmn.theme,
-          myWord: cmn.myWord,
-          mySolved: cmn.mySolved,
-          myTries: cmn.myTries,
-          rankings: cmn.rankings,
-          myPeerId: isSpecCmn ? myPeerIdForResult : cmn.myPeerId,
-          isHost: false,
-          isSpectator: isSpecCmn,
-        });
-      } else if (mind) {
-        const isSpecTm = !mind.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildTheMindResultHTML({
-          won: mind.won,
-          level: mind.level,
-          goal: mind.goal,
-          lives: mind.lives,
-          rankings: mind.rankings,
-          myPeerId: isSpecTm ? myPeerIdForResult : mind.myPeerId,
-          isHost: false,
-          isSpectator: isSpecTm,
-        });
-      } else if (ramen) {
-        const isSpec = !ramen.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildRamenResultHTML({
-          myWinner: result.winner,
-          rank: ramen.rank,
-          totalPlayers: ramen.totalPlayers,
-          myScore: ramen.myScore,
-          rankings: ramen.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : ramen.myPeerId,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (bomb) {
-        const isSpec = !bomb.players.some((p) => p.peerId === myPeerIdForResult);
-        el.innerHTML = buildBombResultHTML({
-          summary: isSpec ? { ...bomb, myPeerId: myPeerIdForResult } : bomb,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (apple) {
-        const isSpec = !apple.rankings.some((r) => r.peerId === myPeerIdForResult);
-        el.innerHTML = buildAppleResultHTML({
-          myWinner: result.winner,
-          rank: apple.rank,
-          totalPlayers: apple.totalPlayers,
-          myScore: apple.myScore,
-          rankings: apple.rankings,
-          myPeerId: isSpec ? myPeerIdForResult : apple.myPeerId,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (gomoku) {
-        // 오목은 2인 전용이라 관전자 감지는 roomState.players 로 판단.
-        const mySelf = currentRoomState.players.find((p) => p.peerId === myPeerIdForResult);
-        const isSpec = mySelf?.role === 'spectator';
-        el.innerHTML = buildGomokuResultHTML({
-          myWinner: result.winner,
-          summary: gomoku,
-          isHost: false,
-          isSpectator: isSpec,
-        });
-      } else if (blueMarble) {
-        el.innerHTML = buildBlueMarbleResultHTML({ myWinner: result.winner, summary: blueMarble, isHost: false, isSpectator: isSpec });
-      } else if (avalon) {
-        const isSpecAv = !avalon.players.some((p) => p.peerId === myPeerIdForResult);
-        el.innerHTML = buildAvalonResultHTML({
-          myWinner: result.winner,
-          summary: isSpecAv ? { ...avalon, myPeerId: myPeerIdForResult } : avalon,
-          isHost: false, isSpectator: isSpecAv,
-        });
-      } else if (isStoryDrawSummary(result.summary)) {
-        el.innerHTML = buildStoryDrawResultHTML(false);
-      } else {
-        const hostScore = Number(result.summary['hostScore']) || 0;
-        const guestScore = Number(result.summary['guestScore']) || 0;
-        el.innerHTML = buildResultHTML({
-          hostNickname: currentRoomState.hostNickname,
-          guestNickname: currentRoomState.guestNickname ?? t('나'),
-          hostScore,
-          guestScore,
-          myWinner: result.winner,
-          isHost: false,
-        });
-      }
+      el.innerHTML = buildResultCardHTML(result, currentRoomState, {
+        isHost: false, myPeerIdForResult: guest.myPeerId, isSpectator: isSpec,
+      });
 
       // 채팅 패널 — 결과 카드 옆 우측 고정
       el.insertAdjacentHTML('beforeend', buildChatPanelHTML());
