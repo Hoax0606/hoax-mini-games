@@ -2410,6 +2410,63 @@ function buildPerudoResultHTML(args: {
 
 
 // ============================================
+// 통아저씨 전용 결과 HTML
+// ============================================
+
+function parsePopUpPirateSummary(summary: Record<string, unknown>): {
+  myPeerId: string; loserPeerId: string; loserNickname: string;
+  stabCount: number; totalPlayers: number;
+} | null {
+  if (summary['gameId'] !== 'pop-up-pirate') return null;
+  const myPeerId = typeof summary['myPeerId'] === 'string' ? (summary['myPeerId'] as string) : null;
+  const loserPeerId = typeof summary['loserPeerId'] === 'string' ? (summary['loserPeerId'] as string) : null;
+  const loserNickname = typeof summary['loserNickname'] === 'string' ? (summary['loserNickname'] as string) : null;
+  if (!myPeerId || !loserPeerId || !loserNickname) return null;
+  const stabCount = typeof summary['stabCount'] === 'number' ? (summary['stabCount'] as number) : 0;
+  const totalPlayers = typeof summary['totalPlayers'] === 'number' ? (summary['totalPlayers'] as number) : 0;
+  return { myPeerId, loserPeerId, loserNickname, stabCount, totalPlayers };
+}
+
+function buildPopUpPirateResultHTML(args: {
+  myWinner: 'me' | 'opponent' | null;
+  myPeerId: string; loserPeerId: string; loserNickname: string;
+  stabCount: number; totalPlayers: number;
+  isHost: boolean; isSpectator: boolean;
+}): string {
+  const { myWinner, myPeerId, loserPeerId, loserNickname, stabCount, isHost, isSpectator } = args;
+  const iAmLoser = myPeerId === loserPeerId;
+  const { emoji, title, titleClass } = isSpectator
+    ? { emoji: icon('search', { size: 56, hue: '#2a9488' }), title: t('통아저씨 종료'), titleClass: 'result-title-draw' }
+    : winnerVisuals(myWinner);
+  const actionsHTML = buildActionsHTML(isHost);
+
+  // 순위표를 만들지 않는다. 터뜨린 사람 하나만 보여준다 —
+  // 나머지는 등수가 갈리는 게 아니라 다 같이 안 걸린 것뿐이다.
+  const loserBlock = `
+    <div class="result-tetris-rankings">
+      <div class="result-tetris-rankings-title">${t('터뜨린 사람')}</div>
+      <div class="result-tetris-rank-row ${iAmLoser ? 'is-me' : ''}">
+        <span class="result-tetris-rank-name">${escapeHtml(loserNickname)}</span>
+        <span class="result-apple-rank-score">${t('{0}번째 칼', stabCount)}</span>
+        ${iAmLoser ? meTag() : ''}
+      </div>
+    </div>
+  `;
+
+  return `
+    <div class="result-card result-card-tetris">
+      <div class="result-emoji">${emoji}</div>
+      <div class="result-title ${titleClass}">${title}</div>
+      ${loserBlock}
+      <div class="result-actions">
+        ${actionsHTML}
+      </div>
+    </div>
+  `;
+}
+
+
+// ============================================
 // 아발론 전용 결과 HTML
 // ============================================
 
@@ -2535,6 +2592,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
       const onecard = parseOneCardSummary(result.summary);
       const davinci = parseDavinciSummary(result.summary);
       const perudo = parsePerudoSummary(result.summary);
+      const popUpPirate = parsePopUpPirateSummary(result.summary);
       const rummikub = parseRummikubSummary(result.summary);
       const codenames = parseCodenamesSummary(result.summary);
       const kraken = parseKrakenSummary(result.summary);
@@ -2576,6 +2634,16 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
           myWinner: result.winner,
           rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
           myPeerId: perudo.myPeerId, isHost: true, isSpectator: false,
+        });
+      } else if (popUpPirate) {
+        el.innerHTML = buildPopUpPirateResultHTML({
+          myWinner: result.winner,
+          myPeerId: popUpPirate.myPeerId,
+          loserPeerId: popUpPirate.loserPeerId,
+          loserNickname: popUpPirate.loserNickname,
+          stabCount: popUpPirate.stabCount,
+          totalPlayers: popUpPirate.totalPlayers,
+          isHost: true, isSpectator: false,
         });
       } else if (rummikub) {
         el.innerHTML = buildRummikubResultHTML({
@@ -2927,6 +2995,7 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
       const onecard = parseOneCardSummary(result.summary);
       const davinci = parseDavinciSummary(result.summary);
       const perudo = parsePerudoSummary(result.summary);
+      const popUpPirate = parsePopUpPirateSummary(result.summary);
       const rummikub = parseRummikubSummary(result.summary);
       const codenames = parseCodenamesSummary(result.summary);
       const kraken = parseKrakenSummary(result.summary);
@@ -2978,6 +3047,16 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
           myWinner: result.winner,
           rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
           myPeerId: isSpec ? myPeerIdForResult : perudo.myPeerId,
+          isHost: false, isSpectator: isSpec,
+        });
+      } else if (popUpPirate) {
+        el.innerHTML = buildPopUpPirateResultHTML({
+          myWinner: result.winner,
+          myPeerId: isSpec ? myPeerIdForResult : popUpPirate.myPeerId,
+          loserPeerId: popUpPirate.loserPeerId,
+          loserNickname: popUpPirate.loserNickname,
+          stabCount: popUpPirate.stabCount,
+          totalPlayers: popUpPirate.totalPlayers,
           isHost: false, isSpectator: isSpec,
         });
       } else if (rummikub) {
