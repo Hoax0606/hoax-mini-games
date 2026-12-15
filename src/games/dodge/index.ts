@@ -73,7 +73,6 @@ class DodgeGameModule implements GameModule {
   // 게스트 재동기
   private lastHelloAt = 0;
 
-  // ============================================
   start(ctx: GameContext): void {
     this.ctx = ctx;
     this.myPeerId = ctx.myPlayerId;

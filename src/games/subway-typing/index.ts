@@ -71,7 +71,6 @@ class SubwayTypingModule implements GameModule {
   private firstDoneAt = 0;
   private ended = false;
 
-  // ============================================
 
   start(ctx: GameContext): void {
     this.ctx = ctx;
@@ -126,7 +125,6 @@ class SubwayTypingModule implements GameModule {
     this.paused = paused;
   }
 
-  // ============================================
 
   private loop = (): void => {
     if (this.destroyed) return;

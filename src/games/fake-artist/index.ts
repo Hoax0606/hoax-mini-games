@@ -88,7 +88,6 @@ class FakeArtistModule implements GameModule {
   /** 커서 재계산 캐시 키 (매 프레임 data URI 만들지 않으려고) */
   private cursorKey = '';
 
-  // ============================================
   start(ctx: GameContext): void {
     this.ctx = ctx;
     this.myPeerId = ctx.myPlayerId;

@@ -285,9 +285,6 @@ export class BlueMarbleRenderer {
     });
   }
 
-  // ============================================
-  // render(state)
-  // ============================================
 
   render(state: BMState, myPeerId: string, isSpectator: boolean): void {
     if (this.destroyed) return;

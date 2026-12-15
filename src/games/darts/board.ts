@@ -156,4 +156,3 @@ function angleToSegment(x: number, y: number): number {
 
 /** Cricket 모드에서 유효한 타겟 섹터들 */
 export const CRICKET_TARGETS = [15, 16, 17, 18, 19, 20] as const;
-export type CricketTarget = typeof CRICKET_TARGETS[number] | 'bull';

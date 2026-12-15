@@ -79,30 +79,6 @@ const COMPAT: Record<string, string> = {
   'ㅟ':'ㅜㅣ','ㅠ':'ㅠ','ㅡ':'ㅡ','ㅢ':'ㅡㅣ','ㅣ':'ㅣ',
 };
 
-/**
- * **입력 중인** 글자를 자모로 편다. 완성형 음절(가~힣)과 단독 자모(ㄷ, ㅘ …)를 둘 다 받는다.
- * 한글 IME 가 "돼" 를 만들기까지 ㄷ → 도 → 돠 → 돼 로 바뀌는데, 매 단계가 전부 펼쳐져서
- * 결과적으로 ㄷ ㅗ ㅏ ㅣ 가 칸에 하나씩 쌓이는 것처럼 보인다.
- * 한글이 아닌 글자가 섞이면 null.
- */
-export function decomposeInput(text: string): string[] | null {
-  const out: string[] = [];
-  for (const ch of text) {
-    const code = ch.codePointAt(0)!;
-    if (code >= HANGUL_BASE && code <= HANGUL_LAST) {
-      const idx = code - HANGUL_BASE;
-      out.push(...CHO[Math.floor(idx / 588)]!);
-      out.push(...JUNG[Math.floor((idx % 588) / 28)]!);
-      out.push(...JONG[idx % 28]!);
-    } else if (COMPAT[ch]) {
-      out.push(...COMPAT[ch]!);
-    } else {
-      return null;
-    }
-  }
-  return out;
-}
-
 /** 기본 모음 10개 — 종성/초성 판별에 쓴다 */
 const VOWELS: ReadonlySet<string> = new Set('ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ');
 
