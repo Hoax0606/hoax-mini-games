@@ -41,6 +41,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-15-pop-up-pirate',
+    gameId: 'pop-up-pirate',
+    date: '2026-12-15',
+    kind: 'game',
+    title: '통아저씨 추가',
+    items: [
+      '통에 칼을 꽂다가 아저씨를 튀어나오게 하면 꼴찌예요 (1~10인)',
+      '구멍 24개 중 딱 한 칸이 당첨이에요. 어디인지는 아무도 몰라요',
+      '통을 좌우로 돌려서 뒤쪽 구멍도 고를 수 있어요',
+      '빈 칸이 줄수록 터질 확률이 올라가요. 마지막 한 칸은 반드시 터져요',
+    ],
+  },
+  {
     id: '2026-12-14-perudo',
     gameId: 'perudo',
     date: '2026-12-14',
