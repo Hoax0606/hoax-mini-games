@@ -46,6 +46,11 @@ import {
 
 /** 내 상태를 이 간격으로 broadcast (ms) — 10Hz */
 const STATE_BROADCAST_MS = 100;
+/**
+ * 보드가 안 바뀌어도 이 간격마다는 한 번 보낸다.
+ * 도중에 들어온 관전자처럼 내 보드를 아직 못 받은 사람을 위한 보험이다.
+ */
+const STATE_KEEPALIVE_MS = 2_500;
 
 /**
  * 키 반복 시작까지 지연 (DAS) — 60fps 기준 딱 8프레임.
@@ -128,6 +133,10 @@ class BattleTetrisGame implements GameModule {
   private lastStateBroadcast = 0;
   /** state broadcast 주기(ms). 다인원이면 호스트 relay 폭주를 막으려 느슨하게 */
   private broadcastMs = STATE_BROADCAST_MS;
+  /** 마지막으로 보낸 보드의 지문 — 같은 보드를 또 보내지 않기 위한 것 */
+  private lastSentSig = '';
+  /** 마지막 전송 시각. 변화가 없어도 가끔은 보낸다 (아래 KEEPALIVE 주석) */
+  private lastSentAt = 0;
   private gameFinished = false;
   private destroyed = false;
 
@@ -365,8 +374,8 @@ class BattleTetrisGame implements GameModule {
           sound.play('tetris_topout');
           // 내 탑아웃: broadcast + (호스트면) 자기 집계
           this.ctx.sendToPeer(encodeToppedOut(this.myPeerId));
-          // 상대들의 UI에도 즉시 반영되도록 내 snapshot 한 번 더
-          this.broadcastState();
+          // 상대들의 UI에도 즉시 반영되도록 내 snapshot 한 번 더 (지문이 같아도 강제)
+          this.broadcastState(true);
           if (this.isHost) this.markPlayerOut(this.myPeerId);
           break;
 
@@ -386,14 +395,34 @@ class BattleTetrisGame implements GameModule {
     }
   }
 
-  private broadcastState(): void {
+  /**
+   * 내 보드를 상대들에게 보낸다.
+   *
+   * ⚠️ **안 바뀐 보드는 보내지 않는다.** 여기서 보내는 `field` 는 **쌓인 블록만**이고
+   * 떨어지는 조각(`currentPiece`)은 따로라, 조각이 바닥에 닿기 전까지는 내용이 똑같다.
+   * 그런데 예전엔 10Hz 로 꼬박꼬박 다시 보냈다 — 조각은 1~3초에 한 번 고정되니
+   * **전송의 9할이 같은 보드의 재전송**이었다.
+   *
+   * 이게 왜 큰가: 호스트가 각 스냅샷을 나머지 전원에게 되뿌려서 트래픽이 **인원²**
+   * 로 는다. 실측 스냅샷 352B 기준 6인이면 시간당 310MB — TURN 중계로 떨어지면
+   * 무료 한도(월 500MB)를 한 시간에 태운다.
+   *
+   * @param force 탑아웃처럼 **반드시 즉시** 보여야 하는 순간
+   */
+  private broadcastState(force = false): void {
+    const s = this.engine.state;
+    // 지문: 쌓인 블록 + 탑아웃 + 지운 줄 수. 240칸이라 매 틱 만들어도 부담 없다
+    const sig = `${s.field.map((row) => row.map((c) => c ?? '.').join('')).join('')}`
+      + `|${s.toppedOut ? 1 : 0}|${s.totalLinesCleared}`;
+    const now = performance.now();
+    // 변화가 없어도 가끔 한 번은 보낸다 — 도중에 들어온 관전자처럼 내 보드를 아직
+    // 못 받은 사람이 영영 빈 화면을 보는 일을 막는다
+    if (!force && sig === this.lastSentSig && now - this.lastSentAt < STATE_KEEPALIVE_MS) return;
+    this.lastSentSig = sig;
+    this.lastSentAt = now;
+
     this.ctx.sendToPeer(
-      encodeStateSnapshot(
-        this.myPeerId,
-        this.engine.state.field,
-        this.engine.state.toppedOut,
-        this.engine.state.totalLinesCleared,
-      ),
+      encodeStateSnapshot(this.myPeerId, s.field, s.toppedOut, s.totalLinesCleared),
     );
   }
 

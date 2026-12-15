@@ -1369,7 +1369,43 @@ input {
    완전히 중복이었고, 노랑으로 바꾼 마당에 이름이 거짓말이 된다. */
 
 /* 캔버스는 자기 자신이 2:1 비율을 유지하고, 래퍼는 여백 제공만 */
+/* 연결 배지 — 셀룰러 표시처럼 게임 영역 우측 상단에 늘 떠 있다.
+   게임 내용을 가리면 안 되니 작고 반투명하게, pointer-events 도 끈다 */
+.net-badge {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ffffffcc;
+  border: 1px solid var(--border-soft);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+.net-badge.relay { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.net-badge.weak { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+
+/* 신호 막대 3개 — 낮을수록 짧다 */
+.net-bars { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
+.net-bars i { width: 3px; border-radius: 1px; background: currentColor; opacity: 0.22; }
+.net-bars i:nth-child(1) { height: 4px; }
+.net-bars i:nth-child(2) { height: 7px; }
+.net-bars i:nth-child(3) { height: 11px; }
+.net-bars i.on { opacity: 1; }
+
+.net-ms { font-variant-numeric: tabular-nums; }
+.net-extra { opacity: 0.65; font-weight: 500; }
+
 .game-canvas-wrap {
+  position: relative;  /* .net-badge 의 기준 */
   flex: 1;
   display: flex;
   flex-direction: column;

@@ -178,6 +178,9 @@ function buildHeaderHTML(args: {
 
     <div class="game-canvas-wrap">
       <canvas id="game-canvas" class="game-canvas"></canvas>
+      <!-- 연결 배지 — 셀룰러 표시처럼 늘 떠 있다. 렉이 난 **그 순간**에 보여야
+           의미가 있어서, 설정을 열어야 보이는 자리에 두면 아무도 안 본다 -->
+      <div class="net-badge" id="net-badge" hidden></div>
     </div>
 
     <div class="reaction-bar-floating">${buildReactionBarHTML()}</div>
@@ -322,6 +325,34 @@ function connKindLabel(k: ConnKind): string {
   if (k === 'relay') return t('중계');
   if (k === 'direct') return t('직접');
   return t('확인 중');
+}
+
+/**
+ * 연결 배지 (게임 화면 구석, 늘 보임).
+ *
+ * 신호 막대 3개 + ms. 중계면 주황으로 바뀐다.
+ * 호스트는 "내 연결"이 없으니(본인이 허브다) **가장 나쁜 상대**를 보여준다 —
+ * 방에서 한 명이라도 느리면 그 사람이 렉을 겪는 중이라는 뜻이라 그게 알고 싶은 값이다.
+ */
+function renderNetBadge(el: HTMLElement, ping: number | null, kind: ConnKind, extra: string): void {
+  const badge = el.querySelector<HTMLDivElement>('#net-badge');
+  if (!badge) return;
+  if (ping === null && kind === 'unknown') { badge.hidden = true; return; }
+  badge.hidden = false;
+
+  // 막대 개수: 핑이 낮을수록 많이. 중계면 한 칸 깎는다 (실제로 한 다리 더 거치니까)
+  let bars = ping === null ? 0 : ping < 60 ? 3 : ping < 150 ? 2 : 1;
+  if (kind === 'relay' && bars > 1) bars -= 1;
+
+  badge.classList.toggle('relay', kind === 'relay');
+  badge.classList.toggle('weak', bars <= 1);
+  badge.innerHTML = `
+    <span class="net-bars">${[1, 2, 3].map((n) =>
+      `<i class="${n <= bars ? 'on' : ''}"></i>`).join('')}</span>
+    ${kind === 'relay' ? `<span class="net-kind">${t('중계')}</span>` : ''}
+    <span class="net-ms">${ping === null ? '-' : `${ping}ms`}</span>
+    ${extra ? `<span class="net-extra">${escapeHtml(extra)}</span>` : ''}
+  `;
 }
 
 /** 연결 상태 한 줄 */
@@ -504,6 +535,9 @@ function isStaleBuild(err: unknown): boolean {
 /** 낡은 탭을 한 번만 자동 새로고침한다 (무한 새로고침 방지) */
 const STALE_RELOADED_KEY = 'hoax:staleReloaded';
 
+/** 연결 배지 갱신 주기. 호스트 ping sweep 이 2초라 그보다 빠를 이유가 없다 */
+const NET_BADGE_MS = 2000;
+
 function recoverFromStaleBuild(): boolean {
   try {
     if (sessionStorage.getItem(STALE_RELOADED_KEY)) return false; // 이미 했는데도 실패 — 포기
@@ -527,6 +561,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
   const pendingPayloads: Parameters<GameModule['onPeerMessage']>[0][] = [];
   /** 인게임 메뉴 모달 cleanup (window keydown 리스너 해제) */
   let cleanupMenu: (() => void) | null = null;
+  let netBadgeTimer: number | null = null;
   /** 채팅 패널 cleanup */
   let cleanupChat: (() => void) | null = null;
   /** 현재 일시정지를 건 사람들의 peerId 집합. 전원이 해제해야(비어야) 게임 재개 —
@@ -941,6 +976,23 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
         },
       });
 
+      // 연결 배지 — 호스트는 허브라 "내 연결"이 없다. 가장 나쁜 상대를 보여준다.
+      netBadgeTimer = window.setInterval(() => {
+        void host.connectionKinds().then((kinds) => {
+          const guests = roomState.players.filter((p) => p.peerId !== host.myPeerId);
+          if (guests.length === 0) { renderNetBadge(el, null, 'unknown', ''); return; }
+          let worstPing: number | null = null;
+          let relayCount = 0;
+          for (const p of guests) {
+            const ms = host.pings.get(p.peerId);
+            if (ms !== undefined && (worstPing === null || ms > worstPing)) worstPing = ms;
+            if (kinds.get(p.peerId) === 'relay') relayCount += 1;
+          }
+          renderNetBadge(el, worstPing, relayCount > 0 ? 'relay' : 'direct',
+            guests.length > 1 ? t('최대') : '');
+        });
+      }, NET_BADGE_MS);
+
       // 보스키(Esc) — 내가 켜면 전원에게 boss 플래그 pause broadcast(동기화). 끄면 boss resume.
       bossHandle = mountBossKey(
         () => { bossOn = true; host.send({ type: 'pause', byPeerId: host.myPeerId, byNickname: hostNickname, boss: true }); recomputePause(); },
@@ -1005,6 +1057,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
       host.onGuestConnected = null;
       host.onPingChanged = null;
       cleanupMenu?.();
+      if (netBadgeTimer !== null) window.clearInterval(netBadgeTimer);
       cleanupMenu = null;
       cleanupChat?.();
       cleanupChat = null;
@@ -1038,6 +1091,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
   let gameStarted = false;
   const pendingPayloads: Parameters<GameModule['onPeerMessage']>[0][] = [];
   let cleanupMenu: (() => void) | null = null;
+  let netBadgeTimer: number | null = null;
   let cleanupChat: (() => void) | null = null;
   /** 보스키(전원 공유 업데이트 화면) 켜짐 여부 + 메뉴정지 여부 — 둘 중 하나라도 켜지면 게임 정지. */
   let bossOn = false;
@@ -1268,6 +1322,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           await guest.connectionKind(),
           guest.myPing,
         ),
+        // (배지는 아래 setInterval 에서 따로 갱신한다)
         onOpen: () => {
           // 관전자는 전체 일시정지를 걸 수 없음 — 관전자가 메뉴 열었다고 플레이어들 게임이
           //   멈추면 안 됨(그리핑 방지). 관전자 메뉴는 나가기 용도로만.
@@ -1283,6 +1338,13 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           recomputePause();
         },
       });
+
+      // 연결 배지 — 게스트는 호스트와의 연결 하나가 전부다
+      netBadgeTimer = window.setInterval(() => {
+        void guest.connectionKind().then((kind) => {
+          renderNetBadge(el, guest.myPing, kind, '');
+        });
+      }, NET_BADGE_MS);
 
       // 보스키(Esc) — 내가 켜면 전원에게 boss pause broadcast(호스트가 relay). 관전자는 로컬만(그리핑 방지).
       bossHandle = mountBossKey(
@@ -1359,6 +1421,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
       guest.onReconnected = null;
       guest.onPingChanged = null;
       cleanupMenu?.();
+      if (netBadgeTimer !== null) window.clearInterval(netBadgeTimer);
       cleanupMenu = null;
       cleanupChat?.();
       cleanupChat = null;
