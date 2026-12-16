@@ -2887,7 +2887,6 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
   const { host, roomState, result, isPrivate, password } = args;
   let closeOnDispose = true;
   let cleanupChat: (() => void) | null = null;
-  /** "다른 게임 선택" 오버레이 정리 함수 (열려있으면 document keydown 리스너 제거) */
 
   // 전적 기록 (호스트는 관전자 될 일 없음 → isSpectator=false 고정)
   recordResultToStats(roomState.gameId, result.winner, result.summary, false);
