@@ -41,6 +41,17 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-16-faster-rooms',
+    date: '2026-12-16',
+    kind: 'fix',
+    title: '방 만들기가 느리던 문제를 고쳤어요',
+    items: [
+      '한동안 아무도 안 들어오면 서버가 잠들어서, 방 만들기나 입장이 30초 넘게 멈출 때가 있었어요',
+      '이제 사이트를 여는 순간 서버를 미리 깨워둬요. 닉네임 치고 게임 고르는 사이에 준비가 끝나요',
+      '낮 시간에는 서버가 아예 잠들지 않게 해뒀어요',
+    ],
+  },
+  {
     id: '2026-12-15-net-tuning',
     date: '2026-12-15',
     kind: 'feature',
