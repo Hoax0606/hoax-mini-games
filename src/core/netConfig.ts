@@ -111,3 +111,28 @@ export const PEER_OPTIONS: PeerJSOption = PEER_HOST
   : {
       config: { iceServers: ICE_SERVERS },
     };
+
+/**
+ * 시그널링 서버를 **미리 깨운다.**
+ *
+ * 왜 필요한가: 배포본 PeerServer 는 Render 무료 티어라 **15분쯤 아무도 안 쓰면
+ * 잠든다.** 그 뒤 첫 연결은 서버가 일어날 때까지 기다려야 해서 30~60초가 걸리고,
+ * 사람 눈엔 "방 만들기가 먹통" 으로 보인다. 깨어 있을 땐 0.25초다.
+ *
+ * 그래서 앱이 뜨자마자 가벼운 요청을 한 번 던져 둔다. 사용자가 메뉴를 보는 동안
+ * 서버가 일어나므로, 방 만들기를 누를 때쯤이면 준비가 끝나 있다.
+ *
+ * · `no-cors` 로 보내 응답은 안 읽는다 — 깨우는 게 목적이라 결과가 필요 없고,
+ *   CORS 때문에 콘솔이 빨개지는 것도 막는다.
+ * · 실패는 그냥 삼킨다. 못 깨워도 원래 동작(연결할 때 기다림)으로 돌아갈 뿐이다.
+ */
+export function warmUpPeerServer(): void {
+  if (!PEER_HOST || IS_LOCAL_PEER) return; // 로컬 서버는 항상 깨어 있다
+  const scheme = PEER_SECURE ? 'https' : 'http';
+  const url = `${scheme}://${PEER_HOST}:${PEER_PORT}${PEER_PATH}`;
+  try {
+    void fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
+  } catch {
+    /* 아주 오래된 브라우저 등 — 깨우기는 있으면 좋은 것이라 조용히 넘어간다 */
+  }
+}

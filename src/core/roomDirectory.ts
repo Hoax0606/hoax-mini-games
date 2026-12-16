@@ -71,6 +71,26 @@ function loadDb(): Promise<{ db: Database; m: Rtdb } | null> {
   return loading;
 }
 
+/**
+ * 한가할 때 미리 받아둔다.
+ *
+ * 지연 로딩은 첫 화면을 가볍게 하려는 것이지 **쓸 때 기다리게 하려는 게 아니다.**
+ * 메뉴가 뜨고 브라우저가 한가해지면 그때 조용히 받아두면, 방을 만들거나
+ * "방 찾기" 를 누르는 시점엔 이미 준비돼 있다. 첫 페인트는 그대로 빠르고
+ * 체감 지연만 사라진다.
+ */
+export function prefetchRoomDirectory(): void {
+  if (!isRoomDirectoryEnabled()) return;
+  const go = (): void => { void loadDb(); };
+  // requestIdleCallback 이 없는 브라우저(사파리 일부)는 살짝 미뤄서 실행
+  if ('requestIdleCallback' in window) {
+    (window as unknown as { requestIdleCallback: (cb: () => void, o?: object) => void })
+      .requestIdleCallback(go, { timeout: 3000 });
+  } else {
+    window.setTimeout(go, 1500);
+  }
+}
+
 export interface PublicRoomEntry {
   roomId: string;
   hostNickname: string;

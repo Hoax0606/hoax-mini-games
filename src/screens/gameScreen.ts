@@ -387,13 +387,16 @@ function wireGameMenuModal(el: HTMLElement, callbacks: GameMenuCallbacks): () =>
   const open = (): void => {
     if (!overlay.hidden) return;
     syncFromStorage();
-    // 연결 상태는 getStats() 가 비동기라 먼저 띄우고 나중에 채운다
+    // 연결 상태는 getStats() 가 비동기라, 채워질 때까지는 **아예 감춰둔다.**
+    // 제목만 먼저 띄우면 혼자 하는 중처럼 내용이 없을 때 빈 "연결 상태" 가
+    // 덩그러니 남는다 (실제로 그렇게 보였다).
     if (callbacks.netInfo) {
-      netEl.hidden = false;
-      netEl.innerHTML = `<div class="gm-net-title">${t('연결 상태')}</div>`;
+      netEl.hidden = true;
+      netEl.innerHTML = '';
       void callbacks.netInfo().then((html) => {
-        if (overlay.hidden) return; // 그 사이 닫혔으면 버린다
+        if (overlay.hidden || !html) return; // 닫혔거나 보여줄 상대가 없으면 그대로 숨김
         netEl.innerHTML = `<div class="gm-net-title">${t('연결 상태')}</div>${html}`;
+        netEl.hidden = false;
       });
     } else {
       netEl.hidden = true;

@@ -7,9 +7,16 @@ import { sound } from './core/sound';
 import { createNicknameScreen } from './screens/nickname';
 import { createMenuScreen } from './screens/menu';
 import { createJoinRoomScreen } from './screens/joinRoom';
+import { warmUpPeerServer } from './core/netConfig';
+import { prefetchRoomDirectory } from './core/roomDirectory';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app 요소를 찾을 수 없습니다');
+
+// 시그널링 서버 깨우기 — 제일 먼저, 기다리지 않고 던져만 둔다.
+// 잠들어 있으면 일어나는 데 30~60초라, 사용자가 메뉴를 보는 동안 깨워둬야
+// 방 만들기/입장이 즉시 된다 (netConfig.ts 의 warmUpPeerServer 주석 참고).
+warmUpPeerServer();
 
 // 첫 화면을 그리기 전에 사전을 받아둔다. 늦으면 한국어로 한 번 그렸다가
 // 일본어로 바뀌는 게 눈에 보인다. (한국어면 아무것도 안 받고 바로 끝난다)
@@ -20,6 +27,10 @@ router.mount(app);
 // 방에 있는 동안 브라우저 뒤로 가기로 사이트를 떠나 방이 날아가는 사고 방지.
 // 확인 후 나가기를 고르면 사이트 이탈 대신 앱 안에서 메뉴로 복귀한다(= 정상적인 방 나가기).
 installBackGuard(() => router.reset(() => createMenuScreen()));
+
+// 방 목록(firebase)은 첫 화면엔 필요 없어 번들에서 빼뒀다. 다만 쓸 때 기다리면
+// 안 되니, 화면이 뜬 뒤 한가해지면 조용히 받아둔다 (roomDirectory.ts 주석 참고).
+prefetchRoomDirectory();
 
 // 로딩 splash(index.html inline) 페이드아웃 — JS 번들 로드 완료 + 라우터 마운트 직후
 // body 에 클래스 추가하면 CSS transition 으로 자연스럽게 사라짐 (0.4s).
