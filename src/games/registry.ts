@@ -942,6 +942,7 @@ export const games: GameEntry[] = [
             { value: 'thing', label: '사물' },
             { value: 'place', label: '장소/나라' },
             { value: 'job', label: '직업/스포츠' },
+            { value: 'person', label: '인물' },
           ],
           defaultValue: 'random',
         },
