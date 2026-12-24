@@ -33,6 +33,8 @@ export interface PlayerMeta {
 }
 
 export interface FakeArtistGame {
+  /** 도중 합류자에게 보낼 때만 담는 이번 페이즈 남은 시간(ms). 없으면 제한시간 전체로 센다 */
+  remainMs?: number;
   round: number;
   totalRounds: number;
   phase: Phase;

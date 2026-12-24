@@ -827,7 +827,7 @@ export class DartsRenderer {
       // 관전자 — 내 카드 없으므로 현재 차례 플레이어 카드를 대신 표시
       const cur = state.players[state.currentPlayerIdx];
       if (cur) {
-        this.drawMyPlayerBlock(cur, innerX, y, innerW, state.mode, true, now, state.lastStuckLandedAt);
+        this.drawMyPlayerBlock(cur, innerX, y, innerW, state.mode, true, now, state.lastStuckLandedAt, true);
         y += 120 + 12;
       }
     }
@@ -954,6 +954,8 @@ export class DartsRenderer {
     isMyTurn: boolean,
     now: number,
     lastStuckLandedAt: number,
+    /** 관전자 화면 — 남의 카드라 "내 차례" 라고 쓰면 안 된다 */
+    watching = false,
   ): void {
     const ctx = this.ctx;
     const H = 120;
@@ -983,7 +985,7 @@ export class DartsRenderer {
     ctx.textBaseline = 'alphabetic';
     const labelText = bust
       ? t('💥 BUST! · 턴 무효')
-      : isMyTurn ? t('▶ 지금 내 차례') : t('📊 내 점수');
+      : watching ? t('▶ 지금 차례') : isMyTurn ? t('▶ 지금 내 차례') : t('📊 내 점수');
     ctx.fillText(labelText, x + 10, cardY + 18);
 
     // 닉네임 (우측 상단)

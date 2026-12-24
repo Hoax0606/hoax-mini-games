@@ -12,11 +12,33 @@
  */
 
 import type { GameMessage, GameResult } from '../types';
+import type { OpponentState } from './render';
 
 const T_ROUND_DONE = 'rx:round_done';
 const T_PLAYER_DONE = 'rx:player_done';
 const T_PHASE = 'rx:phase';
 const T_END = 'rx:end';
+const T_HELLO = 'rx:hello';
+const T_SYNC = 'rx:sync';
+
+// --- 도중에 들어온 관전자: 지금까지의 진행을 한 번에 받아간다 ---
+
+export function encodeHello(peerId: string): GameMessage {
+  return { type: T_HELLO, payload: { peerId } };
+}
+export function decodeHello(msg: GameMessage): { peerId: string } | null {
+  if (msg.type !== T_HELLO) return null;
+  const p = msg.payload as { peerId?: unknown } | null;
+  return p && typeof p.peerId === 'string' ? { peerId: p.peerId } : null;
+}
+export function encodeSync(players: OpponentState[]): GameMessage {
+  return { type: T_SYNC, payload: { players } };
+}
+export function decodeSync(msg: GameMessage): OpponentState[] | null {
+  if (msg.type !== T_SYNC) return null;
+  const p = msg.payload as { players?: unknown } | null;
+  return p && Array.isArray(p.players) ? (p.players as OpponentState[]) : null;
+}
 
 // --- 라운드 중간 점수 (상대 미니뷰용) ---
 

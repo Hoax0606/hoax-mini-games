@@ -39,13 +39,14 @@ export function decodeHello(msg: GameMessage): { peerId: string } | null {
 
 // ── sync (전체 상태) ──
 export function encodeSync(game: StoryDrawGame): GameMessage {
-  return { type: T_SYNC, payload: { game } };
+  // 시계 원점(performance.now)이 PC 마다 달라서, 시각 대신 "흐른 시간"을 보내고 받는 쪽 시계로 되돌린다
+  return { type: T_SYNC, payload: { game, elapsedMs: performance.now() - game.turnStartedAt } };
 }
 export function decodeSync(msg: GameMessage): { game: StoryDrawGame } | null {
   if (msg.type !== T_SYNC) return null;
-  const p = msg.payload as { game?: unknown } | null;
+  const p = msg.payload as { game?: unknown; elapsedMs?: number } | null;
   if (!p || !p.game || !Array.isArray((p.game as StoryDrawGame).books)) return null;
-  return { game: p.game as StoryDrawGame };
+  return { game: { ...(p.game as StoryDrawGame), turnStartedAt: performance.now() - (p.elapsedMs ?? 0) } };
 }
 
 // ── tick (경량 주기 broadcast) ──

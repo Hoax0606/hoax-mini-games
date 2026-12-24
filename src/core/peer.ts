@@ -243,9 +243,18 @@ export class HostSession {
   onPingChanged: ((pings: ReadonlyMap<string, number>) => void) | null = null;
   private pingIntervalId: number | null = null;
 
-  private constructor(peer: Peer, roomId: string) {
+  /**
+   * 내 PeerJS ID (방장 이양/target 메시지 주소용).
+   * peer.id 를 그때그때 읽으면 안 된다 — 브로커 소켓이 끊기면 PeerJS 가 id 를 null 로 비운다.
+   * 게임은 P2P 라 멀쩡히 이어지는데 "나"만 사라져서, 대기실로 돌아온 순간 화면이 죽거나
+   * 준비 신호를 무한히 주고받았다(떨림 + 클릭 안 됨).
+   */
+  readonly myPeerId: string;
+
+  private constructor(peer: Peer, roomId: string, myPeerId: string) {
     this.peer = peer;
     this.roomId = roomId;
+    this.myPeerId = myPeerId;
     registerPeer(peer); // 창 닫힘 시 자동 정리 대상 등록
     this.peer.on('connection', (conn) => this.handleIncoming(conn));
     this.peer.on('error', (err) => {
@@ -261,6 +270,8 @@ export class HostSession {
       logNet('호스트 브로커 끊김 → 재연결 시도');
       this.scheduleBrokerReconnect();
     });
+    // 이양받은 peer 는 이미 끊겨 있을 수 있다 — 'disconnected' 는 다시 안 오니 여기서 살린다
+    if (peer.disconnected) this.scheduleBrokerReconnect();
     // 2초마다 모든 게스트에게 ping 날림. HostSession 수명 내내 돌고 close() 에서 정리.
     this.pingIntervalId = window.setInterval(() => this.runPingSweep(), 2000);
   }
@@ -286,11 +297,6 @@ export class HostSession {
     return out;
   }
 
-  /** 내 PeerJS ID (방장 이양/target 메시지 주소용) */
-  get myPeerId(): string {
-    return this.peer.id;
-  }
-
   /**
    * 호스트 생성. 짧은 방 코드를 랜덤 생성 후 PeerJS 브로커에 등록 시도.
    * 동일 ID가 이미 쓰이고 있으면(`unavailable-id`) 다른 코드로 재시도.
@@ -306,7 +312,7 @@ export class HostSession {
 
       try {
         await waitForPeerOpen(peer, CONNECT_TIMEOUT_MS);
-        return new HostSession(peer, roomCode);
+        return new HostSession(peer, roomCode, peer.id);
       } catch (err) {
         lastError = err;
         peer.destroy();
@@ -332,8 +338,8 @@ export class HostSession {
    * peer.id 는 그대로라 남은 게스트들이 이미 아는 그 peerId 로 재접속할 수 있다.
    * roomId 는 표시/디렉토리용(코드-라우팅은 안 되지만 기존 멤버 유지엔 문제없음).
    */
-  static adoptPeer(peer: Peer, roomId: string): HostSession {
-    return new HostSession(peer, roomId);
+  static adoptPeer(peer: Peer, roomId: string, myPeerId: string): HostSession {
+    return new HostSession(peer, roomId, myPeerId);
   }
 
   private handleIncoming(conn: DataConnection): void {
@@ -587,8 +593,12 @@ export class GuestSession {
   onPingChanged: ((ms: number | null) => void) | null = null;
   private staleCheckId: number | null = null;
 
+  /** 내 PeerJS ID — 연결 때 값을 붙잡아 둔다 (이유는 HostSession.myPeerId 참고) */
+  readonly myPeerId: string;
+
   private constructor(peer: Peer, conn: DataConnection, hostPeerId: string) {
     this.peer = peer;
+    this.myPeerId = peer.id;
     this.conn = conn;
     this.hostPeerId = hostPeerId;
     registerPeer(peer); // 창 닫힘 시 자동 정리 대상 등록
@@ -712,11 +722,6 @@ export class GuestSession {
     return connectionKind(this.conn);
   }
 
-  /** 내 PeerJS ID — 호스트가 참가자 목록에 포함시킬 때 알아내는 용도 */
-  get myPeerId(): string {
-    return this.peer.id;
-  }
-
   /**
    * 방 코드로 호스트에 연결.
    * 실패 시 PeerConnectError를 throw.
@@ -777,7 +782,7 @@ export class GuestSession {
     if (this.staleCheckId !== null) { window.clearInterval(this.staleCheckId); this.staleCheckId = null; }
     try { this.conn.off('data'); this.conn.off('close'); this.conn.off('error'); } catch { /* 죽은 conn */ }
     try { this.conn.close(); } catch { /* 이미 닫힘 */ }
-    return HostSession.adoptPeer(this.peer, roomId);
+    return HostSession.adoptPeer(this.peer, roomId, this.myPeerId);
   }
 
   /**

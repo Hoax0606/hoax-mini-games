@@ -24,7 +24,7 @@ import { icon } from '../../ui/icons';
 import { t } from '../../core/i18n';
 import {
   createInitialGame, decideTotalTurns, assignmentFor, bookForSeat,
-  type StoryDrawGame, type StoryBook, type StrokeData, type StrokePoint,
+  type StoryDrawGame, type StoryBook, type StoryCut, type StrokeData, type StrokePoint,
   type DrawTool, type ShapeKind,
 } from './rules';
 import {
@@ -91,12 +91,15 @@ class StoryDrawGameModule implements GameModule {
   // 호스트 전용 턴 집계
   private turnStartedAtHost = 0;
   private hostSubmitted = new Set<number>();
-  private hostPending = new Map<number, { drawerPeerId: string; drawerNickname: string; strokes: StrokeData[] }>();
+  private hostPending = new Map<number, StoryCut>();
   private lastSyncAt = 0;
 
   // 게스트 재동기
   private lastHelloAt = 0;
   private waitingSince = 0;
+
+  /** 관전자 — 이번 턴에 각자 그리고 있는 컷 (peerId → 그림) */
+  private specCuts = new Map<string, HTMLCanvasElement | null>();
 
   // 감상(reveal) — 로컬 인터랙티브 갤러리
   private revealBooks: StoryBook[] = [];
@@ -178,7 +181,8 @@ class StoryDrawGameModule implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost && this.game) {
-        this.ctx.sendToPeer(encodeSync(this.game), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSync({ ...this.game, turnStartedAt: this.turnStartedAtHost }), { target: hello.peerId });
+        for (const [book, cut] of this.hostPending) this.sendCutToSpectators(book, cut);
         // reveal 중 합류자에겐 슬라이드쇼 데이터도
         if (this.game.phase === 'reveal') {
           this.ctx.sendToPeer(encodeReveal(this.game.books), { target: hello.peerId });
@@ -221,6 +225,9 @@ class StoryDrawGameModule implements GameModule {
     const prog = decodeProgress(msg);
     if (prog) {
       if (this.isHost) this.hostRecord(prog.peerId, prog.turn, prog.strokes, false);
+      else if (this.isSpectator && this.game && prog.turn === this.localTurn) {
+        this.specCuts.set(prog.peerId, this.renderer.renderCut(prog.strokes));
+      }
       return;
     }
 
@@ -337,7 +344,9 @@ class StoryDrawGameModule implements GameModule {
       // 호스트만 정확한 제출 수 표시 (게스트는 숫자 없이 안내만)
       submittedCount: this.isHost ? this.hostSubmitted.size : undefined,
       totalPlayers: this.isHost ? this.game.seats.length : undefined,
-      spectator: this.isSpectator,
+      specCuts: this.isSpectator
+        ? this.game.seats.map((s) => ({ nickname: s.nickname, image: this.specCuts.get(s.peerId) ?? null }))
+        : undefined,
     };
   }
 
@@ -404,10 +413,23 @@ class StoryDrawGameModule implements GameModule {
     const n = this.game.seats.length;
     const book = bookForSeat(seat, this.game.turn, n);
     const drawer = this.game.seats[seat]!;
-    this.hostPending.set(book, { drawerPeerId: drawer.peerId, drawerNickname: drawer.nickname, strokes: strokes.slice() });
+    const cut = { drawerPeerId: drawer.peerId, drawerNickname: drawer.nickname, strokes: strokes.slice() };
+    this.hostPending.set(book, cut);
+    this.sendCutToSpectators(book, cut);
     if (final && !this.hostSubmitted.has(seat)) {
       this.hostSubmitted.add(seat);
       if (this.hostSubmitted.size >= n) this.finalizeTurnAsHost();
+    }
+  }
+
+  /** 그리는 중인 컷을 관전자에게만 보여준다 — 플레이어끼리는 감상 시간까지 비밀이다 */
+  private sendCutToSpectators(bookIndex: number, cut: StoryCut): void {
+    const msg = encodeProgress({
+      peerId: cut.drawerPeerId, nickname: cut.drawerNickname,
+      bookIndex, turn: this.game!.turn, strokes: cut.strokes,
+    });
+    for (const p of this.ctx.players) {
+      if (p.role === 'spectator') this.ctx.sendToPeer(msg, { target: p.peerId });
     }
   }
 
@@ -473,6 +495,7 @@ class StoryDrawGameModule implements GameModule {
     this.game.phase = 'drawing';
     this.game.durationMs = durationMs;
     this.localTurn = turn;
+    this.specCuts.clear();
     this.inited = true;
 
     const a = assignments.find((x) => x.seat === this.mySeat);
@@ -512,6 +535,7 @@ class StoryDrawGameModule implements GameModule {
     // drawing — 내 로컬 턴과 다르면(뒤처짐/합류) 이번 턴을 셋업. 같으면 내 진행 유지.
     if (this.localTurn !== game.turn || prevPhase !== 'drawing') {
       this.localTurn = game.turn;
+      this.specCuts.clear();
       if (this.mySeat >= 0) {
         const asg = assignmentFor(game, this.mySeat);
         this.myBookIndex = asg.bookIndex;
@@ -523,7 +547,7 @@ class StoryDrawGameModule implements GameModule {
       this.strokes = [];
       this.liveStroke = null;
       this.submitted = false;
-      this.turnLocalStart = performance.now();
+      this.turnLocalStart = game.turnStartedAt;
       this.refreshToolbar();
     } else {
       // 같은 턴 — 유령/제시어만 최신화(내 stroke 는 보존)

@@ -183,8 +183,10 @@ class DrawQuizGameModule implements GameModule {
     const sync = decodeSync(msg);
     if (sync) {
       if (!this.isHost) {
-        this.game = reviveGame(sync.game);
+        this.game = sync.game;
         this.strokes = sync.strokes;
+        // 정답 공개 중에 들어왔으면 currentWord 가 곧 정답이다
+        this.revealedWord = sync.game.phase === 'round_result' ? sync.game.currentWord : null;
         this.refreshUI();
       }
       return;
@@ -1002,7 +1004,7 @@ class DrawQuizGameModule implements GameModule {
         this.candidatesEl.style.display = 'flex';
         // 이미 떠 있으면 재생성 안 함 (직접입력 타이핑 중 값 유지)
         if (!this.candidatesEl.querySelector('.dq-choose-wrap')) {
-          // 중앙 카드: 제목 + 주어진 단어 1개(크게) + '또는' + 직접입력 + 자동시작 안내
+          // 중앙 카드: 제목 + 주어진 단어 3개 + '또는' + 직접입력 + 자동시작 안내
           const wrap = document.createElement('div');
           wrap.className = 'dq-choose-wrap';
 
@@ -1013,20 +1015,19 @@ class DrawQuizGameModule implements GameModule {
 
           const sub = document.createElement('div');
           sub.className = 'dq-choose-sub';
-          sub.textContent = t('이 단어로 그리거나, 직접 정해도 돼요');
+          sub.textContent = t('하나를 고르거나, 직접 정해도 돼요');
           wrap.appendChild(sub);
 
-          // 주어진 단어 1개 (택1) — 크게
-          const given = this.candidates[0];
-          if (given) {
+          // 주어진 단어 3개 중 택1
+          this.candidates.forEach((given, i) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'dq-candidate-btn dq-choose-word';
-            b.innerHTML = `${icon('dice', { size: 22, hue: '#9c7aeb' })}<span>${t(given.word)}</span>`;
+            b.textContent = t(given.word);
             b.title = t('주어진 단어로 그리기');
-            b.addEventListener('click', () => this.chooseGivenWord(0));
+            b.addEventListener('click', () => this.chooseGivenWord(i));
             wrap.appendChild(b);
-          }
+          });
 
           const divider = document.createElement('div');
           divider.className = 'dq-choose-divider';
@@ -1081,16 +1082,6 @@ function clampToDraw(x: number, y: number): StrokePoint {
   return {
     x: Math.max(0, Math.min(560, x)),
     y: Math.max(0, Math.min(400, y)),
-  };
-}
-
-/** sync 로 받은 game 의 usedWords/Set 복원 (JSON 직렬화로 객체가 됨) */
-function reviveGame(g: DrawQuizGame): DrawQuizGame {
-  const used = g.usedWords;
-  return {
-    ...g,
-    usedWords: used instanceof Set ? used : new Set(Array.isArray(used) ? used : []),
-    correctThisRound: Array.isArray(g.correctThisRound) ? g.correctThisRound : [],
   };
 }
 

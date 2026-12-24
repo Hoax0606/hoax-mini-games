@@ -104,7 +104,11 @@ class OneCardGame implements GameModule {
     if (this.isHost) {
       const hello = decodeHello(msg);
       if (hello) {
-        this.ctx.sendToPeer(encodeSync(this.buildPublic()), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSync({
+          ...this.buildPublic(),
+          turnRemainMs: Math.max(0, TURN_TIME_MS - (performance.now() - this.turnStartedAt)),
+        }), { target: hello.peerId });
+        this.sendHandsToSpectators(); // 다음 카드가 나올 때까지 기다리면 그동안 손패가 비어 보인다
         const hand = this.hands.get(hello.peerId);
         if (hand) this.ctx.sendToPeer(encodeHand(hand), { target: hello.peerId });
         return;
@@ -193,7 +197,7 @@ class OneCardGame implements GameModule {
     // 정지 중엔 표시 시각을 pauseStart 로 얼려 타이머 표시가 안 흐르게(모달 뒤 타이머 진행 방지)
     const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
     // 표시용 턴 카운트다운 — currentTurn 바뀌면 로컬 시계로 리셋(cross-clock 회피)
-    if (this.pub.currentTurn !== this.dispTurn) { this.dispTurn = this.pub.currentTurn; this.dispTurnStart = renderNow; }
+    if (this.pub.currentTurn !== this.dispTurn) { this.dispTurn = this.pub.currentTurn; this.dispTurnStart = renderNow - (this.pub.turnMs - (this.pub.turnRemainMs ?? this.pub.turnMs)); }
     const turnRemainMs = this.pub.phase === 'playing' ? Math.max(0, this.pub.turnMs - (renderNow - this.dispTurnStart)) : 0;
     const rs: RenderState = {
       pub: this.pub,
@@ -491,7 +495,13 @@ class OneCardGame implements GameModule {
       if (pid === this.myPeerId) this.myHand = hand;
       else this.ctx.sendToPeer(encodeHand(hand), { target: pid });
     }
-    // 관전자는 신 시점 — 전원 손패를 보낸다
+    this.sendHandsToSpectators();
+    if (this.phase === 'playing') sound.play('pop');
+    if (this.phase === 'ended') this.finishAsHost();
+  }
+
+  /** 관전자는 신 시점 — 전원 손패를 보낸다 */
+  private sendHandsToSpectators(): void {
     const specs = this.ctx.players.filter((p) => p.role === 'spectator');
     if (specs.length > 0) {
       const all = this.order.map((pid) => ({
@@ -502,8 +512,6 @@ class OneCardGame implements GameModule {
       if (this.isSpectator) this.specHands = all;
       for (const sp of specs) this.ctx.sendToPeer(encodeHands(all), { target: sp.peerId });
     }
-    if (this.phase === 'playing') sound.play('pop');
-    if (this.phase === 'ended') this.finishAsHost();
   }
 
   private finishAsHost(): void {

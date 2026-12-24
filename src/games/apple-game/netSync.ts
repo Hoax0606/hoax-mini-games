@@ -38,15 +38,16 @@ export function decodeHello(msg: GameMessage): { peerId: string } | null {
 // 시드
 // ============================================
 
-export function encodeSeed(seed: number): GameMessage {
-  return { type: T_SEED, payload: { seed } };
+/** elapsedMs = 호스트 기준 지금까지 흐른 시간. 늦게 들어온 관전자의 타이머를 맞춘다 */
+export function encodeSeed(seed: number, elapsedMs: number): GameMessage {
+  return { type: T_SEED, payload: { seed, elapsedMs } };
 }
 
-export function decodeSeed(msg: GameMessage): { seed: number } | null {
+export function decodeSeed(msg: GameMessage): { seed: number; elapsedMs: number } | null {
   if (msg.type !== T_SEED) return null;
-  const p = msg.payload as { seed?: unknown } | null;
+  const p = msg.payload as { seed?: unknown; elapsedMs?: unknown } | null;
   if (!p || typeof p.seed !== 'number') return null;
-  return { seed: p.seed >>> 0 };
+  return { seed: p.seed >>> 0, elapsedMs: typeof p.elapsedMs === 'number' ? p.elapsedMs : 0 };
 }
 
 // ============================================

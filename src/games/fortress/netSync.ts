@@ -39,6 +39,8 @@ export function decodeHello(msg: GameMessage): { peerId: string } | null {
 export interface SyncPayload {
   game: FortressGame;
   craters: Crater[];
+  /** 도중 합류자에게 보낼 때만 담는, 이번 차례가 흐른 시간(ms) */
+  turnElapsedMs?: number;
 }
 export function encodeSync(p: SyncPayload): GameMessage {
   return { type: T_SYNC, payload: p };
@@ -50,7 +52,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
   const game = p.game as FortressGame;
   // wind 이 혹시 숫자로 안 오면 0 으로 방어 (decodeImpact 의 nextWind 처리와 동일). undefined 면 게스트 HUD 에서 바람이 안 그려짐.
   if (typeof game.wind !== 'number' || !Number.isFinite(game.wind)) game.wind = 0;
-  return { game, craters: p.craters as Crater[] };
+  return { game, craters: p.craters as Crater[], turnElapsedMs: p.turnElapsedMs };
 }
 
 // --- fire (발사 파라미터) ---

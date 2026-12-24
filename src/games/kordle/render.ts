@@ -204,7 +204,7 @@ export class KordleRenderer {
     // --- 키보드 ---
     // 맞힐 일이 없는 사람에겐 키보드를 안 보여준다 — 눌러도 아무 일도 안 일어나는데
     // 그대로 떠 있어서 "내가 뭐가 할 수 있나" 가 헷갈리게 했다. 출제 중엔 필요하니 그때만 보인다.
-    const hideKb = (pub.phase !== 'setword' && watching) || pub.phase === 'reveal' || pub.phase === 'ended';
+    const hideKb = s.isSpectator || (pub.phase !== 'setword' && watching) || pub.phase === 'reveal' || pub.phase === 'ended';
     // hidden 속성은 .kd-kb 의 display:flex 에 짐룡다 — style 로 직접 끊는다
     this.kbEl.style.display = hideKb ? 'none' : '';
     const kbState = this.keyboardState(s.myGuesses, marks);

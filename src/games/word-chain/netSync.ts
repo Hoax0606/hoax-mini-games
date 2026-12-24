@@ -46,13 +46,15 @@ export function decodeHello(msg: GameMessage): { peerId: string } | null {
 export function encodeSync(game: WordChainGame): GameMessage {
   // Set 은 JSON 직렬화 시 사라지므로 usedWords 는 배열로 변환해 전송 후 수신 측에서 복원
   const serializable = { ...game, usedWords: [...game.usedWords] };
-  return { type: T_SYNC, payload: serializable };
+  // 시계 원점(performance.now)이 PC 마다 달라서, 시각 대신 "흐른 시간"을 보내고 받는 쪽 시계로 되돌린다
+  const elapsedMs = performance.now() - game.turnStartedAt;
+  return { type: T_SYNC, payload: { ...serializable, elapsedMs } };
 }
 export function decodeSync(msg: GameMessage): WordChainGame | null {
   if (msg.type !== T_SYNC) return null;
-  const p = msg.payload as (Omit<WordChainGame, 'usedWords'> & { usedWords?: string[] }) | null;
+  const p = msg.payload as (Omit<WordChainGame, 'usedWords'> & { usedWords?: string[]; elapsedMs?: number }) | null;
   if (!p) return null;
-  return { ...p, usedWords: new Set(p.usedWords ?? []) };
+  return { ...p, usedWords: new Set(p.usedWords ?? []), turnStartedAt: performance.now() - (p.elapsedMs ?? 0) };
 }
 
 // --- submit (게스트 → 호스트) ---

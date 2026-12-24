@@ -711,6 +711,8 @@ export class BlueMarbleRenderer {
 
   private renderHeld(state: BMState, myPeerId: string): void {
     const el = this.root.querySelector<HTMLElement>('#bm-held')!;
+    // 관전자에겐 "내 카드"가 없다
+    if (this.spec) { el.parentElement!.style.display = 'none'; return; }
     const cards = state.held[myPeerId] ?? [];
     if (!cards.length) { el.innerHTML = `<div class="bm-empty">${t('보관한 카드가 없어요')}</div>`; return; }
     const inDesert = (state.players[myPeerId]?.desertLeft ?? 0) > 0;

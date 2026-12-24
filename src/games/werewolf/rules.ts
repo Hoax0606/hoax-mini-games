@@ -74,6 +74,8 @@ export interface RevealData {
  * ww:role / ww:nightInfo 로 각 peer 에게만 따로 보낸다.
  */
 export interface PublicState {
+  /** 도중 합류자에게 보낼 때만 담는 이번 페이즈 남은 시간(ms). 없으면 제한시간 전체로 센다 */
+  remainMs?: number;
   phase: Phase;
   /** 좌석 순서 (호스트 먼저) */
   players: WwPlayer[];

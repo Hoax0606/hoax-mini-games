@@ -56,8 +56,8 @@ export interface RenderState {
   submitted?: boolean;
   submittedCount?: number;
   totalPlayers?: number;
-  /** 관전자 — 그리지 않고 대기 */
-  spectator?: boolean;
+  /** 관전자에게 보여줄, 각자 그리는 중인 컷 */
+  specCuts?: { nickname: string; image: HTMLCanvasElement | null }[];
   /** 아직 호스트 상태를 못 받은 연결 중 */
   connecting?: boolean;
 }
@@ -183,7 +183,39 @@ export class StoryDrawRenderer {
     ctx.lineWidth = 2;
     ctx.strokeRect(1, 1, CANVAS_W - 2, CANVAS_H - 2);
 
-    if (state.submitted) this.drawWaitingOverlay(state);
+    if (state.specCuts) this.drawSpectatorGrid(state.specCuts);
+    else if (state.submitted) this.drawWaitingOverlay(state);
+  }
+
+  /** 관전자 화면 — 모두의 그림을 격자로 나란히 */
+  private drawSpectatorGrid(cuts: NonNullable<RenderState['specCuts']>): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    const cols = Math.ceil(Math.sqrt(cuts.length));
+    const rows = Math.ceil(cuts.length / cols);
+    const gap = 10;
+    const label = 20;
+    const cellW = (CANVAS_W - gap * (cols + 1)) / cols;
+    const cellH = (CANVAS_H - gap * (rows + 1)) / rows;
+    const k = Math.min(cellW / CANVAS_W, (cellH - label) / CANVAS_H);
+    const w = CANVAS_W * k;
+    const h = CANVAS_H * k;
+    cuts.forEach((cut, i) => {
+      const x = gap + (i % cols) * (cellW + gap) + (cellW - w) / 2;
+      const y = gap + Math.floor(i / cols) * (cellH + gap) + (cellH - label - h) / 2;
+      ctx.fillStyle = COLORS.paper;
+      ctx.fillRect(x, y, w, h);
+      if (cut.image) ctx.drawImage(cut.image, x, y, w, h);
+      ctx.strokeStyle = COLORS.paperBorder;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = COLORS.textMuted;
+      ctx.font = `700 13px ${FONT}`;
+      ctx.fillText(cut.nickname, x + w / 2, y + h + label / 2 + 1);
+    });
   }
 
   private drawWaitingOverlay(state: RenderState): void {
@@ -194,14 +226,14 @@ export class StoryDrawRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = COLORS.accent;
     ctx.font = `700 28px ${FONT}`;
-    ctx.fillText(state.spectator ? t('관전 중') : t('제출 완료!'), CANVAS_W / 2, CANVAS_H / 2 - 16);
+    ctx.fillText(t('제출 완료!'), CANVAS_W / 2, CANVAS_H / 2 - 16);
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = `500 16px ${FONT}`;
     // 제출 수는 호스트만 정확히 알아서 그때만 (게스트는 숫자 없이 안내만)
     const countTxt = state.totalPlayers
       ? `  (${state.submittedCount ?? 0}/${state.totalPlayers})`
       : '';
-    const base = state.spectator ? t('모두 그리는 중이에요') : t('다른 친구들을 기다리는 중');
+    const base = t('다른 친구들을 기다리는 중');
     ctx.fillText(base + countTxt, CANVAS_W / 2, CANVAS_H / 2 + 18);
   }
 
@@ -217,22 +249,27 @@ export class StoryDrawRenderer {
    * (호출부에서 컷당 결과를 캐시하므로 매 프레임 재생성 안 함.)
    */
   renderThumbnail(strokes: StrokeData[]): string {
+    return this.renderCut(strokes)?.toDataURL() ?? '';
+  }
+
+  /** renderThumbnail 의 본체 — 관전 화면은 이미지 변환 없이 캔버스를 그대로 쓴다 */
+  renderCut(strokes: StrokeData[]): HTMLCanvasElement | null {
     // 1) 투명 레이어에 stroke 누적 (지우개가 이전 stroke 를 진짜로 지우도록)
     const layer = document.createElement('canvas');
     layer.width = CANVAS_W; layer.height = CANVAS_H;
     const lc = layer.getContext('2d');
-    if (!lc) return '';
+    if (!lc) return null;
     for (const s of strokes) this.commitStroke(lc, s);
 
     // 2) 흰 종이 위에 레이어를 얹어 평탄화
     const out = document.createElement('canvas');
     out.width = CANVAS_W; out.height = CANVAS_H;
     const oc = out.getContext('2d');
-    if (!oc) return '';
+    if (!oc) return null;
     oc.fillStyle = COLORS.paper;
     oc.fillRect(0, 0, CANVAS_W, CANVAS_H);
     oc.drawImage(layer, 0, 0);
-    return out.toDataURL();
+    return out;
   }
 
   private drawPaperBorder(): void {

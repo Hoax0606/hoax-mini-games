@@ -266,7 +266,7 @@ class AvalonModule implements GameModule {
           : s.phase === 'vote' ? VOTE_MS
           : s.phase === 'quest' ? QUEST_MS
           : s.phase === 'assassin' ? ASSASSIN_MS : 0;
-        this.displayDeadline = dur > 0 ? now + dur : 0;
+        this.displayDeadline = dur > 0 ? now + (s.remainMs ?? dur) : 0;
       }
       const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
       const remainMs = this.displayDeadline > 0 ? Math.max(0, this.displayDeadline - renderNow) : 0;
@@ -718,7 +718,7 @@ class AvalonModule implements GameModule {
   // 헬퍼
   // ============================================
   private sendStateTo(peerId: string): void {
-    this.ctx.sendToPeer(encodeSync(this.state), { target: peerId });
+    this.ctx.sendToPeer(encodeSync({ ...this.state, remainMs: Math.max(0, this.phaseDeadline - performance.now()) }), { target: peerId });
     if (this.roles[peerId]) this.ctx.sendToPeer(encodeRole(this.roles[peerId]!), { target: peerId });
     if (this.knowledgeMap[peerId]) this.ctx.sendToPeer(encodeInfo(this.knowledgeMap[peerId]!), { target: peerId });
   }

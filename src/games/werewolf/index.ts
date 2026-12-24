@@ -259,7 +259,7 @@ class WerewolfModule implements GameModule {
     if (phaseKey !== this.lastPhaseKey) {
       this.lastPhaseKey = phaseKey;
       const dur = this.state?.phase === 'day' ? this.dayMs : this.state?.phase === 'vote' ? VOTE_MS : 0;
-      this.displayDeadline = dur > 0 ? now + dur : 0;
+      this.displayDeadline = dur > 0 ? now + (this.state?.remainMs ?? dur) : 0;
     }
     const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
     const remainMs = this.displayDeadline > 0 ? Math.max(0, this.displayDeadline - renderNow) : 0;
@@ -871,7 +871,7 @@ class WerewolfModule implements GameModule {
 
   /** 합류/재요청한 peer 에게 현재 상태 + 역할 + 밤 메모 재전송 */
   private sendStateTo(peerId: string): void {
-    this.ctx.sendToPeer(encodeSync(this.state), { target: peerId });
+    this.ctx.sendToPeer(encodeSync({ ...this.state, remainMs: Math.max(0, this.phaseDeadline - performance.now()) }), { target: peerId });
     if (this.deal && this.deal.origRole[peerId]) {
       this.ctx.sendToPeer(encodeRole(this.deal.origRole[peerId]!), { target: peerId });
     }

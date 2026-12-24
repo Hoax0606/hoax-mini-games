@@ -55,6 +55,8 @@ const GAME_DURATION_MS = 120_000;
 
 /** 호스트가 seed 를 재송신하는 주기 (ms) — 늦게 들어온 관전자가 보드를 볼 수 있도록 */
 const SEED_REBROADCAST_MS = 5_000;
+/** 관전자에게 점수를 보내는 간격 */
+const LIVE_SCORE_MS = 1000;
 
 /** 타이머 만료 후 호스트가 게스트들 최종 점수 받기까지 기다리는 grace period (ms) */
 const FINISH_GRACE_MS = 1_000;
@@ -100,6 +102,8 @@ class AppleGame implements GameModule {
   private isSpectator = false;
 
   private myScore = 0;
+  /** 관전자에게 점수를 마지막으로 보낸 시각 */
+  private lastLiveAt = 0;
 
   /** 나 제외한 플레이어들의 최신 점수 — 랭킹 패널 & 호스트 finishGame 용 */
   private otherScores = new Map<string, { peerId: string; nickname: string; score: number }>();
@@ -188,7 +192,7 @@ class AppleGame implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost && this.boardReady) {
-        this.ctx.sendToPeer(encodeSeed(this.seed), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSeed(this.seed, performance.now() - this.startedAt), { target: hello.peerId });
       }
       return;
     }
@@ -203,6 +207,7 @@ class AppleGame implements GameModule {
           this.board = createBoard(seed.seed);
         }
         this.boardReady = true;
+        this.startedAt = performance.now() - seed.elapsedMs;
       }
       return;
     }
@@ -290,8 +295,16 @@ class AppleGame implements GameModule {
     if (!this.gameFinished) {
       // 호스트: seed 주기적 재송신 (늦게 들어온 관전자용)
       if (this.isHost && now - this.lastSeedBroadcast >= SEED_REBROADCAST_MS) {
-        this.ctx.sendToPeer(encodeSeed(this.seed));
+        this.ctx.sendToPeer(encodeSeed(this.seed, elapsed));
         this.lastSeedBroadcast = now;
+      }
+
+      // 관전자에게만 1초마다 점수를 보낸다 — 플레이어끼리는 끝날 때까지 비밀이다.
+      if (!this.isSpectator && now - this.lastLiveAt >= LIVE_SCORE_MS) {
+        this.lastLiveAt = now;
+        for (const p of this.ctx.players) {
+          if (p.role === 'spectator') this.ctx.sendToPeer(encodeScore(this.myPeerId, this.myScore), { target: p.peerId });
+        }
       }
 
       // 타이머 만료 — 게임 중엔 점수 공유 X. 만료 시점에만 "최종 점수" 를 한 번 송신.

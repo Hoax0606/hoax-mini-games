@@ -57,13 +57,18 @@ export interface SyncPayload {
   strokes: StrokeData[];
 }
 export function encodeSync(p: SyncPayload): GameMessage {
-  return { type: T_SYNC, payload: p };
+  // usedWords 는 Set 이라 PeerJS 가 직렬화하다 예외를 던진다 — 그 바람에 sync 가 통째로 안 나가서
+  // 도중에 들어온 관전자가 "단어를 고르고 있어요" 에서 영영 멈춰 있었다. 호스트만 쓰는 값이라 뺀다.
+  // 시계 원점(performance.now)이 PC 마다 달라서, 시각 대신 "흐른 시간"을 보내고 받는 쪽 시계로 되돌린다.
+  const elapsedMs = performance.now() - p.game.turnStartedAt;
+  return { type: T_SYNC, payload: { ...p, game: { ...p.game, usedWords: [] }, elapsedMs } };
 }
 export function decodeSync(msg: GameMessage): SyncPayload | null {
   if (msg.type !== T_SYNC) return null;
-  const p = msg.payload as Partial<SyncPayload> | null;
+  const p = msg.payload as (Partial<SyncPayload> & { elapsedMs?: number }) | null;
   if (!p || !p.game || !Array.isArray(p.strokes)) return null;
-  return { game: p.game as DrawQuizGame, strokes: p.strokes as StrokeData[] };
+  const turnStartedAt = performance.now() - (p.elapsedMs ?? 0);
+  return { game: { ...p.game, usedWords: new Set(), turnStartedAt }, strokes: p.strokes };
 }
 
 // --- round_start (호스트 → 전체): 새 라운드 ---

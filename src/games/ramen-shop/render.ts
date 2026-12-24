@@ -214,7 +214,7 @@ export class RamenRenderer {
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, this.offX * dpr, this.offY * dpr);
 
     this.drawBackground(ctx);
-    this.drawSeats(ctx, state);
+    if (!state.isSpectator) this.drawSeats(ctx, state); // 관전자는 제 가게가 없다
     if (!state.isSpectator) {
       for (let i = 0; i < state.pots.length; i++) this.drawPot(ctx, state, i);
       this.drawToppingTiles(ctx, state);
@@ -478,19 +478,22 @@ export class RamenRenderer {
       ? `💰 ${state.earnings.toLocaleString()} / ${state.targetMoney.toLocaleString()}`
       : `💰 ${t('{0}원', state.earnings.toLocaleString())}`;
 
-    ctx.font = `900 19px ${FONT}`;
-    const cardW = Math.max(176, ctx.measureText(moneyText).width + 26);
-    const cardH = 34;
-    this.roundRect(ctx, 12, 8, cardW, cardH, 12);
-    ctx.fillStyle = C.hudCard;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = C.hudBorder;
-    ctx.stroke();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = C.money;
-    ctx.fillText(moneyText, 25, 8 + cardH / 2);
+    // 관전자는 제 매출이 없다 — 가운데 순위판이 대신한다
+    if (!state.isSpectator) {
+      ctx.font = `900 19px ${FONT}`;
+      const cardW = Math.max(176, ctx.measureText(moneyText).width + 26);
+      const cardH = 34;
+      this.roundRect(ctx, 12, 8, cardW, cardH, 12);
+      ctx.fillStyle = C.hudCard;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = C.hudBorder;
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = C.money;
+      ctx.fillText(moneyText, 25, 8 + cardH / 2);
+    }
 
     // 중앙 안내 한 줄 — 양옆 HUD 사이 빈 자리. 손님 말풍선(y 47~)보다 위라 안 겹친다.
     if (state.hint && !state.isSpectator) {
@@ -509,7 +512,9 @@ export class RamenRenderer {
     let label: string;
     let hot: boolean;
     if (goalMode) {
-      ratio = Math.min(1, state.earnings / state.targetMoney);
+      // 관전자에겐 1등의 달성률
+      const best = state.isSpectator ? Math.max(0, ...(state.board ?? []).map((r) => r.score)) : state.earnings;
+      ratio = Math.min(1, best / state.targetMoney);
       label = `${Math.floor(ratio * 100)}%`;
       hot = false;
     } else {

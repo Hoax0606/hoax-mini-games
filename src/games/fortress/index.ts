@@ -267,7 +267,9 @@ class FortressGameModule implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost) {
-        this.ctx.sendToPeer(encodeSync({ game: this.game, craters: this.craters }), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSync({
+          game: this.game, craters: this.craters, turnElapsedMs: performance.now() - this.turnStartedAt,
+        }), { target: hello.peerId });
       }
       return;
     }
@@ -310,7 +312,7 @@ class FortressGameModule implements GameModule {
         // 발사 중이 아니면 잔여 shell 정리(착탄 유실 복구). 발사 중이면 진행 애니 유지.
         if (this.game.phase !== 'firing') this.shells = [];
         this.ready = true;
-        if (!wasReady || prevPhase !== this.game.phase) this.turnStartedAt = performance.now();
+        if (!wasReady || prevPhase !== this.game.phase) this.turnStartedAt = performance.now() - (sync.turnElapsedMs ?? 0);
         this.firingStartedAt = this.game.phase === 'firing' ? performance.now() : 0;
         if (this.weaponBar) this.buildWeaponButtons();
       }

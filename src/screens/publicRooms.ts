@@ -93,19 +93,19 @@ function renderList(listEl: HTMLDivElement, rooms: PublicRoomEntry[]): void {
       const lockBadge = r.isPrivate
         ? `<span class="public-room-badge is-locked">${icon('lock', { size: 14 })} ${t('비공개')}</span>`
         : '';
-      // 정원(활성+대기) 초과면 게임 중이든 대기든 못 들어감 → 흐림+비활성.
-      //   (게임 중 방도 관전/대기 자리가 정원에 포함되어 꽉 차면 입장 불가)
-      const blocked = isFull;
+      // 자리가 꽉 찼거나 게임 중이어도 막지 않는다 — 들어가면 관전이다.
+      // (예전엔 꽉 찬 방 카드를 비활성으로 둬서 4인 블루마블 같은 방은 구경할 길이 없었다)
+      const watchOnly = isFull || inGame;
       return `
-        <button class="public-room-card${blocked ? ' is-full' : ''}"
+        <button class="public-room-card"
                 data-room-id="${escapeAttr(r.roomId)}"
-                data-private="${r.isPrivate ? '1' : '0'}"
-                ${blocked ? 'disabled' : ''}>
+                data-private="${r.isPrivate ? '1' : '0'}">
           <div class="public-room-game-name">${escapeHtml(t(r.gameName))}</div>
           <div class="public-room-meta-row">
             <span class="public-room-host">${escapeHtml(r.hostNickname)}</span>
             <span class="public-room-dot">·</span>
             <span class="public-room-count">${t('{0} / {1}명', r.playerCount, r.maxPlayers)}</span>
+            ${watchOnly ? `<span class="public-room-dot">·</span><span>${t('관전으로 입장')}</span>` : ''}
           </div>
           <div class="public-room-bottom-row">
             ${statusBadge}

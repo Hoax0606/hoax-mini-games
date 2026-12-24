@@ -341,6 +341,8 @@ export interface RevealData {
  * 전원이 공유하는 공개 상태. 비밀(내 역할/밤 지식/누가 무슨 카드 냈는지)은 여기 없다.
  */
 export interface PublicState {
+  /** 도중 합류자에게 보낼 때만 담는 이번 페이즈 남은 시간(ms). 없으면 제한시간 전체로 센다 */
+  remainMs?: number;
   phase: Phase;
   /** 좌석 순서 (호스트 먼저) */
   players: AvPlayer[];

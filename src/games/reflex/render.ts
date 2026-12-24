@@ -100,6 +100,7 @@ export interface RenderState {
   myAvgMs: number;        // 진행 중 평균
   myFoulCount: number;
   opponents: OpponentState[];
+  isSpectator: boolean;
 }
 
 export interface ReflexRendererArgs {
@@ -147,6 +148,12 @@ export class ReflexRenderer {
     // 균일 스케일+레터박스 (비율 유지 → 안 찌부러짐)
     fitContain(ctx, this.canvas, CANVAS_W, CANVAS_H, COLORS.bg);
 
+    // 관전자는 누를 버튼도 내 라운드도 없다 — 플레이어 카드만 크게 보여준다
+    if (state.isSpectator) {
+      this.drawSpectator(state.opponents, now);
+      return;
+    }
+
     // 상단 상태 바: 라운드 + 내 평균
     this.drawStatusBar(state);
 
@@ -157,6 +164,26 @@ export class ReflexRenderer {
 
     // 상대 미니뷰 (하단)
     this.drawOpponents(state.opponents, now);
+  }
+
+  private drawSpectator(players: OpponentState[], now: number): void {
+    const ctx = this.ctx;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = COLORS.textMain;
+    ctx.font = `900 24px ${FONT}`;
+    ctx.fillText(t('관전 중'), CANVAS_W / 2, 96);
+    ctx.fillStyle = COLORS.textMuted;
+    ctx.font = `700 13px ${FONT}`;
+    ctx.fillText(t('각자 5라운드씩 겨루고 있어요'), CANVAS_W / 2, 126);
+    // 카드 줄은 원래 화면 맨 아래(중심 y=355)에 그려진다 — 가운데로 옮기고, 적을 땐 키운다
+    const s = players.length <= 3 ? 1.5 : 1;
+    ctx.save();
+    ctx.translate(CANVAS_W / 2, 225);
+    ctx.scale(s, s);
+    ctx.translate(-CANVAS_W / 2, -355);
+    this.drawOpponents(players, now);
+    ctx.restore();
   }
 
   /** 프로스티드 필/카드 (반투명 흰색 + 소프트 섀도 + 라운드) */

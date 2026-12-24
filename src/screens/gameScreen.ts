@@ -3,7 +3,7 @@ import { router } from '../core/screen';
 import type { HostSession, GuestSession, JoinRequest, JoinDecision, ConnKind } from '../core/peer';
 import { getGameById, MAX_SPECTATORS } from '../games/registry';
 import { updatePublicRoom, unpublishRoom } from '../core/roomDirectory';
-import type { GameContext, GameModule, Player, RoomState, SpectatorLine } from '../games/types';
+import type { GameContext, GameModule, GameResult, Player, RoomState, SpectatorLine } from '../games/types';
 import { createMenuScreen } from './menu';
 import { createResultScreenAsHostScreen, createResultScreenAsGuestScreen } from './resultScreen';
 import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptHostMigration } from './waitingRoom';
@@ -584,6 +584,9 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
   const activePlayers: Player[] = roomState.players.filter((p) => p.role !== 'spectator');
   const spectators: Player[] = roomState.players.filter((p) => p.role === 'spectator');
 
+  /** 끝난 판의 결과. 결과 화면으로 넘어가기 직전(0.9초)에 들어온 관전자에게도 보내준다 */
+  let endedResult: GameResult | null = null;
+
   /** 현재 방 상태 스냅샷 — 관전자에게 join_accepted 보낼 때 + player_joined broadcast 시 사용 */
   const snapshotRoomState = (): RoomState => ({
     ...roomState,
@@ -682,6 +685,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           // 기존 플레이어들은 각 게임의 내부 메시지(bt:end / ah:end)로 이미 이동 경로가 있으므로
           // game_end 를 추가로 받아도 게스트 쪽에서 isSpectator 체크 후 무시한다.
           host.send({ type: 'game_end', result });
+          endedResult = result;
 
           // GOAL! 이펙트를 잠깐 여운으로 보여준 뒤 결과 화면 전환
           // (loop는 계속 돌고 파티클이 자연스럽게 fade-out 하므로 정지 느낌 없음)
@@ -856,6 +860,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
         };
         spectators.push(newSpec);
         syncCtxPlayers(); // 이걸 빼먹으면 관전자에게 보내는 게임이 이 사람을 못 찾는다
+        if (endedResult) host.sendTo(peerId, { type: 'game_end', result: endedResult });
         // 도중 들어온 관전자도 비밀을 봐야 한다 (역할·제시어는 판에 안 그려져 있음)
         if (lastSpecLines.length > 0) {
           host.sendTo(newSpec.peerId, {
@@ -866,7 +871,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           });
         }
         // 기존 피어들(플레이어+기존 관전자)에게 새 관전자 알림. 게스트 gameScreen에서 이 메시지는
-        // 로그/토스트 용도 (게스트 쪽 ctx.players 는 그대로 — 쓰는 데가 호스트뿐이다).
+        // ctx.players 에 추가하는 용도.
         host.send({ type: 'player_joined', player: newSpec });
         publishCount(); // 공개방 인원수(대기 포함) 갱신
       };
@@ -1264,11 +1269,19 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           }
           return;
         }
+        // 도중에 들어온 관전자를 명단에 넣는다. 각자 제 판을 푸는 게임(사과/라면)은
+        // 게스트가 관전자에게 점수를 보내는데, 명단에 없으면 관전 화면이 계속 0점이다.
+        if (msg.type === 'player_joined') {
+          if (!roomState.players.some((p) => p.peerId === msg.player.peerId)) roomState.players.push(msg.player);
+          return;
+        }
         // 다른 플레이어 이탈 — 호스트가 "남기고 계속"으로 판단해 broadcast 한 것.
         //   로컬시뮬 게임(테트리스/사과 등)은 게스트도 나간 사람을 자기 상태에서 정리해야
         //   상대 미니뷰/집계가 유령으로 남지 않는다. 호스트-authoritative 게임 모듈은
         //   onPeerLeft 안에서 !isHost 가드로 no-op 하므로 무해하다.
         if (msg.type === 'player_left') {
+          const at = roomState.players.findIndex((p) => p.peerId === msg.peerId && p.role === 'spectator');
+          if (at >= 0) roomState.players.splice(at, 1);
           if (gameStarted && gameModule) gameModule.onPeerLeft?.(msg.peerId);
           return;
         }

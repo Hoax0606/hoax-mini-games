@@ -653,6 +653,12 @@ export function createWaitingRoomAsHostScreen(args: WaitingRoomAsHostArgs): Scre
         // 관전자가 자리를 비우면 그만큼 더 받을 수 있게 정원도 다시 계산한다.
         if (msg.type === 'spectate') {
           const g = guestPlayers.find((p) => p.peerId === fromPeerId);
+          // 자리가 없으면 앉히지 않는다 — 4인 게임에 5명이 앉은 채로 시작될 수 있었다.
+          // 누른 쪽은 화면을 먼저 바꿔놨으니 지금 상태를 돌려줘 되돌린다.
+          if (g && !msg.spectate && seatedGuests() >= maxPlayers() - 1) {
+            host.sendTo(fromPeerId, { type: 'room_state', roomState: snapshotRoomState() });
+            return;
+          }
           if (g) {
             g.role = msg.spectate ? 'spectator' : 'player';
             if (msg.spectate) g.ready = false;
@@ -1050,6 +1056,10 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
 
       spectateBtn.addEventListener('click', () => {
         const next = !amISpectator();
+        if (!next && roomState.players.filter((p) => p.role !== 'spectator').length >= guestMaxPlayers()) {
+          showToast(t('자리가 꽉 찼어요 · 자리가 나면 참가할 수 있어요'), { kind: 'warn' });
+          return;
+        }
         const mine = roomState.players.find((p) => p.peerId === myPeerId);
         if (mine) {
           mine.role = next ? 'spectator' : 'player';
@@ -1109,6 +1119,11 @@ export function createWaitingRoomAsGuestScreen(args: WaitingRoomAsGuestArgs): Sc
             router.replace(() => createGameScreenAsGuestScreen({ guest, roomState: rs }));
             break;
           }
+          // 방장이 결과 화면일 때 들어와 여기서 먼저 기다리던 경우 — 방장이 대기실로 왔다
+          case 'return_to_lobby':
+            roomState = msg.roomState;
+            refreshSoon();
+            break;
           case 'kicked':
             // 방장이 내보냄 — onDisconnect 의 "방장이 나갔어요" 와 구분하기 위해 플래그.
             wasKicked = true;

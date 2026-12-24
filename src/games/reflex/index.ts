@@ -28,6 +28,8 @@ import {
   encodePlayerDone, decodePlayerDone,
   encodePhase, decodePhase,
   encodeEnd, decodeEnd,
+  encodeHello, decodeHello,
+  encodeSync, decodeSync,
 } from './netSync';
 
 const TOTAL_ROUNDS = 5;
@@ -116,6 +118,8 @@ class ReflexGame implements GameModule {
 
     if (!this.isSpectator) {
       ctx.canvas.addEventListener('click', this.onCanvasClick);
+    } else {
+      this.ctx.sendToPeer(encodeHello(this.myPeerId));
     }
 
     sound.startBgm('reflex');
@@ -125,6 +129,28 @@ class ReflexGame implements GameModule {
 
   onPeerMessage(msg: GameMessage): void {
     if (this.destroyed) return;
+
+    const hello = decodeHello(msg);
+    if (hello) {
+      if (this.isHost) {
+        const me: OpponentState = {
+          peerId: this.myPeerId,
+          nickname: this.ctx.myNickname,
+          roundsDone: this.roundResults.length + this.foulCount,
+          avgMs: this.computeMyAvg(),
+          foulCount: this.foulCount,
+          finished: this.phase.kind === 'done',
+          phase: this.phase.kind,
+        };
+        this.ctx.sendToPeer(encodeSync([me, ...this.opponents.values()]), { target: hello.peerId });
+      }
+      return;
+    }
+    const sync = decodeSync(msg);
+    if (sync) {
+      for (const p of sync) if (this.opponents.has(p.peerId)) this.opponents.set(p.peerId, p);
+      return;
+    }
 
     const rd = decodeRoundDone(msg);
     if (rd) {
@@ -256,6 +282,7 @@ class ReflexGame implements GameModule {
       myAvgMs,
       myFoulCount: this.foulCount,
       opponents: [...this.opponents.values()],
+      isSpectator: this.isSpectator,
     });
   };
 

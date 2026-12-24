@@ -40,6 +40,8 @@ export interface OneCardPublic {
   pendingKind: 'draw2' | 'wild4' | null;
   /** 턴 제한시간(ms). 각 클라는 currentTurn 바뀔 때 로컬 시계로 카운트다운 */
   turnMs: number;
+  /** 도중 합류자에게 보낼 때만 담는 이번 차례 남은 시간(ms) */
+  turnRemainMs?: number;
   /** 최근 행동 안내 문구 (UI 토스트) */
   lastAction: Phrase;
 }

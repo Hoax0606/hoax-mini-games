@@ -128,7 +128,7 @@ class LiarGameModule implements GameModule {
       if (this.isHost) {
         // 합류자에게 현재 공개 상태 전송. 역할/제시어는 "플레이어"에게만
         // (관전자에게 보내면 제시어가 새므로 금지).
-        this.ctx.sendToPeer(encodeSync(this.game), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSync({ ...this.game, remainMs: Math.max(0, this.phaseDeadline - performance.now()) }), { target: hello.peerId });
         if (this.game.players.some((p) => p.peerId === hello.peerId)) {
           this.sendRoleTo(hello.peerId);
         }
@@ -253,7 +253,7 @@ class LiarGameModule implements GameModule {
     if (phaseKey !== this.lastPhaseKey) {
       this.lastPhaseKey = phaseKey;
       const dur = this.phaseDurationMs(this.game.phase);
-      this.displayDeadline = dur > 0 ? now + dur : 0;
+      this.displayDeadline = dur > 0 ? now + (this.game.remainMs ?? dur) : 0;
     }
     // 정지 중엔 표시 시각을 pauseStart 로 얼려 타이머 표시가 안 흐르게(모달 뒤 타이머 진행 방지)
     const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;

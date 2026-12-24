@@ -1,13 +1,13 @@
 import type { Screen } from '../core/screen';
 import { router } from '../core/screen';
-import type { HostSession, GuestSession } from '../core/peer';
-import type { RoomState, GameResult, ChatMsg } from '../games/types';
+import type { HostSession, GuestSession, JoinRequest, JoinDecision } from '../core/peer';
+import type { Player, RoomState, GameResult, ChatMsg } from '../games/types';
 import { createMenuScreen } from './menu';
 import { createGameScreenAsHostScreen, createGameScreenAsGuestScreen } from './gameScreen';
 import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptHostMigration } from './waitingRoom';
 import { storage } from '../core/storage';
-import { getGameById } from '../games/registry';
-import { buildChatPanelHTML, wireChatPanel, appendChatMessage } from '../ui/chat';
+import { getGameById, GLOBAL_MAX_PLAYERS, MAX_SPECTATORS } from '../games/registry';
+import { buildChatPanelHTML, wireChatPanel, appendChatMessage, appendChatSystemMessage } from '../ui/chat';
 import { escapeHtml } from '../ui/escape';
 import { unpublishRoom } from '../core/roomDirectory';
 import { showReconnectOverlay, hideReconnectOverlay } from '../ui/reconnectOverlay';
@@ -52,6 +52,11 @@ function winnerVisuals(myWinner: 'me' | 'opponent' | null): {
   return                              { emoji: icon('users',  { size: 60, hue: '#9db4d6' }), title: t('무승부'),  titleClass: 'result-title-draw' };
 }
 
+/** 관전자용 중립 타이틀 — 이긴 것도 진 것도 아니다 */
+function spectatorVisuals(): ReturnType<typeof winnerVisuals> {
+  return { emoji: icon('games', { size: 56, hue: '#2a9488' }), title: t('게임 종료'), titleClass: 'result-title-draw' };
+}
+
 /** 액션 영역 HTML (호스트=다시하기/다른게임/메뉴, 게스트=대기/메뉴)
  *  type="button" 명시: 채팅 form 같은 form context 안에서 default submit 으로 동작하는 걸 차단. */
 function buildActionsHTML(isHost: boolean): string {
@@ -73,12 +78,15 @@ function buildResultHTML(args: {
   guestNickname: string;
   hostScore: number;
   guestScore: number;
+  /** 점수가 있는 게임인가. 없으면 0:0 대신 점수판을 감춘다 */
+  hasScore: boolean;
   myWinner: 'me' | 'opponent' | null;
   isHost: boolean;
+  isSpectator: boolean;
 }): string {
-  const { hostNickname, guestNickname, hostScore, guestScore, myWinner, isHost } = args;
+  const { hostNickname, guestNickname, hostScore, guestScore, hasScore, myWinner, isHost, isSpectator } = args;
 
-  const { emoji, title, titleClass } = winnerVisuals(myWinner);
+  const { emoji, title, titleClass } = isSpectator ? spectatorVisuals() : winnerVisuals(myWinner);
   const hostWon = hostScore > guestScore;
   const guestWon = guestScore > hostScore;
   const actionsHTML = buildActionsHTML(isHost);
@@ -88,7 +96,7 @@ function buildResultHTML(args: {
       <div class="result-emoji">${emoji}</div>
       <div class="result-title ${titleClass}">${title}</div>
 
-      <div class="result-score">
+      ${hasScore ? `<div class="result-score">
         <div class="result-score-item">
           <div class="result-score-name">${escapeHtml(hostNickname)}</div>
           <div class="result-score-value ${hostWon ? 'result-score-win' : ''}">${hostScore}</div>
@@ -98,7 +106,7 @@ function buildResultHTML(args: {
           <div class="result-score-name">${escapeHtml(guestNickname)}</div>
           <div class="result-score-value ${guestWon ? 'result-score-win' : ''}">${guestScore}</div>
         </div>
-      </div>
+      </div>` : ''}
 
       <div class="result-actions">
         ${actionsHTML}
@@ -202,12 +210,17 @@ function buildTetrisResultHTML(args: {
   rankings: TetrisRankEntry[];
   myPeerId: string;
   isHost: boolean;
+  isSpectator: boolean;
 }): string {
-  const { myWinner, rank, totalPlayers, myStats, rankings, myPeerId, isHost } = args;
-  const { emoji, title, titleClass } = winnerVisuals(myWinner);
+  const { myWinner, rank, totalPlayers, myStats, rankings, myPeerId, isHost, isSpectator } = args;
+  const { emoji, title, titleClass } = isSpectator ? spectatorVisuals() : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
-  const statsHTML = `
+  // 관전자에겐 "내 등수/기록"이 없다 — 방장 기록이 내 것처럼 뜨던 자리
+  const statsHTML = isSpectator ? '' : `
+    <div class="result-tetris-rank">
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
+    </div>
     <div class="result-tetris-stats">
       ${statCard(t('지운 줄'), myStats.linesCleared, t('줄'))}
       ${statCard(t('공격'), myStats.garbageSent, t('줄'))}
@@ -240,10 +253,6 @@ function buildTetrisResultHTML(args: {
     <div class="result-card result-card-tetris">
       <div class="result-emoji">${emoji}</div>
       <div class="result-title ${titleClass}">${title}</div>
-      <div class="result-tetris-rank">
-        <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
-      </div>
-
       ${statsHTML}
       ${rankingsHTML}
 
@@ -314,7 +323,7 @@ function buildAppleResultHTML(args: {
   isSpectator: boolean;
 }): string {
   const { myWinner, rank, totalPlayers, myScore, rankings, myPeerId, isHost, isSpectator } = args;
-  const { emoji, title, titleClass } = winnerVisuals(myWinner);
+  const { emoji, title, titleClass } = isSpectator ? spectatorVisuals() : winnerVisuals(myWinner);
   const actionsHTML = buildActionsHTML(isHost);
 
   // 관전자는 "내 점수 / 등수"가 없으므로 랭킹만.
@@ -2617,8 +2626,9 @@ function buildResultCardHTML(
           totalPlayers: tetris.totalPlayers,
           myStats: tetris.myStats,
           rankings: tetris.rankings,
-          myPeerId: tetris.myPeerId,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : tetris.myPeerId,
           isHost: ctx.isHost,
+          isSpectator: ctx.isSpectator,
         });
       } else if (dodge) {
         const isSpec = !ctx.isHost && (!dodge.rankings.some((r) => r.peerId === ctx.myPeerIdForResult));
@@ -2876,8 +2886,10 @@ function buildResultCardHTML(
           guestNickname: roomState.guestNickname ?? (ctx.isHost ? t('상대') : t('나')),
           hostScore,
           guestScore,
+          hasScore: 'hostScore' in result.summary,
           myWinner: result.winner,
           isHost: ctx.isHost,
+          isSpectator: ctx.isSpectator,
         });
       }
 }
@@ -2980,15 +2992,58 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
       host.onGuestReconnected = () => roomState;
 
       // 상대가 먼저 나가면 다시하기 비활성('대기실로 이동'은 남은 인원과 계속 가능하니 유지)
-      host.onGuestDisconnected = () => {
+      host.onGuestDisconnected = (peerId) => {
+        const at = roomState.players.findIndex((p) => p.peerId === peerId);
+        const [left] = at >= 0 ? roomState.players.splice(at, 1) : [];
+        const wasLate = lateGuests.delete(peerId);
+        syncLateGuests(); // 누가 나가든 알린다. 안 그러면 빈 자리가 나도 "자리가 꽉 찼어요" 로 막힌다
+        // 구경꾼이나 방금 들어온 사람이 나간 건 다음 판과 상관없다
+        if (wasLate || left?.role === 'spectator') return;
         retryBtn.disabled = true;
         retryBtn.textContent = t('상대가 나갔어요');
         retryBtn.classList.remove('btn-primary');
         retryBtn.classList.add('btn-secondary');
       };
 
+      // 결과를 보는 동안에도 들어올 수 있다. 예전엔 받는 쪽이 아예 없어서
+      // 빈 자리가 있어도 "방이 가득 찼어요" 로 튕겼다. 일단 관전으로 받아 대기실에서
+      // 기다리게 하고, 거기서 '참가하기'를 누르면 다음 판에 앉는다.
+      const lateGuests = new Set<string>();
+      const seats = getGameById(roomState.gameId)?.meta.maxPlayers ?? GLOBAL_MAX_PLAYERS;
+      const waitingState = (): RoomState => ({ ...roomState, status: 'waiting' });
+      /** 대기실에서 먼저 기다리는 사람들에게만 명단을 보낸다 (결과 화면엔 쓸 데가 없다) */
+      const syncLateGuests = (): void => {
+        for (const pid of lateGuests) host.sendTo(pid, { type: 'room_state', roomState: waitingState() });
+      };
+      host.onJoinRequest = (req: JoinRequest, fromPeerId: string): JoinDecision => {
+        if (isPrivate && req.password !== password) return { accept: false, reason: 'wrong_password' };
+        if (roomState.players.filter((p) => p.role === 'spectator').length >= MAX_SPECTATORS) {
+          return { accept: false, reason: 'room_full' };
+        }
+        const me: Player = { peerId: fromPeerId, nickname: req.nickname, isHost: false, role: 'spectator' };
+        const preview = waitingState();
+        return { accept: true, roomState: { ...preview, players: [...preview.players, me] }, asSpectator: true };
+      };
+      host.onGuestConnected = (nickname, peerId) => {
+        const player: Player = { peerId, nickname, isHost: false, role: 'spectator' };
+        roomState.players.push(player);
+        lateGuests.add(peerId);
+        host.send({ type: 'player_joined', player });
+        syncLateGuests();
+        appendChatSystemMessage(el, t('{0} 님이 들어왔어요', nickname));
+      };
+
       // 결과 화면에선 게임 관련 메시지는 무시하고 chat 만 처리 + relay
       host.onMessage = (msg, fromPeerId) => {
+        if (lateGuests.has(fromPeerId) && (msg.type === 'spectate' || msg.type === 'ready')) {
+          const g = roomState.players.find((p) => p.peerId === fromPeerId);
+          if (!g) return;
+          if (msg.type === 'ready') g.ready = msg.ready;
+          else if (msg.spectate) { g.role = 'spectator'; g.ready = false; }
+          else if (roomState.players.filter((p) => p.role !== 'spectator').length < seats) g.role = 'player';
+          syncLateGuests();
+          return;
+        }
         if (msg.type === 'chat') {
           appendChatMessage(el, msg, false);
           for (const pid of host.listGuestPeerIds()) {
@@ -3001,6 +3056,8 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
     },
 
     dispose() {
+      host.onJoinRequest = null;
+      host.onGuestConnected = null;
       host.onGuestDisconnected = null;
       host.onGuestReconnected = null;
       host.onMessage = null;
@@ -3027,7 +3084,7 @@ export interface ResultScreenAsGuestArgs {
 }
 
 export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): Screen {
-  const { guest, result } = args;
+  const { guest } = args;
   // 호스트가 다른 게임을 고르면 room_state 메시지로 갱신될 수 있음 → mutable.
   // game_start 받을 때 이 최신 state 로 gameScreen 진입.
   let currentRoomState = args.roomState;
@@ -3037,6 +3094,8 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
   // 전적 기록 (내가 관전자인지 roomState.players 로 판정)
   const mySelf = currentRoomState.players.find((p) => p.peerId === guest.myPeerId);
   const isSpec = mySelf?.role === 'spectator';
+  // 관전자가 받는 결과는 방장 기준이라 그대로 쓰면 방장이 진 판에 "패배"가 뜬다
+  const result: GameResult = isSpec ? { ...args.result, winner: null } : args.result;
   recordResultToStats(currentRoomState.gameId, result.winner, result.summary, isSpec);
 
   return {

@@ -2649,21 +2649,12 @@ input {
   text-align: left;
   transition: transform 0.14s cubic-bezier(.2,.9,.25,1), border-color 0.14s ease, box-shadow 0.14s ease;
 }
-.public-room-card:hover:not(.is-full) {
-  transform: translateY(-3px);
-  border-color: var(--teal-200);
-  box-shadow: var(--shadow-md);
-}
-.public-room-card:active:not(.is-full) { transform: scale(0.98); }
-.public-room-card:hover:not(:disabled) {
+.public-room-card:hover {
   transform: translateY(-2px);
   border-color: var(--teal-300);
   box-shadow: 0 6px 18px rgba(63, 179, 162, 0.2);
 }
-.public-room-card.is-full {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+.public-room-card:active { transform: scale(0.98); }
 .public-room-game-name {
   font-size: 16px;
   font-weight: 800;
@@ -3143,15 +3134,15 @@ input {
   color: var(--text-muted);
   margin-bottom: 6px;
 }
-/* 주어진 단어 1개 — 크게(단어 풀이 작아 여러 개면 유추 위험이라 1개 유지) */
+/* 주어진 단어 3개 — 세로로 쌓아 긴 단어도 안 잘리게. 세로 600px 화면에도 들어가는 높이 */
 .dq-choose-word {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 24px;
-  padding: 18px 12px;
+  font-size: 20px;
+  padding: 11px 12px;
   border-color: var(--teal-300);
   background: linear-gradient(135deg, #fff, #f6fcfb);
 }
