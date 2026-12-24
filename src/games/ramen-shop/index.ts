@@ -144,7 +144,7 @@ class RamenShopGame implements GameModule {
     this.renderer = new RamenRenderer({ canvas: ctx.canvas });
     ctx.canvas.style.cursor = 'pointer';
     if (!this.isSpectator) {
-      ctx.canvas.addEventListener('mousedown', this.onDown);
+      ctx.canvas.addEventListener('pointerdown', this.onDown);
       this.mountUpgradeBar();
     }
 
@@ -204,7 +204,7 @@ class RamenShopGame implements GameModule {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.rafId = null;
     if (this.finishTimer !== null) { clearTimeout(this.finishTimer); this.finishTimer = null; }
-    this.ctx?.canvas?.removeEventListener('mousedown', this.onDown);
+    this.ctx?.canvas?.removeEventListener('pointerdown', this.onDown);
     this.upgradeBar?.remove();
     this.upgradeBar = null;
     this.renderer?.destroy();

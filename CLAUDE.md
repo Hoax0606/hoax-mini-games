@@ -9,7 +9,7 @@ Claude Code가 프로젝트 열 때 자동 로드하는 상시 컨텍스트.
 
 친구끼리 즐기는 웹 P2P 미니게임 모음집.
 - **스택**: Vite + TypeScript + Canvas + PeerJS(WebRTC) + GitHub Pages
-- **분위기**: 산리오풍 파스텔 (오리지널 느낌, 실제 IP는 안 씀), 한국어 UI, PC 전용
+- **분위기**: 산리오풍 파스텔 (오리지널 느낌, 실제 IP는 안 씀), 한국어 UI, PC 우선 + 폰 지원
 - **아키텍처**: 서버리스 P2P, 호스트가 허브(star topology)
 
 ## 개발자 (Henry Oh)
@@ -101,6 +101,12 @@ Claude Code가 프로젝트 열 때 자동 로드하는 상시 컨텍스트.
 
 > **세로 600px 테스트는 새 게임 체크리스트.** `1280×620` 에서 스크롤 없이 다 보이는지 꼭 확인.
 > 개발자 모니터(1080p 이상)에서만 보면 절대 안 드러난다.
+
+### 폰 대응 (2026-12-24~)
+- 캔버스 드래그는 `games/_shared/dragInput.ts` 의 `bindDrag`. **`mousemove` 쓰지 말 것** — 터치 드래그에선 안 온다.
+- 키보드 전용 게임은 `games/_shared/touchPad.ts` 의 `mountTouchPad` 로 화면 버튼을 붙인다.
+- 폰 스타일은 `theme.css` 맨 아래 `pointer: coarse` 블록에만. 조건을 바꾸면 `ui/device.ts` 도 같이.
+- 새 게임은 폰 가로(`844×390`)와 세로(`390×844`)에서도 확인.
 
 ## 주요 아키텍처 포인트
 

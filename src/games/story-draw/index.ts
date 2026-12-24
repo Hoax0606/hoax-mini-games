@@ -42,6 +42,7 @@ import {
   encodeReveal, decodeReveal,
   encodeEnd, decodeEnd,
 } from './netSync';
+import { bindDrag } from '../_shared/dragInput';
 
 /** 호스트: 컷당 시간 + 이 유예 지나면 강제 마감 */
 const FINALIZE_GRACE_MS = 1500;
@@ -757,16 +758,16 @@ class StoryDrawGameModule implements GameModule {
       && this.mySeat >= 0 && !this.submitted;
   }
 
+  /** 드래그 입력 해제 함수 */
+  private unbindDrag: (() => void) | null = null;
+
   private attachInput(): void {
-    this.ctx.canvas.addEventListener('mousedown', this.onDown);
-    window.addEventListener('mousemove', this.onMove);
-    window.addEventListener('mouseup', this.onUp);
+    this.unbindDrag = bindDrag(this.ctx.canvas, { down: this.onDown, move: this.onMove, up: this.onUp });
     window.addEventListener('keydown', this.onKeyDown);
   }
   private detachInput(): void {
-    if (this.ctx?.canvas) this.ctx.canvas.removeEventListener('mousedown', this.onDown);
-    window.removeEventListener('mousemove', this.onMove);
-    window.removeEventListener('mouseup', this.onUp);
+    this.unbindDrag?.();
+    this.unbindDrag = null;
     window.removeEventListener('keydown', this.onKeyDown);
   }
 

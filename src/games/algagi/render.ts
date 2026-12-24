@@ -95,9 +95,11 @@ export function isInsideBoard(boardX: number, boardY: number): boolean {
 }
 
 /** 주어진 보드 좌표에서 가장 가까운 살아있는 알 (반지름 안에 있을 때만). 없으면 null. */
-export function pickStoneAt(stones: Stone[], boardX: number, boardY: number): Stone | null {
+export function pickStoneAt(
+  stones: Stone[], boardX: number, boardY: number, radius = STONE_RADIUS,
+): Stone | null {
   let best: Stone | null = null;
-  let bestDistSq = STONE_RADIUS * STONE_RADIUS;
+  let bestDistSq = radius * radius;
   for (const s of stones) {
     if (!s.alive) continue;
     const dx = s.x - boardX;

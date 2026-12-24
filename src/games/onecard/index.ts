@@ -85,7 +85,7 @@ class OneCardGame implements GameModule {
 
     this.renderer = new OneCardRenderer(ctx.canvas);
     ctx.canvas.style.cursor = 'pointer';
-    if (!this.isSpectator) ctx.canvas.addEventListener('mousedown', this.onDown);
+    if (!this.isSpectator) ctx.canvas.addEventListener('pointerdown', this.onDown);
     sound.startBgm('apple-game');
 
     if (this.isHost) {
@@ -139,7 +139,7 @@ class OneCardGame implements GameModule {
     this.destroyed = true;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.rafId = null;
-    this.ctx?.canvas?.removeEventListener('mousedown', this.onDown);
+    this.ctx?.canvas?.removeEventListener('pointerdown', this.onDown);
     this.renderer?.destroy();
     sound.stopBgm();
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';

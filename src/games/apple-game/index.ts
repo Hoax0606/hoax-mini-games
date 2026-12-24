@@ -45,6 +45,7 @@ import {
   encodeScore,
   encodeSeed,
 } from './netSync';
+import { bindDrag } from '../_shared/dragInput';
 
 // ============================================
 // 상수
@@ -423,25 +424,22 @@ class AppleGame implements GameModule {
   // 마우스 입력
   // ============================================
 
+  /** 드래그 입력 해제 함수 */
+  private unbindDrag: (() => void) | null = null;
+
   private attachInput(): void {
-    const canvas = this.ctx.canvas;
-    canvas.addEventListener('mousedown', this.onMouseDown);
-    canvas.addEventListener('mousemove', this.onMouseMove);
-    // mouseup 은 window 에 달아서 캔버스 밖에서 뗐을 때도 드래그 종료
-    window.addEventListener('mouseup', this.onMouseUp);
+    this.unbindDrag = bindDrag(this.ctx.canvas, {
+      down: this.onMouseDown,
+      move: this.onMouseMove,
+      up: this.onMouseUp,
+      cancel: this.onBlur,
+    });
     window.addEventListener('blur', this.onBlur);
   }
 
   private detachInput(): void {
-    // destroy 가 start 보다 먼저 올 수 있다 (게임 모듈 로드 실패, 시작 직후 나가기).
-    // 그때 this.ctx 가 비어 있는데 그냥 읽으면 여기서 예외가 나고, 그러면
-    // **화면 전환이 중간에 죽어서 UI 가 통째로 먹통이 된다** (실제로 그랬다).
-    // 바로 아래 renderer?.destroy() 와 커서 원복은 이미 막혀 있었는데 여기만 빠져 있었다.
-    if (this.ctx?.canvas) {
-      this.ctx.canvas.removeEventListener('mousedown', this.onMouseDown);
-      this.ctx.canvas.removeEventListener('mousemove', this.onMouseMove);
-    }
-    window.removeEventListener('mouseup', this.onMouseUp);
+    this.unbindDrag?.();
+    this.unbindDrag = null;
     window.removeEventListener('blur', this.onBlur);
   }
 

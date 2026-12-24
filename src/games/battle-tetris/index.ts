@@ -39,6 +39,7 @@ import {
   encodeEnd,
   decodeEnd,
 } from './netSync';
+import { mountTouchPad } from '../_shared/touchPad';
 
 // ============================================
 // 상수
@@ -521,13 +522,27 @@ class BattleTetrisGame implements GameModule {
   // 입력 (키보드 + DAS)
   // ============================================
 
+  private unmountPad: (() => void) | null = null;
+
   private attachInput(): void {
+    this.unmountPad = mountTouchPad(this.ctx.canvas, [
+      { code: 'KeyC', key: 'c', label: 'HOLD', title: '홀드' },
+      { code: 'ArrowDown', key: 'ArrowDown', label: '▼', title: '빨리 내리기' },
+      { code: 'ArrowLeft', key: 'ArrowLeft', label: '◀', title: '왼쪽 이동' },
+      { code: 'ArrowRight', key: 'ArrowRight', label: '▶', title: '오른쪽 이동' },
+    ], [
+      { code: 'KeyZ', key: 'z', label: '↺', title: '왼쪽으로 돌리기' },
+      { code: 'ArrowUp', key: 'ArrowUp', label: '↻', title: '오른쪽으로 돌리기' },
+      { code: 'Space', key: ' ', label: '⤓', title: '바로 떨어뜨리기' },
+    ]);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
   }
 
   private detachInput(): void {
+    this.unmountPad?.();
+    this.unmountPad = null;
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);

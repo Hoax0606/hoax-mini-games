@@ -17,6 +17,7 @@ import { CHEAT_CODES } from '../games/types';
 import { escapeHtml } from './escape';
 import { icon } from './icons';
 import { t } from '../core/i18n';
+import { isPhone } from './device';
 
 /** 한 사람이 1초에 보낼 수 있는 최대 메시지 수 (스팸 방어) */
 const SEND_COOLDOWN_MS = 250;
@@ -120,6 +121,9 @@ export function wireChatPanel(parent: HTMLElement, callbacks: ChatCallbacks): ()
   // clearChatHistory 는 메뉴 복귀 시점에 호출되므로 새 방에 들어가면 빈 상태로 시작.
   restoreChatHistory(parent);
 
+  // 폰은 화면이 좁아 채팅이 게임을 가린다 → 접힌 채로 시작 (새 말이 오면 버튼에 점이 뜬다)
+  if (isPhone()) panel.classList.add('is-collapsed');
+
   let lastSentAt = 0;
 
   const onSubmit = (e: Event): void => {
@@ -157,7 +161,7 @@ export function wireChatPanel(parent: HTMLElement, callbacks: ChatCallbacks): ()
     panel.classList.add('is-collapsed');
   };
   const expand = (): void => {
-    panel.classList.remove('is-collapsed');
+    panel.classList.remove('is-collapsed', 'has-unread');
     // 펼치면 마지막 메시지로 스크롤
     const stream = parent.querySelector<HTMLDivElement>('#chat-stream');
     if (stream) stream.scrollTop = stream.scrollHeight;
@@ -186,6 +190,8 @@ export function appendChatMessage(parent: HTMLElement, msg: ChatMsg, isMe: boole
   chatHistory.push({ msg, isMe });
   trimHistory();
   renderMessageRow(parent, msg, isMe);
+  const panel = parent.querySelector<HTMLElement>('#chat-panel');
+  if (!isMe && panel?.classList.contains('is-collapsed')) panel.classList.add('has-unread');
 }
 
 /** 누가 입장/퇴장했음을 시스템 메시지로 표시 (회색 가운데 정렬) */

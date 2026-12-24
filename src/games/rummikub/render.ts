@@ -207,10 +207,12 @@ export class RummikubRenderer {
    * 가로만 보면 노트북(세로 600px)에서 격자 여덟 줄이 화면 밖으로 밀려난다.
    */
   private measure(): void {
-    const w = this.root.clientWidth - PAD * 2;
-    const h = this.root.clientHeight - PAD * 2
-      - this.topEl.offsetHeight - this.noticeEl.offsetHeight - this.actionEl.offsetHeight
-      - GAP * 4;
+    // 폰 가로에선 안내·버튼이 오른쪽 칸으로 빠진다 (theme.css "폰 + 가로") → 세로 대신 가로를 뺀다
+    const sideBySide = getComputedStyle(this.root).display === 'grid';
+    const w = this.root.clientWidth - PAD * 2 - (sideBySide ? this.actionEl.offsetWidth + GAP : 0);
+    const h = this.root.clientHeight - PAD * 2 - (sideBySide
+      ? GAP * 2
+      : this.topEl.offsetHeight + this.noticeEl.offsetHeight + this.actionEl.offsetHeight + GAP * 4);
     if (w <= 0 || h <= 0) return;
     const byWidth = w / BOARD_COLS;
     const byHeight = h / (BOARD_ROWS + RACK_ROWS) / TILE_RATIO;

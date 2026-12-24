@@ -39,9 +39,12 @@ import {
   encodeEnd, decodeEnd,
   type Crater,
 } from './netSync';
+import { bindDrag } from '../_shared/dragInput';
 
 const SIM_DT = 1 / 120;          // 궤적 고정 스텝(초) — 모든 클라 동일 스텝수로 결정론적 궤적
 const END_GAME_DELAY_MS = 1800;
+/** 터치로 조준을 시작할 수 있는 내 포대 주변 반경. 손가락 크기 기준이라 화면(CSS) px */
+const TOUCH_AIM_RADIUS = 70;
 const MAX_DRAG_PX = 200;         // 이 이상 당기면 파워 100%
 /** 포신 발사 시작점 — 포대 중심에서 위로 */
 const MUZZLE_RISE = 13;
@@ -370,7 +373,8 @@ class FortressGameModule implements GameModule {
     this.moveBar?.remove();
     this.moveBar = null;
     if (this.moveReleaseHandler) {
-      window.removeEventListener('mouseup', this.moveReleaseHandler);
+      window.removeEventListener('pointerup', this.moveReleaseHandler);
+      window.removeEventListener('pointercancel', this.moveReleaseHandler);
       this.moveReleaseHandler = null;
     }
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
@@ -828,20 +832,28 @@ class FortressGameModule implements GameModule {
   // 발사 (입력)
   // ============================================
 
+  /** 드래그 입력 해제 함수 */
+  private unbindDrag: (() => void) | null = null;
+
+  /** 터치로 화면을 밀어보는 중이면 직전 손가락 x(논리 좌표). 휠·화살표가 없는 폰의 카메라 이동용 */
+  private panFromX: number | null = null;
+
   private attachInput(): void {
-    this.ctx.canvas.addEventListener('mousedown', this.onDown);
+    this.unbindDrag = bindDrag(this.ctx.canvas, {
+      down: this.onDown,
+      move: this.onMove,
+      up: this.onUp,
+      cancel: () => { this.aiming = false; this.panFromX = null; },
+    });
     this.ctx.canvas.addEventListener('wheel', this.onWheel, { passive: false });
-    window.addEventListener('mousemove', this.onMove);
-    window.addEventListener('mouseup', this.onUp);
     window.addEventListener('keydown', this.onKeyPan);
   }
   private detachInput(): void {
     if (this.ctx?.canvas) {
-      this.ctx.canvas.removeEventListener('mousedown', this.onDown);
       this.ctx.canvas.removeEventListener('wheel', this.onWheel);
     }
-    window.removeEventListener('mousemove', this.onMove);
-    window.removeEventListener('mouseup', this.onUp);
+    this.unbindDrag?.();
+    this.unbindDrag = null;
     window.removeEventListener('keydown', this.onKeyPan);
   }
 
@@ -975,7 +987,7 @@ class FortressGameModule implements GameModule {
     // 버튼 누르는 동안 이동, 떼면 정지 + 최종 위치 확정 broadcast
     bar.querySelectorAll<HTMLButtonElement>('.fm-btn').forEach((b) => {
       const dir = Number(b.dataset.dir) as -1 | 1;
-      b.addEventListener('mousedown', (e) => {
+      b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (this.canMove()) this.moveDir = dir;
       });
@@ -989,7 +1001,8 @@ class FortressGameModule implements GameModule {
       }
       this.refreshMoveBar();
     };
-    window.addEventListener('mouseup', release);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
     this.moveReleaseHandler = release;
 
     this.refreshMoveBar();
@@ -1009,8 +1022,11 @@ class FortressGameModule implements GameModule {
     this.moveBar.classList.toggle('inactive', !myTurn);
   }
 
-  private onDown = (e: MouseEvent): void => {
-    if (!this.canAim()) return;
+  private onDown = (e: PointerEvent): void => {
+    if (!this.canAim()) {
+      if (e.pointerType === 'touch') this.panFromX = this.pointerX(e);
+      return;
+    }
     const me = this.currentFort();
     if (!me) return;
     const rect = this.ctx.canvas.getBoundingClientRect();
@@ -1023,6 +1039,16 @@ class FortressGameModule implements GameModule {
       if (target) { this.guidedTarget = target.id; return; } // 적 클릭 = 타겟 지정(발사 안 함)
       if (this.guidedTarget === null) return;                // 타겟 먼저 골라야 조준 가능
       // 타겟 있음 → 일반탄처럼 드래그 조준 진행
+    }
+
+    // 터치: 내 포대 근처에서 끌면 조준, 먼 곳에서 끌면 화면 밀기.
+    // 맵이 한눈에 다 들어오면 밀 게 없으니 예전처럼 아무 데서나 조준한다.
+    const canPan = this.renderer.cssToLogicalLength(rect.width) < this.game.terrainWidth - 1;
+    const aimRadius = this.renderer.cssToLogicalLength(TOUCH_AIM_RADIUS);
+    if (e.pointerType === 'touch' && canPan
+      && Math.hypot(x - me.x, y - fortCenterY(this.hm, me)) > aimRadius) {
+      this.panFromX = this.pointerX(e);
+      return;
     }
 
     this.aiming = true;
@@ -1044,13 +1070,27 @@ class FortressGameModule implements GameModule {
     return best;
   }
 
-  private onMove = (e: MouseEvent): void => {
+  /** 화면에 붙은 x (논리 px). 월드 좌표는 카메라가 움직이면 같이 변해서 밀기 기준으로 못 쓴다 */
+  private pointerX(e: PointerEvent): number {
+    return this.renderer.cssToLogicalLength(e.clientX);
+  }
+
+  private onMove = (e: PointerEvent): void => {
+    if (this.panFromX !== null) {
+      const sx = this.pointerX(e);
+      const w = this.game.terrainWidth;
+      const base = this.camUserX ?? this.autoFocusX() ?? w / 2;
+      this.camUserX = Math.max(0, Math.min(w, base - (sx - this.panFromX)));
+      this.panFromX = sx;
+      return;
+    }
     const rect = this.ctx.canvas.getBoundingClientRect();
     const { x, y } = this.renderer.screenToLogical(e.clientX - rect.left, e.clientY - rect.top);
     this.mouseX = x; this.mouseY = y;
   };
 
   private onUp = (): void => {
+    this.panFromX = null;
     if (!this.aiming) return;
     this.aiming = false;
     if (this.mouseX === null || this.mouseY === null) return;

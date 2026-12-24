@@ -53,6 +53,7 @@ import {
   encodeSync,
   decodeSync,
 } from './netSync';
+import { bindDrag } from '../_shared/dragInput';
 
 // --- 물리 상수 (논리 좌표 800×400 기준) ---
 
@@ -150,9 +151,16 @@ class DartsGameModule implements GameModule {
     this.game = createGameState(mode, x01Variant, seeds);
 
     ctx.canvas.style.cursor = 'crosshair';
-    ctx.canvas.addEventListener('mousedown', this.onMouseDown);
-    window.addEventListener('mousemove', this.onMouseMove);
-    window.addEventListener('mouseup', this.onMouseUp);
+    this.unbindDrag = bindDrag(ctx.canvas, {
+      down: this.onMouseDown,
+      move: this.onMouseMove,
+      up: this.onMouseUp,
+      cancel: () => {
+        this.tracking = false;
+        this.samples = [];
+        this.heldDart = null;
+      },
+    });
 
     // pickup 설명 힌트 — canvas 바로 아래 DOM 에 삽입. 관전자는 던질 일이 없으니 안 보임.
     if (!this.isSpectator) {
@@ -240,9 +248,8 @@ class DartsGameModule implements GameModule {
       window.clearTimeout(this.endGameTimerId);
       this.endGameTimerId = null;
     }
-    this.ctx?.canvas.removeEventListener('mousedown', this.onMouseDown);
-    window.removeEventListener('mousemove', this.onMouseMove);
-    window.removeEventListener('mouseup', this.onMouseUp);
+    this.unbindDrag?.();
+    this.unbindDrag = null;
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
     this.hintEl?.remove();
     this.hintEl = null;
@@ -314,6 +321,9 @@ class DartsGameModule implements GameModule {
   // ============================================
   // 마우스 입력
   // ============================================
+
+  /** 드래그 입력 해제 함수 */
+  private unbindDrag: (() => void) | null = null;
 
   private onMouseDown = (e: MouseEvent): void => {
     if (this.destroyed || this.isSpectator || this.game.finished || this.paused) return;

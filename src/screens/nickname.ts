@@ -26,7 +26,7 @@ export function createNicknameScreen(options?: {
       el.className = 'screen';
       el.innerHTML = `
         ${backToMenu ? `<button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>` : ''}
-        <div class="card pop-in" style="min-width: 380px;">
+        <div class="card pop-in nickname-card">
           <div class="card-title">${icon('pen', { size: 24, hue: '#ff9838' })} ${t('닉네임을 알려주세요')}</div>
 
           <div class="form-group">

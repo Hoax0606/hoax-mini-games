@@ -47,6 +47,7 @@ import {
   encodeState, decodeState,
   encodeEnd, decodeEnd,
 } from './netSync';
+import { bindDrag } from '../_shared/dragInput';
 
 // ============================================
 // 상수
@@ -419,21 +420,28 @@ class AlgagiGameModule implements GameModule {
   // 마우스 입력
   // ============================================
 
+  /** 드래그 입력 해제 함수 */
+  private unbindDrag: (() => void) | null = null;
+
   private attachInput(): void {
-    this.ctx.canvas.addEventListener('mousedown', this.onMouseDown);
-    window.addEventListener('mousemove', this.onMouseMove);
-    window.addEventListener('mouseup', this.onMouseUp);
+    this.unbindDrag = bindDrag(this.ctx.canvas, {
+      down: this.onMouseDown,
+      move: this.onMouseMove,
+      up: this.onMouseUp,
+      cancel: () => {
+        this.dragStoneId = null;
+        this.mouseBoardX = null;
+        this.mouseBoardY = null;
+      },
+    });
   }
 
   private detachInput(): void {
-    if (this.ctx?.canvas) {
-      this.ctx.canvas.removeEventListener('mousedown', this.onMouseDown);
-    }
-    window.removeEventListener('mousemove', this.onMouseMove);
-    window.removeEventListener('mouseup', this.onMouseUp);
+    this.unbindDrag?.();
+    this.unbindDrag = null;
   }
 
-  private onMouseDown = (e: MouseEvent): void => {
+  private onMouseDown = (e: PointerEvent): void => {
     if (this.paused || this.gameFinished) return;
     if (this.game.phase !== 'aiming') return;
 
@@ -445,7 +453,10 @@ class AlgagiGameModule implements GameModule {
     );
     if (!isInsideBoard(boardX, boardY)) return;
 
-    const stone = pickStoneAt(this.game.stones, boardX, boardY);
+    // 폰에선 알이 손가락보다 훨씬 작다 → 터치는 내 알만 놓고 넉넉한 반경에서 제일 가까운 걸 집는다
+    const stone = e.pointerType === 'touch'
+      ? pickStoneAt(this.game.stones.filter((s) => s.owner === this.myIndex), boardX, boardY, STONE_RADIUS * 2.5)
+      : pickStoneAt(this.game.stones, boardX, boardY);
     if (!stone) return;
     // 내 알 아닐 때 — 무반응
     if (stone.owner !== this.myIndex) return;

@@ -19,6 +19,8 @@
 
 import type { GameContext, GameMessage, GameModule, GameResult } from '../types';
 import { sound } from '../../core/sound';
+import { t } from '../../core/i18n';
+import { showToast } from '../../ui/toast';
 import {
   createEmptyBoard,
   isLegal,
@@ -477,6 +479,7 @@ class GomokuGame implements GameModule {
 
   private attachInput(): void {
     if (this.isSpectator) return; // 관전자는 입력 없음
+    this.ctx.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.ctx.canvas.addEventListener('mousemove', this.onMouseMove);
     this.ctx.canvas.addEventListener('mouseleave', this.onMouseLeave);
     this.ctx.canvas.addEventListener('click', this.onClick);
@@ -484,10 +487,20 @@ class GomokuGame implements GameModule {
 
   private detachInput(): void {
     if (!this.ctx?.canvas) return;
+    this.ctx.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.ctx.canvas.removeEventListener('mousemove', this.onMouseMove);
     this.ctx.canvas.removeEventListener('mouseleave', this.onMouseLeave);
     this.ctx.canvas.removeEventListener('click', this.onClick);
   }
+
+  /** 마지막 입력이 터치였나 — click 이벤트의 pointerType 은 사파리 구버전에 없어서 따로 기억한다 */
+  private lastInputTouch = false;
+  /** 터치로 한 번 찍어둔 칸. 같은 칸을 다시 누르면 놓는다 */
+  private touchPick: { x: number; y: number } | null = null;
+
+  private onPointerDown = (e: PointerEvent): void => {
+    this.lastInputTouch = e.pointerType === 'touch';
+  };
 
   private onMouseMove = (e: MouseEvent): void => {
     if (this.gameFinished || this.paused) { this.hoverCell = null; return; }
@@ -525,6 +538,19 @@ class GomokuGame implements GameModule {
       // 금수 → 가벼운 피드백
       sound.play('button_click');
       return;
+    }
+
+    // 폰에선 칸이 손가락보다 작아 옆 칸에 놓기 쉽고, 오목은 무를 수도 없다.
+    // 그래서 터치는 첫 번째에 자리만 보여주고 같은 칸을 한 번 더 눌러야 놓는다.
+    if (this.lastInputTouch) {
+      if (this.touchPick?.x !== cell.x || this.touchPick?.y !== cell.y) {
+        if (!this.touchPick) showToast(t('같은 자리를 한 번 더 누르면 놓아요'));
+        this.touchPick = { x: cell.x, y: cell.y };
+        this.hoverCell = { x: cell.x, y: cell.y, legal: true };
+        return;
+      }
+      this.touchPick = null;
+      this.hoverCell = null;
     }
 
     // 호스트는 자기 수 즉시 로컬 처리 (broadcast 포함)

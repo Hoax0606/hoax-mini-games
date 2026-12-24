@@ -19,6 +19,8 @@ import { t } from '../core/i18n';
 import { showGameHelp } from '../ui/helpDialog';
 import { visibleChoices } from '../ui/gamePicker';
 import { showConfirm } from '../ui/confirm';
+import { isPhone } from '../ui/device';
+import { showToast } from '../ui/toast';
 
 /** 관전자 전용 비밀 패널을 실어나르는 내부 메시지 타입. 게임 모듈은 못 보고 지나간다. */
 const SPEC_INFO_TYPE = '__spectator_info';
@@ -136,6 +138,17 @@ function playStartCountdown(parent: HTMLElement, seconds: number): Promise<void>
     };
     setTimeout(tick, 1000);
   });
+}
+
+/**
+ * 폰을 세로로 들고 시작하면 한 번 알려준다.
+ * 막지는 않는다 — 회전 잠금을 켜둔 사람도 있고, 글자 치는 게임은 세로가 오히려 낫다.
+ */
+let rotateHinted = false;
+function hintRotate(): void {
+  if (rotateHinted || !isPhone() || window.innerWidth > window.innerHeight) return;
+  rotateHinted = true;
+  showToast(t('폰을 가로로 돌리면 더 크게 보여요'), { ms: 4000 });
 }
 
 function buildHeaderHTML(args: {
@@ -642,6 +655,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
       el.className = 'game-screen';
       el.innerHTML = buildHeaderHTML({ gameName: game.meta.name, optionSummary, canReturnToLobby: true, noChat });
 
+      hintRotate();
       const canvas = el.querySelector<HTMLCanvasElement>('#game-canvas')!;
       const scoreHome = el.querySelector<HTMLSpanElement>('#score-home')!;
       const scoreAway = el.querySelector<HTMLSpanElement>('#score-away')!;
@@ -1135,6 +1149,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
       el.className = 'game-screen';
       el.innerHTML = buildHeaderHTML({ gameName: game.meta.name, optionSummary, spectator: isSpectator, noChat });
 
+      hintRotate();
       const canvas = el.querySelector<HTMLCanvasElement>('#game-canvas')!;
       // 관전자 뷰는 점수판 대신 "관전 중" 배지라 score-home/away 엘리먼트가 없다.
       const scoreHome = el.querySelector<HTMLSpanElement>('#score-home');

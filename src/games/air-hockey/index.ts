@@ -378,15 +378,18 @@ class AirHockeyGame implements GameModule {
   // ============================================
 
   private attachInput(): void {
-    // 마우스 전용 (키보드 이동 제거).
-    this.canvas.addEventListener('mousemove', this.onMouseMove);
+    // 마우스·터치 공용 (키보드 이동 제거). 터치는 짚는 순간에도 따라오도록 down 도 듣는다.
+    this.canvas.addEventListener('pointerdown', this.onPointerMove);
+    this.canvas.addEventListener('pointermove', this.onPointerMove);
   }
 
   private detachInput(): void {
-    this.canvas.removeEventListener('mousemove', this.onMouseMove);
+    this.canvas.removeEventListener('pointerdown', this.onPointerMove);
+    this.canvas.removeEventListener('pointermove', this.onPointerMove);
   }
 
-  private onMouseMove = (e: MouseEvent): void => {
+  private onPointerMove = (e: PointerEvent): void => {
+    if (!e.isPrimary) return;
     const rect = this.canvas.getBoundingClientRect();
     const logical = this.renderer.canvasToLogical(
       e.clientX - rect.left,

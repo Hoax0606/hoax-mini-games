@@ -87,7 +87,7 @@ export function createJoinRoomScreen(
       el.innerHTML = `
         <button class="back-btn" id="back-btn" title="${t('뒤로')}">←</button>
 
-        <div class="card pop-in" style="min-width: 420px;">
+        <div class="card pop-in">
           <div class="card-title">${title}</div>
           <div class="card-subtitle">${subtitle}</div>
           ${codeFieldHTML}

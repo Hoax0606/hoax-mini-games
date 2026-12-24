@@ -107,6 +107,11 @@ export class FortressRenderer {
   /** 카메라 좌측 월드 x (부드러운 따라가기용, 시각 전용). null=아직 초기화 전 */
   private camLeft: number | null = null;
 
+  /** 화면 길이(CSS 픽셀) → 논리 길이. 카메라 위치와 무관하다 */
+  cssToLogicalLength(px: number): number {
+    return px / this.scaleCss;
+  }
+
   /** 화면(rect 내 CSS 픽셀) 좌표 → 게임 논리 좌표 */
   screenToLogical(px: number, py: number): { x: number; y: number } {
     return { x: (px - this.offXCss) / this.scaleCss, y: (py - this.offYCss) / this.scaleCss };

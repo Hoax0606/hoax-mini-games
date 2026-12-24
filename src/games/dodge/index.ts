@@ -25,6 +25,7 @@ import {
   encodeEnd, decodeEnd,
   type StandingEntry,
 } from './netSync';
+import { mountTouchPad } from '../_shared/touchPad';
 
 const HB_INTERVAL_MS = 400;      // 게스트 → 호스트 하트비트 주기
 const STANDINGS_INTERVAL_MS = 600; // 호스트 → 전체 순위표 주기
@@ -369,11 +370,23 @@ class DodgeGameModule implements GameModule {
   // ============================================
   // 입력
   // ============================================
+  private unmountPad: (() => void) | null = null;
+
   private attachInput(): void {
+    if (!this.isSpectator) {
+      this.unmountPad = mountTouchPad(this.ctx.canvas, [
+        { code: 'ArrowLeft', key: 'ArrowLeft', label: '◀', title: '왼쪽 이동' },
+        { code: 'ArrowRight', key: 'ArrowRight', label: '▶', title: '오른쪽 이동' },
+      ], [
+        { code: 'Space', key: ' ', label: '⚡', title: '대시' },
+      ]);
+    }
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
   }
   private detachInput(): void {
+    this.unmountPad?.();
+    this.unmountPad = null;
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
   }

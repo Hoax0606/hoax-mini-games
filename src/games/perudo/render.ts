@@ -344,10 +344,12 @@ export class PerudoRenderer {
   private fitBoard(): void {
     const stage = this.root.querySelector<HTMLElement>('.pd-stage');
     if (!stage) return;
-    const sideW = this.sideL.getBoundingClientRect().width
-      + this.sideR.getBoundingClientRect().width + 20;
-    const availW = Math.max(120, stage.clientWidth - sideW);
-    const availH = Math.max(90, stage.clientHeight);
+    // 폰 세로에선 사람들이 판 위아래로 간다 (theme.css "폰 + 세로")
+    const stacked = getComputedStyle(stage).flexDirection === 'column';
+    const l = this.sideL.getBoundingClientRect();
+    const r = this.sideR.getBoundingClientRect();
+    const availW = Math.max(120, stage.clientWidth - (stacked ? 0 : l.width + r.width + 20));
+    const availH = Math.max(90, stage.clientHeight - (stacked ? l.height + r.height + 20 : 0));
     const scale = Math.min(availW / COLS, availH / ROWS);
     this.boardEl.style.width = `${Math.floor(scale * COLS)}px`;
     this.boardEl.style.height = `${Math.floor(scale * ROWS)}px`;

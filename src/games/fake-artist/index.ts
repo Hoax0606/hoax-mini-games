@@ -27,6 +27,7 @@ import {
   type RolePayload,
 } from './netSync';
 import { FakeArtistRenderer, PEN_WIDTH, type FaRenderState } from './render';
+import { bindDrag } from '../_shared/dragInput';
 
 const DRAW_TURN_MS = 30_000;
 const VOTE_TIMEOUT_MS = 30_000;
@@ -294,18 +295,18 @@ class FakeArtistModule implements GameModule {
   // ============================================
   // 그리기 입력 (draw-quiz 패턴)
   // ============================================
+  /** 드래그 입력 해제 함수 */
+  private unbindDrag: (() => void) | null = null;
+
   private attachDrawInput(): void {
-    this.ctx.canvas.addEventListener('mousedown', this.onDrawDown);
-    window.addEventListener('mousemove', this.onDrawMove);
-    window.addEventListener('mouseup', this.onDrawUp);
+    this.unbindDrag = bindDrag(this.ctx.canvas, { down: this.onDrawDown, move: this.onDrawMove, up: this.onDrawUp,
+      cancel: () => { this.isDrawingStroke = false; this.liveStroke = null; } });
   }
   private detachDrawInput(): void {
-    if (this.ctx?.canvas) {
-      this.ctx.canvas.removeEventListener('mousedown', this.onDrawDown);
-      this.ctx.canvas.style.cursor = ''; // 공용 CSS(cursor:none)로 복귀 — 다음 게임에 안 새게
-    }
-    window.removeEventListener('mousemove', this.onDrawMove);
-    window.removeEventListener('mouseup', this.onDrawUp);
+    this.unbindDrag?.();
+    this.unbindDrag = null;
+    // 공용 CSS(cursor:none)로 복귀 — 다음 게임에 안 새게
+    if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
   }
 
   private amDrawer(): boolean {
@@ -337,7 +338,8 @@ class FakeArtistModule implements GameModule {
     this.isDrawingStroke = false;
     const stroke = this.liveStroke;
     this.liveStroke = null;
-    if (stroke.points.length === 0) return;
+    // 한 번에 한 획뿐이라 콕 찍힌 건 버린다 — 실수로 화면을 건드려 차례가 날아가지 않게
+    if (stroke.points.length < 2) return;
     this.submitStroke(stroke);
   };
 

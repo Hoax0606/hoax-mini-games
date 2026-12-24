@@ -67,6 +67,7 @@ import {
   type ShapeKind,
 } from './netSync';
 import { icon } from '../../ui/icons';
+import { bindDrag } from '../_shared/dragInput';
 
 /** 라운드 결과 표시 시간 (ms) */
 const ROUND_RESULT_MS = 3500;
@@ -641,16 +642,16 @@ class DrawQuizGameModule implements GameModule {
   // 그리기 입력 (출제자만)
   // ============================================
 
+  /** 드래그 입력 해제 함수 */
+  private unbindDrag: (() => void) | null = null;
+
   private attachDrawInput(): void {
-    this.ctx.canvas.addEventListener('mousedown', this.onDrawDown);
-    window.addEventListener('mousemove', this.onDrawMove);
-    window.addEventListener('mouseup', this.onDrawUp);
+    this.unbindDrag = bindDrag(this.ctx.canvas, { down: this.onDrawDown, move: this.onDrawMove, up: this.onDrawUp });
     window.addEventListener('keydown', this.onKeyDown);
   }
   private detachDrawInput(): void {
-    if (this.ctx?.canvas) this.ctx.canvas.removeEventListener('mousedown', this.onDrawDown);
-    window.removeEventListener('mousemove', this.onDrawMove);
-    window.removeEventListener('mouseup', this.onDrawUp);
+    this.unbindDrag?.();
+    this.unbindDrag = null;
     window.removeEventListener('keydown', this.onKeyDown);
   }
 
