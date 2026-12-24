@@ -1218,6 +1218,7 @@ class FortressGameModule implements GameModule {
       this.game.winnerPeerIds = p.winnerPeerIds;
     } else if (p.nextTurn !== -1) {
       this.game.currentTurn = p.nextTurn;
+      this.game.turnCount++; // 호스트와 맞춘다. 안 하면 다음 주기 sync 를 새 차례로 보고 연료를 또 채운다
       this.game.wind = p.nextWind;
       this.game.phase = 'aiming';
       this.turnStartedAt = this.clock(); // 새 턴 타이머 표시 리셋

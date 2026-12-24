@@ -610,8 +610,9 @@ class KordleModule implements GameModule {
         this.jamo = [];
         this.myWord = null;
       }
+      // 매번 맞춘다 — 끊긴 사이 누가 멈췄다 풀었으면 그만큼 내 시계만 앞서 있다
+      if (sync.phase === 'guess') this.localRoundStart = this.clock() - sync.guessElapsedMs;
       if (toGuess || newRound) {
-        this.localRoundStart = this.clock() - sync.guessElapsedMs;
         this.jamo = []; // 시간 초과로 대신 출제되면 치다 만 글자가 추측 칸에 남는다
       }
       return;

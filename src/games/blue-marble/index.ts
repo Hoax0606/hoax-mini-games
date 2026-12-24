@@ -286,7 +286,7 @@ class BlueMarbleModule implements GameModule {
     else if (pend.kind === 'travel') {
       // 아무 빈 도시(없으면 아무 칸)로 이동
       const empty = BOARD.map((c, i) => (c.type === 'city' && s.owner[i] === undefined ? i : -1)).filter((i) => i >= 0);
-      const dest = empty.length ? empty[Math.floor(Math.random() * empty.length)]! : Math.floor(Math.random() * BOARD.length);
+      const dest = empty.length ? empty[Math.floor(Math.random() * empty.length)]! : (s.pos[DUMMY]! + 1 + Math.floor(Math.random() * (BOARD.length - 1))) % BOARD.length; // 제자리는 거절당해 멈춘다
       this.hostHandle({ kind: 'travelTo', tile: dest, by: DUMMY }, DUMMY);
     }
     else if (pend.kind === 'event') { this.hostHandle({ kind: 'eventOk', by: DUMMY }, DUMMY); }

@@ -245,7 +245,7 @@ class FakeArtistModule implements GameModule {
     // 표시 타이머
     if (this.game) {
       const g = this.game;
-      const phaseKey = `${g.phase}:${g.round}:${g.drawIndex}`;
+      const phaseKey = `${g.phase}:${g.round}:${g.drawIndex}:${currentDrawer(g)}`; // 누가 나가면 번호는 같은데 사람이 바뀐다
       if (phaseKey !== this.lastPhaseKey) {
         this.lastPhaseKey = phaseKey;
         // 내 차례가 지났으면 획 잠금을 푼다 — 누가 나가면 번호가 당겨져 다음 내 차례와 겹칠 수 있다

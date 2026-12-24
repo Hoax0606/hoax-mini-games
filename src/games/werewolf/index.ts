@@ -577,7 +577,8 @@ class WerewolfModule implements GameModule {
 
     switch (action.kind) {
       case 'doppelCopy': {
-        if (this.stepChosen.has(from)) return; // 이미 복사함
+        // 이미 복사함. 강도·예언자 등은 stepChosen 을 안 잠그니 메모로도 본다 (재연결하면 같은 액션이 또 온다)
+        if (this.stepChosen.has(from) || this.hostMemos[from]?.some((m) => m.kind === 'doppelCopied')) return;
         const target = action.target;
         if (target === from || !this.deal.origRole[target]) return;
         const copied = this.deal.origRole[target]!; // 도플갱어가 맨 처음이라 target 의 최초 역할 = 현재 역할

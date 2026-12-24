@@ -413,7 +413,7 @@ export class FakeArtistRenderer {
     const banner = noWinner ? (g.phase === 'ended' ? t('게임 종료') : t('라운드 무효'))
       : fakeWon ? `🎭 ${t('가짜 화가 승리!')}` : `🖼️ ${t('시민 승리!')}`;
     let out = '';
-    if (noWinner) out = g.phase === 'ended' ? t('남은 사람이 적어서 여기서 끝나요') : t('가짜 화가가 나갔어요');
+    if (noWinner) out = g.players.length < 3 ? t('남은 사람이 적어서 여기서 끝나요') : t('가짜 화가가 나갔어요');
     else if (fakeWon && g.fakeGuess) out = t('가짜 화가가 제시어를 맞혔어요! (「{0}」) — 역전승', esc(g.fakeGuess));
     else if (fakeWon) out = t('가짜 화가가 들키지 않았어요');
     else if (g.fakeGuess) out = t('가짜 화가를 잡았어요! (추측 「{0}」 오답)', esc(g.fakeGuess));
