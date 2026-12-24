@@ -52,8 +52,8 @@ export interface SyncPayload {
   guessesLeft: number;
   /** 팀별 남은 카드 수 (전원 공개 — 원작도 보드 옆에 숫자가 붙어 있다) */
   left: { red: number; blue: number };
-  /** 턴이 끝나는 시각(Date.now). 0 이면 무제한 */
-  deadline: number;
+  /** 남은 시간(ms). 0 이면 무제한. 마감 '시각' 을 보내면 시계가 틀어진 기기에서 숫자가 어긋난다 */
+  remainMs: number;
   news: Phrase;
   /** 끝났을 때 이긴 팀 */
   winner: Team | null;
@@ -84,7 +84,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
     guessesLeft: typeof p.guessesLeft === 'number' ? p.guessesLeft : 0,
     left: p.left && typeof p.left === 'object'
       ? (p.left as { red: number; blue: number }) : { red: 0, blue: 0 },
-    deadline: typeof p.deadline === 'number' ? p.deadline : 0,
+    remainMs: typeof p.remainMs === 'number' ? p.remainMs : 0,
     news: isPhrase(p.news) ? p.news : '',
     winner: p.winner === 'red' || p.winner === 'blue' ? p.winner : null,
   };

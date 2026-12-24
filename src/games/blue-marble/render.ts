@@ -345,7 +345,7 @@ export class BlueMarbleRenderer {
     }
     if (kind === 'bankrupt') {
       const b = document.createElement('div'); b.className = 'bm-fxnum fire';
-      b.innerHTML = `<span>${fx.nick ? fx.nick + ' ' : ''}${t('파산!')}</span>`;
+      b.innerHTML = `<span>${fx.nick ? escapeHtml(fx.nick) + ' ' : ''}${t('파산!')}</span>`;
       this.root.classList.remove('bm-shake', 'bm-shake-strong'); void this.root.offsetWidth;
       this.root.classList.add('bm-shake-strong');
       window.setTimeout(() => this.root.classList.remove('bm-shake-strong'), 620);
@@ -451,7 +451,7 @@ export class BlueMarbleRenderer {
       const st = this._lastState; if (st) this.render(st, this.myId, this.spec);
     };
     const N = BOARD.length;
-    const steps = ((to - from) % N + N) % N || N;   // 제자리 선택이면 한 바퀴
+    const steps = ((to - from) % N + N) % N;   // 제자리는 호스트가 안 받는다
     const start = this.tileCenter(from);
     const path = Array.from({ length: steps }, (_, k) => this.tileCenter((from + k + 1) % N)).filter((c) => c !== null) as { x: number; y: number }[];
     if (!start || path.length !== steps) { window.setTimeout(finish, 200); return; }
@@ -637,7 +637,7 @@ export class BlueMarbleRenderer {
     const turnEl = this.root.querySelector<HTMLElement>('#bm-turn')!;
     turnEl.innerHTML = state.phase === 'order'
       ? `<b style="background:#b89aff">${t('순서 정하기')}</b>`
-      : `<b style="background:${colorOf(state, cur)}">${isMine ? t('내 차례') : t('{0} 차례', curP.nickname)}</b>`;
+      : `<b style="background:${colorOf(state, cur)}">${isMine ? t('내 차례') : t('{0} 차례', escapeHtml(curP.nickname))}</b>`;
     const roll = this.root.querySelector<HTMLButtonElement>('#bm-roll')!;
     const canAct = isMine && !state.pending && state.phase === 'playing';
     roll.disabled = !canAct;
@@ -672,7 +672,7 @@ export class BlueMarbleRenderer {
            <div class="bm-ptotal">${t('총 {0}', won(totalAssets(state, pid)))}</div>`;
       return `<div class="bm-prow ${pid === cur ? 'active' : ''} ${p.bankrupt ? 'dead' : ''}" data-pid="${escapeHtml(pid)}">
         <span class="bm-pdot" style="background:${colorOf(state, pid)}"></span>
-        <span class="bm-pcol"><span class="bm-pname">${p.nickname}${pid === myPeerId ? ` ${t('(나)')}` : ''}</span>
+        <span class="bm-pcol"><span class="bm-pname">${escapeHtml(p.nickname)}${pid === myPeerId ? ` ${t('(나)')}` : ''}</span>
           <span class="bm-pprops">${t('{0}곳 · {1}바퀴', props, p.laps)}</span></span>
         <span class="bm-pright">${right}</span></div>`;
     }).join('');
@@ -755,7 +755,7 @@ export class BlueMarbleRenderer {
     const cur = state.order[state.turnIdx]!;
     const mine = cur === myPeerId && !isSpectator;
     // 세금 등 이벤트 — 모두에게 창, 밟은 사람(cur)만 확인해 닫음
-    if (p.kind === 'event') { this.setTravelMode(false); this.setPickMode(null); this.eventModal(p.tile, p.text, mine, state.players[cur]!.nickname); return; }
+    if (p.kind === 'event') { this.setTravelMode(false); this.setPickMode(null); this.eventModal(p.tile, p.text, mine, escapeHtml(state.players[cur]!.nickname)); return; }
     // 자금 마련(현금 부족) — 갚을 사람은 판매 모달, 나머지는 대기.
     // 생일 축하처럼 차례가 아닌 사람이 갚을 수도 있어서 cur 이 아니라 debtor 기준.
     if (p.kind === 'raiseFunds') {
@@ -769,7 +769,7 @@ export class BlueMarbleRenderer {
       this.setTravelMode(false); this.setPickMode(null);
       const key = p.kind === 'bonus' ? `bonus:${p.round}:${p.pot}` : 'bonusOffer:';
       if (this.openKind === key && this.modalScrim) return;
-      const who = state.players[cur]!.nickname;
+      const who = escapeHtml(state.players[cur]!.nickname);
       if (p.kind === 'bonusOffer') this.bonusOfferModal(state.players[cur]!.money, mine, who);
       else this.bonusModal(p.round, p.pot, mine, who);
       return;
@@ -1108,7 +1108,7 @@ export class BlueMarbleRenderer {
     const key = `acting:${p.kind}:${disc}`;
     if (this.openKind === key && this.modalScrim) return;  // 같은 상태면 유지(스피너 계속 회전)
     this.closeModal();
-    const who = state.players[cur]!.nickname;
+    const who = escapeHtml(state.players[cur]!.nickname);
     const foot = `<div class="bm-actft"><span class="bm-sp"></span><span>${t('<b>{0}</b>님이 {1} 중…', who, pendingLabel(p))}</span></div>`;
     let head: string, body: string;
     if (p.kind === 'card') {
@@ -1137,7 +1137,7 @@ export class BlueMarbleRenderer {
     this.closeModal();
     const name = (BOARD[tile] as { name: string }).name;
     const scrim = document.createElement('div'); scrim.className = 'bm-scrim bm-noscrim';
-    scrim.innerHTML = `<div class="bm-toast"><b>${name}</b> · ${text}</div>`;
+    scrim.innerHTML = `<div class="bm-toast"><b>${name}</b> · ${escapeHtml(text)}</div>`;
     this.mountScrim(scrim); this.openKind = key;
   }
 
@@ -1264,7 +1264,7 @@ export class BlueMarbleRenderer {
     const sq = BOARD[tile];
     if (sq.type !== 'city' && sq.type !== 'island') return;
     const o = state.owner[tile];
-    const ownerTxt = o !== undefined ? t('{0} 소유', state.players[o]!.nickname) : t('주인 없음');
+    const ownerTxt = o !== undefined ? t('{0} 소유', escapeHtml(state.players[o]!.nickname)) : t('주인 없음');
     let cur: string, rows: string;
     // 배수 내역 (컬러 독점/올림픽/관광지 패시브) — 소유주 기준으로 계산
     const info = o !== undefined ? tollBreakdown(state, tile, '') : { base: 0, parts: [], total: 0 };
@@ -1317,7 +1317,7 @@ export class BlueMarbleRenderer {
     this.endShown = true;
     const won2 = state.winnerPeerId;
     const iWon = won2 === myPeerId;
-    const name = won2 ? state.players[won2]!.nickname : '';
+    const name = won2 ? escapeHtml(state.players[won2]!.nickname) : '';
     const iBankrupt = !!state.players[myPeerId]?.bankrupt;
     // 통행료/파산 fx 먼저 보이도록 살짝 텀 → 그다음 보드 위 결과 오버레이(패배 화면은 그 뒤에)
     window.setTimeout(() => {

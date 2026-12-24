@@ -62,6 +62,8 @@ class CallMyNameModule implements GameModule {
   private phase: CnPhase = 'ask';
   private rounds: Round[] = [];
   private answerDeadline = 0;
+  /** 정지한 시각(Date.now 기준). 0 이면 안 멈춤 */
+  private pausedAt = 0;
   // 전선에 싣는 한 줄 소식. 문장을 완성해 보내면 받는 쪽 언어가 무시된다 (Phrase 주석 참고)
   private news: Phrase = '';
 
@@ -77,6 +79,8 @@ class CallMyNameModule implements GameModule {
   private lastSayAt = new Map<string, number>();
   /** 사람별로 몇 번째 질문까지 했나 (화면의 Q1·Q2 번호) */
   private askCounts = new Map<string, number>();
+  /** 지금까지 연 바퀴 수. rounds 는 ROUND_KEEP 에서 잘려 길이로 매기면 번호가 겹친다 */
+  private roundNo = 0;
 
   private ended = false;
 
@@ -141,6 +145,23 @@ class CallMyNameModule implements GameModule {
     sound.stopBgm();
   }
 
+  /**
+   * 정지(메뉴·보스키)한 동안엔 제한 시간도 멈춘다. 안 그러면 멈춰 둔 사이에 차례가 날아간다.
+   * 풀리면 멈춘 만큼 마감을 미루고, 호스트가 남은 시간을 다시 알려 모두의 숫자를 맞춘다.
+   */
+  setPaused(paused: boolean): void {
+    if (paused === this.pausedAt > 0) return;
+    if (paused) { this.pausedAt = Date.now(); return; }
+    if (this.answerDeadline > 0) this.answerDeadline += Date.now() - this.pausedAt;
+    this.pausedAt = 0;
+    if (this.isHost && !this.ended) this.broadcastSync();
+  }
+
+  /** 제한 시간용 시계 — 멈춘 동안엔 안 간다 */
+  private clock(): number {
+    return this.pausedAt || Date.now();
+  }
+
   private loop = (): void => {
     if (this.destroyed) return;
     const now = performance.now();
@@ -154,7 +175,7 @@ class CallMyNameModule implements GameModule {
     // 제한 시간이 끝나면 안 답한 사람은 무응답으로 두고 넘어간다.
     // 한 명이 자리를 비워 판이 멈추는 걸 막는 장치 (전원 대답이 필수라서 필요하다).
     if (this.isHost && this.phase === 'answer' && this.answerDeadline > 0
-        && Date.now() >= this.answerDeadline) {
+        && this.clock() >= this.answerDeadline) {
       this.closeAnswers(true);
     }
 
@@ -164,7 +185,7 @@ class CallMyNameModule implements GameModule {
       theme: this.themeLabel,
       phase: this.phase,
       rounds: this.rounds,
-      answerDeadline: this.answerDeadline,
+      answerDeadline: this.answerDeadline > 0 ? this.answerDeadline + Date.now() - this.clock() : 0,
       news: this.news,
       myPeerId: this.myPeerId,
       isSpectator: this.isSpectator,
@@ -235,7 +256,7 @@ class CallMyNameModule implements GameModule {
     const askNo = (this.askCounts.get(asker.peerId) ?? 0) + 1;
     this.askCounts.set(asker.peerId, askNo);
     this.rounds = [...this.rounds, {
-      no: this.rounds.length + 1,
+      no: ++this.roundNo,
       askNo,
       askerPeerId: asker.peerId,
       askerName: asker.nickname,
@@ -283,7 +304,7 @@ class CallMyNameModule implements GameModule {
       this.answerDeadline = 0;
     } else {
       this.phase = 'answer';
-      this.answerDeadline = this.answerLimitSec > 0 ? Date.now() + this.answerLimitSec * 1000 : 0;
+      this.answerDeadline = this.answerLimitSec > 0 ? this.clock() + this.answerLimitSec * 1000 : 0;
     }
     this.broadcastSync();
   }
@@ -396,23 +417,23 @@ class CallMyNameModule implements GameModule {
       // 평소엔 마지막 바퀴만. 질문도 대답도 전부 거기에만 꽂히고 지난 바퀴는 안 변한다.
       rounds: full ? this.rounds : this.rounds.slice(-1),
       fullRounds: full,
-      answerDeadline: this.answerDeadline,
+      remainMs: this.answerDeadline > 0 ? Math.max(1, this.answerDeadline - this.clock()) : 0,
       news: this.news,
     });
   }
 
-  /** @param full 라운드 기록을 통째로 보낼지 (합류·재접속 때만. 평소엔 마지막 바퀴만) */
-  private broadcastSync(full = false): void {
+  /** 라운드 기록은 마지막 바퀴만 싣는다. 전부 필요한 건 합류·재접속한 사람뿐이라 hello 에 따로 답한다 */
+  private broadcastSync(): void {
     // 사람마다 자기 단어만 지워서 보낸다 (전체 broadcast 하면 자기 걸 볼 수 있다).
     // 호스트 자신에겐 안 보낸다 — 원본을 들고 있고, 자기 단어는 렌더가 가린다.
     for (const target of this.players) {
       if (target.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(this.syncFor(target.peerId, true, full), { target: target.peerId });
+      this.ctx.sendToPeer(this.syncFor(target.peerId, true, false), { target: target.peerId });
     }
     // 관전자에게는 전부 보여준다 (맞힐 사람이 아니라 구경꾼이다)
     for (const p of this.ctx.players) {
       if (p.role !== 'spectator') continue;
-      this.ctx.sendToPeer(this.syncFor(p.peerId, false, full), { target: p.peerId });
+      this.ctx.sendToPeer(this.syncFor(p.peerId, false, false), { target: p.peerId });
     }
   }
 
@@ -424,7 +445,7 @@ class CallMyNameModule implements GameModule {
     this.answerDeadline = 0;
     this.broadcastSync();
 
-    const ranked = [...this.players].sort(rankSort);
+    const ranked = [...this.players].sort((a, b) => rankSort(a, b, this.leftPeers));
     const rankings = ranked.map((p, i) => ({
       peerId: p.peerId, nickname: p.nickname, rank: i + 1,
       word: p.word, solved: p.solved, tries: p.tries,
@@ -467,7 +488,11 @@ class CallMyNameModule implements GameModule {
     if (this.isHost) {
       const hello = decodeHello(msg);
       // 합류·재접속 — 기록을 못 가진 사람일 수 있으니 이때만 통째로 보낸다
-      if (hello) { this.broadcastSync(true); return; }
+      if (hello) {
+        const seated = this.players.some((p) => p.peerId === hello.peerId);
+        this.ctx.sendToPeer(this.syncFor(hello.peerId, seated, true), { target: hello.peerId });
+        return;
+      }
       const a = decodeAsk(msg);
       if (a) { this.handleAsk(a.from, a.text); return; }
       const an = decodeAnswer(msg);
@@ -486,7 +511,7 @@ class CallMyNameModule implements GameModule {
       this.themeLabel = sync.theme;
       this.phase = sync.phase;
       this.mergeRounds(sync.rounds, sync.fullRounds);
-      this.answerDeadline = sync.answerDeadline;
+      this.answerDeadline = sync.remainMs > 0 ? this.clock() + sync.remainMs : 0;
       this.news = sync.news;
       this.syncedOnce = true;
       return;
@@ -500,7 +525,9 @@ class CallMyNameModule implements GameModule {
     this.leftPeers.add(peerId);
     const p = this.players.find((x) => x.peerId === peerId);
     if (p) this.news = ['{0} 님이 나갔어요', p.nickname];
-    if (this.activeCount() === 0) { this.finishAsHost(); return; }
+    // 다 맞혔거나, 물어볼 상대 없이 혼자 남았으면 끝
+    const present = this.players.filter((x) => !this.leftPeers.has(x.peerId)).length;
+    if (this.activeCount() === 0 || present < 2) { this.finishAsHost(); return; }
 
     // 나간 사람을 기다리느라 대답 단계가 안 끝나는 일이 없게, 그 칸을 무응답으로 닫는다
     const round = this.current();

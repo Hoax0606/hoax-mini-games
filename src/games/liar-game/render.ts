@@ -18,7 +18,6 @@ export interface RenderState {
   myPeerId: string;
   isSpectator: boolean;
   myRole: RolePayload | null;
-  revealVotes: Record<string, string> | null;
   remainMs: number;
   now: number;
 }
@@ -138,7 +137,7 @@ export class LiarRenderer {
       const cls = ['lg-prow', isTurn ? 'turn' : '', isLiar ? 'liar' : ''].filter(Boolean).join(' ');
       const score = g.scores[p.peerId] ?? 0;
       return `<div class="${cls}"><span class="lg-pdot"></span>` +
-        `<span class="lg-pnm">${escapeHtml(p.nickname)}${isMe ? ` ${t('(나)')}` : ''}</span>` +
+        `<span class="lg-pnm">${escapeHtml(p.nickname)}${isMe ? ` ${t('(나)')}` : ''}${g.gone.includes(p.peerId) ? ` (${t('나감')})` : ''}</span>` +
         `<span class="lg-psc">${score}</span></div>`;
     }).join('');
     // players 는 매 프레임 갱신해도 스크롤/포커스 이슈 없음(고정 높이 카드)

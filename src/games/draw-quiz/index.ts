@@ -104,6 +104,11 @@ class DrawQuizGameModule implements GameModule {
   private revealedWord: string | null = null;
   /** 호스트 전용 — 이번 라운드 실제 제시어 (표시용 currentWord 는 마스킹될 수 있음) */
   private realWord = '';
+  /** 호스트 전용 — 추측자에게 보이는 제시어 ('*' + 공개된 힌트 글자) */
+  private maskedWord = '';
+  /** 호스트 전용 — 사람마다 보낸 최종 결과 (다시 붙은 사람에게 재전송용) */
+  private endResults = new Map<string, GameResult>();
+  private hostPeerId = '';
   /** 이번 라운드 글자 힌트를 이미 공개했는지 (호스트) */
   private hintRevealed = false;
 
@@ -131,6 +136,7 @@ class DrawQuizGameModule implements GameModule {
     this.myPeerId = ctx.myPlayerId;
     this.isHost = ctx.role === 'host';
     this.isSpectator = ctx.isSpectator === true;
+    this.hostPeerId = ctx.players.find((p) => p.isHost)?.peerId ?? '';
 
     const playerList = ctx.players.filter((p) => p.role === 'player');
     const hostFirst = orderPlayersHostFirst(playerList);
@@ -173,10 +179,7 @@ class DrawQuizGameModule implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost) {
-        this.ctx.sendToPeer(
-          encodeSync({ game: this.maskedGameFor(hello.peerId), strokes: this.strokes }),
-          { target: hello.peerId },
-        );
+        this.sendSyncTo(hello.peerId);
       }
       return;
     }
@@ -184,8 +187,22 @@ class DrawQuizGameModule implements GameModule {
     const sync = decodeSync(msg);
     if (sync) {
       if (!this.isHost) {
+        const sameRound = this.game.round === sync.game.round;
+        // 그리던 중에 끊겼다 붙은 출제자 — 내 그림이 최신이다. 끊긴 사이 획은 아무도 못 받았다
+        const keepDrawing = sameRound && this.amDrawer() && sync.game.phase === 'drawing';
         this.game = sync.game;
-        this.strokes = sync.strokes;
+        // 멈춰 있던 시간은 재개할 때 한꺼번에 보정되므로 여기선 뺀다 (clock 참고)
+        this.game.turnStartedAt -= performance.now() - this.clock();
+        this.candidates = (sync.candidates ?? []).map((w) => ({ word: w, difficulty: 'normal' as const }));
+        if (!sameRound && this.candidatesEl) this.candidatesEl.innerHTML = ''; // 지난 라운드 후보 버튼
+        if (keepDrawing) {
+          this.ctx.sendToPeer(encodeClear());
+          for (const s of this.strokes) this.ctx.sendToPeer(encodeStroke(s));
+        } else {
+          this.strokes = sync.strokes;
+          this.liveStroke = null;
+          this.isDrawingStroke = false;
+        }
         // 정답 공개 중에 들어왔으면 currentWord 가 곧 정답이다
         this.revealedWord = sync.game.phase === 'round_result' ? sync.game.currentWord : null;
         this.refreshUI();
@@ -195,7 +212,7 @@ class DrawQuizGameModule implements GameModule {
 
     const rs = decodeRoundStart(msg);
     if (rs) {
-      if (!this.isHost) this.applyRoundStart(rs.round, rs.drawerPeerId, rs.candidates, rs.turnStartedAt);
+      if (!this.isHost) this.applyRoundStart(rs.round, rs.drawerPeerId, rs.candidates, this.clock());
       return;
     }
 
@@ -240,8 +257,9 @@ class DrawQuizGameModule implements GameModule {
 
     if (isUndo(msg)) {
       // 출제자가 마지막 획 되돌림 — 비출제자도 동일하게 pop.
-      //   배열 참조는 유지하고 pop 만 하면 렌더러가 committedCount 축소를 감지해 레이어 재구성.
-      if (this.game.drawerPeerId !== this.myPeerId) this.strokes.pop();
+      //   새 배열로 바꿔야 한다 — pop 만 하면 같은 프레임에 다음 획이 도착했을 때 길이가 그대로라
+      //   렌더러가 취소를 눈치 못 채고 지운 획을 계속 보여준다.
+      if (this.game.drawerPeerId !== this.myPeerId) this.strokes = this.strokes.slice(0, -1);
       return;
     }
 
@@ -289,6 +307,12 @@ class DrawQuizGameModule implements GameModule {
     sound.stopBgm();
   }
 
+  /** 타이머 기준 시각. 멈춰 있는 동안엔 멈춘 시각에 고정된다 —
+   *  정지 중에 새로 시작한 차례가 재개 보정을 한 번 더 받아 시간이 늘어나지 않게. */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
+  }
+
   setPaused(paused: boolean): void {
     // 그림 퀴즈는 일시정지 시 타이머만 보정 — 호스트 기준.
     if (paused) {
@@ -323,11 +347,9 @@ class DrawQuizGameModule implements GameModule {
           const idx = Math.floor(Math.random() * this.realWord.length);
           const ch = this.realWord[idx]!;
           this.ctx.sendToPeer(encodeReveal(idx, ch));
+          this.maskedWord = this.maskedWord.slice(0, idx) + ch + this.maskedWord.slice(idx + 1);
           // 호스트가 추측자면 자기 마스킹 화면에도 반영
-          if (this.game.drawerPeerId !== this.myPeerId) {
-            const cw = this.game.currentWord;
-            this.game.currentWord = cw.slice(0, idx) + ch + cw.slice(idx + 1);
-          }
+          if (this.game.drawerPeerId !== this.myPeerId) this.game.currentWord = this.maskedWord;
         }
         if (elapsed > ROUND_DURATION_MS + TIMEOUT_GRACE_MS) {
           this.endRoundAsHost();
@@ -377,7 +399,7 @@ class DrawQuizGameModule implements GameModule {
       return;
     }
 
-    const drawer = pickNextDrawer(this.game);
+    const drawer = pickNextDrawer(this.game, this.leftPeers);
     if (!drawer) { this.finishAsHost(); return; }
     drawer.hasDrawn = true;
 
@@ -393,7 +415,7 @@ class DrawQuizGameModule implements GameModule {
     // 후보 3개 추출
     this.candidates = pickCandidates(this.game.usedWords, 3);
 
-    const now = performance.now();
+    const now = this.clock();
     this.game.turnStartedAt = now;
 
     // round_start broadcast — 출제자에게만 후보 3개 전송(매 턴 후보 택1 또는 직접입력 선택)
@@ -446,7 +468,7 @@ class DrawQuizGameModule implements GameModule {
     } else {
       const c = this.candidates[index];
       if (c) this.game.currentWord = c.word; // 출제자 로컬 즉시 표시
-      this.ctx.sendToPeer(encodeWordChosen(index));
+      this.ctx.sendToPeer(encodeWordChosen(index), { target: this.hostPeerId });
     }
   }
 
@@ -457,7 +479,7 @@ class DrawQuizGameModule implements GameModule {
       this.handleCustomWord(word);
     } else {
       this.game.currentWord = word; // 출제자 로컬 즉시 표시
-      this.ctx.sendToPeer(encodeCustomWord(word));
+      this.ctx.sendToPeer(encodeCustomWord(word), { target: this.hostPeerId });
     }
   }
 
@@ -479,10 +501,11 @@ class DrawQuizGameModule implements GameModule {
     this.game.usedWords.add(word);
     this.game.phase = 'drawing';
     this.hintRevealed = false;
-    const now = performance.now();
+    const now = this.clock();
     this.game.turnStartedAt = now;
     // 표시용 currentWord — 호스트가 출제자면 실제 단어, 추측자면 마스킹(자기 화면에 정답 안 새게)
-    this.game.currentWord = this.game.drawerPeerId === this.myPeerId ? word : '*'.repeat(word.length);
+    this.maskedWord = '*'.repeat(word.length);
+    this.game.currentWord = this.game.drawerPeerId === this.myPeerId ? word : this.maskedWord;
     // 출제자에겐 실제 단어, 비출제자에겐 글자수만 (자동 지급이라 출제자도 단어를 받아야 함)
     for (const p of this.ctx.players) {
       if (p.peerId === this.myPeerId) continue;
@@ -520,7 +543,7 @@ class DrawQuizGameModule implements GameModule {
     this.game.phase = 'drawing';
     // 타이머는 각 클라 자기 시계 기준으로 — 호스트 performance.now() 값을 그대로 쓰면
     //   시계 원점이 달라 시간이 어긋나(안 보이거나 멈춤). roundBegin 수신 시각을 시작으로.
-    this.game.turnStartedAt = performance.now();
+    this.game.turnStartedAt = this.clock();
     this.hintRevealed = false;
     if (word) {
       this.game.currentWord = word; // 출제자 — 실제 단어 수신
@@ -557,7 +580,7 @@ class DrawQuizGameModule implements GameModule {
     this.game.phase = 'round_result';
     this.revealedWord = this.realWord;      // 실제 정답 공개
     this.game.currentWord = this.realWord;  // 결과 화면용
-    this.resultEndsAt = performance.now() + ROUND_RESULT_MS;
+    this.resultEndsAt = this.clock() + ROUND_RESULT_MS;
     const hasNext = this.game.round < this.game.totalRounds;
     this.ctx.sendToPeer(encodeRoundEnd({
       word: this.realWord,
@@ -571,23 +594,24 @@ class DrawQuizGameModule implements GameModule {
   private leftPeers = new Set<string>();
 
   /** 플레이어 이탈 — 호스트 처리.
-   *  활성 1명 이하면 현재 점수로 최종 집계(남은 사람 승). 그 이상이면 계속하되,
-   *  나간 사람이 현재 출제자면 그리기 phase 를 최대 70초 기다리지 않게 즉시 라운드 종료. */
+   *  활성 1명 이하면 바로 끝(남은 사람 승). 그 이상이면 계속하되, 나간 사람이 현재 출제자면
+   *  그리기 phase 를 최대 70초 기다리지 않게 즉시 라운드 종료. 단어를 고르던 중이었으면
+   *  공개할 정답이 없으니 바로 다음 라운드로. */
   onPeerLeft(peerId: string): void {
     if (!this.isHost || this.gameFinished) return;
     this.leftPeers.add(peerId);
     const active = this.ctx.players.filter((p) => p.role === 'player' && !this.leftPeers.has(p.peerId));
     if (active.length <= 1) { this.finishAsHost(); return; }
-    if (this.game.phase !== 'ended' && peerId === this.game.drawerPeerId) {
-      this.endRoundAsHost();
-    }
+    if (peerId !== this.game.drawerPeerId) return;
+    if (this.game.phase === 'drawing') this.endRoundAsHost();
+    else if (this.game.phase === 'choosing') this.startNextRoundAsHost();
   }
 
   private finishAsHost(): void {
     if (this.gameFinished) return;
     this.gameFinished = true;
     this.game.phase = 'ended';
-    const winners = computeWinners(this.game);
+    const winners = computeWinners(this.game, this.leftPeers);
     this.game.winnerPeerIds = winners.map((w) => w.peerId);
 
     const coWinnerNicknames = winners.map((w) => w.nickname);
@@ -596,17 +620,17 @@ class DrawQuizGameModule implements GameModule {
       // 단독 우승이면 닉 1개, 공동 우승이면 여러 개, 무승부면 빈 배열
       coWinnerNicknames,
       isCoWin: winners.length >= 2,
-      rankings: [...this.game.players]
+      rankings: this.game.players
+        .filter((p) => !this.leftPeers.has(p.peerId))
         .sort((a, b) => b.score - a.score)
         .map((p, i) => ({ peerId: p.peerId, nickname: p.nickname, score: p.score, rank: i + 1 })),
     };
 
     for (const p of this.ctx.players) {
       if (p.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(
-        encodeEnd({ winner: this.computeWinnerForPeer(p), summary: { ...baseSummary, myPeerId: p.peerId } }),
-        { target: p.peerId },
-      );
+      const result: GameResult = { winner: this.computeWinnerForPeer(p), summary: { ...baseSummary, myPeerId: p.peerId } };
+      this.endResults.set(p.peerId, result);
+      this.ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
     }
     this.scheduleEndGame({
       winner: this.computeWinnerForPeer({ peerId: this.myPeerId, nickname: '', isHost: true, role: 'player' }),
@@ -630,12 +654,27 @@ class DrawQuizGameModule implements GameModule {
     }, ROUND_RESULT_MS);
   }
 
-  /** sync 시 비출제자에겐 currentWord 가려서 보냄 */
+  /** 호스트: 들어온(다시 붙은) 사람에게만 현재 상태를 보낸다 */
+  private sendSyncTo(peerId: string): void {
+    const choosingDrawer = this.game.phase === 'choosing' && peerId === this.game.drawerPeerId;
+    // encodeSync 가 지금 시각과의 차이를 재므로, 멈춰 있던 시간만큼 당겨서 넘긴다
+    const pausedMs = performance.now() - this.clock();
+    const game = this.maskedGameFor(peerId);
+    this.ctx.sendToPeer(encodeSync({
+      game: { ...game, turnStartedAt: game.turnStartedAt + pausedMs },
+      strokes: this.strokes,
+      candidates: choosingDrawer ? this.candidates.map((c) => c.word) : undefined,
+    }), { target: peerId });
+    // 끝나는 순간 끊겼다 붙은 사람은 dq:end 를 못 받았다
+    const end = this.endResults.get(peerId);
+    if (end) this.ctx.sendToPeer(encodeEnd(end), { target: peerId });
+  }
+
+  /** sync 시 출제자에겐 실제 단어, 비출제자에겐 가린 단어(+공개된 힌트).
+   *  호스트의 currentWord 는 호스트 자기 화면용이라 그대로 보내면 안 된다. */
   private maskedGameFor(peerId: string): DrawQuizGame {
-    if (peerId === this.game.drawerPeerId || this.game.phase === 'round_result' || this.game.phase === 'ended') {
-      return this.game;
-    }
-    return { ...this.game, currentWord: '*'.repeat(this.game.currentWord.length) };
+    if (this.game.phase !== 'drawing') return this.game; // choosing 은 빈 단어, 나머지는 이미 공개됨
+    return { ...this.game, currentWord: peerId === this.game.drawerPeerId ? this.realWord : this.maskedWord };
   }
 
   // ============================================
@@ -669,7 +708,7 @@ class DrawQuizGameModule implements GameModule {
   private undoLastStroke(): void {
     if (!this.amDrawer()) return;
     if (this.strokes.length === 0) return;
-    this.strokes.pop();
+    this.strokes = this.strokes.slice(0, -1); // 새 배열이어야 렌더러가 알아챈다
     this.ctx.sendToPeer(encodeUndo());
   }
 
@@ -957,7 +996,7 @@ class DrawQuizGameModule implements GameModule {
     if (this.isHost) {
       this.tryGuessAsHost(this.myPeerId, this.myNickname(), word);
     } else {
-      this.ctx.sendToPeer(encodeGuess({ word, peerId: this.myPeerId, nickname: this.myNickname() }));
+      this.ctx.sendToPeer(encodeGuess({ word, peerId: this.myPeerId, nickname: this.myNickname() }), { target: this.hostPeerId });
     }
   };
 

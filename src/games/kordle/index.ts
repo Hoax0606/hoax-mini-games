@@ -87,7 +87,7 @@ class KordleModule implements GameModule {
   // --- 공개 상태 (게스트는 sync 로 받아서 통째 교체) ---
   private pub: KdPublic = {
     phase: 'setword', round: 0, totalRounds: 0, jamoLen: 6,
-    setterPeerId: null, players: [], answer: null,
+    setterPeerId: null, players: [], answer: null, guessElapsedMs: 0,
   };
 
   // --- 로컬 ---
@@ -107,8 +107,10 @@ class KordleModule implements GameModule {
 
   // --- 호스트 전용 ---
   private seats: Seat[] = [];
-  /** 첫 출제자 출발점 (게임당 한 번 무작위). -1 = 아직 안 정함 */
-  private setterBase = -1;
+  /** 마지막으로 출제한 자리 (seats 기준). -1 = 아직 없음 */
+  private setterSeat = -1;
+  /** 사람별 결과. 끝나는 순간 끊겼던 사람이 다시 붙으면 이걸 보내준다 */
+  private results = new Map<string, GameResult>();
   private leftPeers = new Set<string>();
   private answer = '';
   private rounds = new Map<string, PlayerRound>();
@@ -177,10 +179,17 @@ class KordleModule implements GameModule {
       const delta = performance.now() - this.pauseAt;
       this.roundStartAt += delta;
       this.localRoundStart += delta;
+      if (this.setwordDeadline > 0) this.setwordDeadline += delta;
+      this.revealUntil += delta;
     }
     this.paused = paused;
   }
   private pauseAt = 0;
+
+  /** 정지 중엔 멈춘 시각. 정지 중에 연 라운드도 재개할 때 같이 밀리므로 이 기준으로 적어야 맞는다 */
+  private clock(): number {
+    return this.paused ? this.pauseAt : performance.now();
+  }
 
   // ============================================
   // 루프
@@ -201,11 +210,12 @@ class KordleModule implements GameModule {
       pub: this.pub,
       myPeerId: this.myPeerId,
       isSpectator: this.isSpectator,
+      paused: this.paused,
       myGuesses: this.myGuesses,
       jamo: this.jamo,
       myWord: this.myWord,
       wordCheck: this.amSetting() ? this.checkJamo(this.jamo) : null,
-      elapsedMs: this.pub.phase === 'guess' ? Math.max(0, now - this.localRoundStart) : 0,
+      elapsedMs: this.pub.phase === 'guess' ? Math.max(0, this.clock() - this.localRoundStart) : 0,
       isHost: this.isHost,
       notice: this.notice,
     });
@@ -250,9 +260,7 @@ class KordleModule implements GameModule {
 
     // 출제자 로테이션. 혼자면 출제자 없이 랜덤 정답
     const solo = seats.length < 2;
-    // 첫 출제자도 무작위 — 안 그러면 항상 방장이 먼저 낸다
-    if (this.setterBase < 0) this.setterBase = randomStartIndex(seats.length);
-    const setter = solo ? null : seats[(this.setterBase + next - 1) % seats.length]!;
+    const setter = solo ? null : this.nextSetter();
 
     this.pub.round = next;
     this.pub.setterPeerId = setter?.peerId ?? null;
@@ -267,9 +275,22 @@ class KordleModule implements GameModule {
     } else {
       this.answer = '';
       this.pub.phase = 'setword';
-      this.setwordDeadline = performance.now() + SETWORD_TIMEOUT_MS;
+      this.setwordDeadline = this.clock() + SETWORD_TIMEOUT_MS;
       this.broadcastSync();
     }
+  }
+
+  /**
+   * 다음 출제자 — 마지막 출제자의 다음 자리부터, 나간 사람은 건너뛴다.
+   * 남은 사람 배열의 번호로 세면 누가 나갈 때마다 번호가 밀려 한 사람이 연달아 낸다.
+   */
+  private nextSetter(): Seat {
+    const n = this.seats.length;
+    // 첫 출제자도 무작위 — 안 그러면 항상 방장이 먼저 낸다
+    let i = this.setterSeat < 0 ? randomStartIndex(n) : (this.setterSeat + 1) % n;
+    while (this.leftPeers.has(this.seats[i]!.peerId)) i = (i + 1) % n;
+    this.setterSeat = i;
+    return this.seats[i]!;
   }
 
   private pickRandomAnswer(): string {
@@ -290,7 +311,8 @@ class KordleModule implements GameModule {
     this.usedAnswers.add(word);
     this.pub.phase = 'guess';
     this.setwordDeadline = 0;
-    this.roundStartAt = performance.now();
+    this.roundStartAt = this.clock();
+    this.jamo = []; // 시간 초과로 대신 출제되면 치다 만 글자가 추측 칸에 남는다
     this.localRoundStart = this.roundStartAt;
     if (auto) this.pub.setterPeerId = null; // 자동 출제면 출제자 없음 → 전원 참가
     if (this.pub.setterPeerId === this.myPeerId) this.myWord = word;
@@ -344,10 +366,10 @@ class KordleModule implements GameModule {
     r.marks.push(marks);
     if (gj.join('') === aj.join('')) {
       r.solved = true;
-      r.elapsedMs = performance.now() - this.roundStartAt;
+      r.elapsedMs = this.clock() - this.roundStartAt;
     } else if (r.marks.length >= MAX_TRIES) {
       r.failed = true;
-      r.elapsedMs = performance.now() - this.roundStartAt;
+      r.elapsedMs = this.clock() - this.roundStartAt;
     }
     this.broadcastSync();
 
@@ -377,16 +399,20 @@ class KordleModule implements GameModule {
     return null;
   }
 
-  private revealAsHost(): void {
+  /** 이번 라운드 점수를 총점에 더한다 */
+  private settleRound(): void {
     for (const id of this.guessers()) {
       const r = this.rounds.get(id)!;
       r.score = roundScore(r.solved, r.marks.length, r.elapsedMs ?? 0);
+      this.totals.set(id, (this.totals.get(id) ?? 0) + r.score);
     }
+  }
+
+  private revealAsHost(): void {
+    this.settleRound();
     this.pub.phase = 'reveal';
     this.pub.answer = this.answer;
-    this.revealUntil = performance.now() + REVEAL_MS;
-    // 누적 총점은 publicPlayers() 가 rounds + totals 로 만든다
-    for (const [id, r] of this.rounds) this.totals.set(id, (this.totals.get(id) ?? 0) + r.score);
+    this.revealUntil = this.clock() + REVEAL_MS;
     this.broadcastSync();
   }
   private totals = new Map<string, number>();
@@ -397,6 +423,7 @@ class KordleModule implements GameModule {
 
   private finishAsHost(): void {
     if (this.pub.phase === 'ended') return;
+    if (this.pub.phase === 'guess') this.settleRound(); // 도중에 끝내도 이미 맞힌 사람 점수는 준다
     this.pub.phase = 'ended';
     this.pub.answer = this.answer || null;
     this.broadcastSync();
@@ -433,7 +460,10 @@ class KordleModule implements GameModule {
           },
         };
         if (s.peerId === this.myPeerId) this.ctx.endGame(result);
-        else this.sendTo(s.peerId, encodeEnd(result));
+        else {
+          this.results.set(s.peerId, result);
+          this.sendTo(s.peerId, encodeEnd(result));
+        }
       }
     }, END_DELAY_MS);
   }
@@ -462,7 +492,17 @@ class KordleModule implements GameModule {
     this.pub.players = this.publicPlayers();
     this.pub.jamoLen = this.jamoLen;
     this.pub.totalRounds = this.totalRounds;
-    this.ctx.sendToPeer(encodeSync(this.pub));
+    this.ctx.sendToPeer(this.syncMsg());
+  }
+
+  private syncMsg(): GameMessage {
+    return encodeSync({ ...this.pub, guessElapsedMs: Math.max(0, this.clock() - this.roundStartAt) });
+  }
+
+  /** 출제 단어·추측은 호스트에게만. 대상을 안 적으면 플랫폼이 다른 게스트에게도 중계해 정답이 샌다 */
+  private sendToHost(msg: GameMessage): void {
+    const host = this.ctx.players.find((p) => p.isHost);
+    if (host) this.sendTo(host.peerId, msg);
   }
 
   private sendTo(peerId: string, msg: GameMessage): void {
@@ -488,7 +528,7 @@ class KordleModule implements GameModule {
     this.jamo = [];
     this.myWord = word;
     if (this.isHost) this.handleSetWord(this.myPeerId, word);
-    else this.ctx.sendToPeer(encodeSetWord(this.myPeerId, word));
+    else this.sendToHost(encodeSetWord(this.myPeerId, word));
   }
 
   private submitGuess(): void {
@@ -506,7 +546,7 @@ class KordleModule implements GameModule {
     this.jamo = [];
     this.myGuesses.push(w); // 내 글자는 로컬 보관 — sync 에는 색만 온다
     if (this.isHost) this.handleGuess(this.myPeerId, w);
-    else this.ctx.sendToPeer(encodeGuess(this.myPeerId, w));
+    else this.sendToHost(encodeGuess(this.myPeerId, w));
   }
 
   /**
@@ -542,9 +582,12 @@ class KordleModule implements GameModule {
     if (this.isHost) {
       const hello = decodeHello(msg);
       if (hello) {
-        this.broadcastSync();
+        this.sendTo(hello.peerId, this.syncMsg());
         const r = this.rounds.get(hello.peerId);
-        if (r && r.guesses.length > 0) this.sendTo(hello.peerId, encodeMine(this.pub.round, r.guesses));
+        // 빈 목록도 보낸다 — 끊긴 사이 낸 추측은 여기 없으니 그쪽 기록에서도 지워져야 한다
+        if (r) this.sendTo(hello.peerId, encodeMine(this.pub.round, r.guesses));
+        const result = this.results.get(hello.peerId);
+        if (result) this.sendTo(hello.peerId, encodeEnd(result));
         return;
       }
       const sw = decodeSetWord(msg);
@@ -567,7 +610,10 @@ class KordleModule implements GameModule {
         this.jamo = [];
         this.myWord = null;
       }
-      if (toGuess || newRound) this.localRoundStart = performance.now();
+      if (toGuess || newRound) {
+        this.localRoundStart = this.clock() - sync.guessElapsedMs;
+        this.jamo = []; // 시간 초과로 대신 출제되면 치다 만 글자가 추측 칸에 남는다
+      }
       return;
     }
     const mine = decodeMine(msg);

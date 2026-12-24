@@ -17,6 +17,7 @@
  *   └──────────────────────────────────────────┘
  */
 
+import { FOUL_MS } from './rules';
 import { fitContain } from '../_shared/canvasFit';
 import { t } from '../../core/i18n';
 
@@ -404,7 +405,7 @@ export class ReflexRenderer {
         ctx.fillText(t('너무 빨라요'), cx, cy + 4);
         ctx.font = `700 12px ${FONT}`;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.fillText(t('실격'), cx, cy + 30);
+        ctx.fillText(t('실격 — {0}ms로 기록돼요', FOUL_MS), cx, cy + 30);
         break;
       }
       case 'done': {

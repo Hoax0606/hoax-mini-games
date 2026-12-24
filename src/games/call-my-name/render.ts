@@ -293,7 +293,7 @@ export class CallMyNameRenderer {
       <p class="cn-hint">${t('질문은 한 번 · 모두가 한 번씩 대답해요')}</p>
       <form class="cn-form" id="cn-ask-form">
         <input class="cn-input" id="cn-ask-input" type="text" maxlength="60" autocomplete="off"
-               placeholder="예: 나 먹을 수 있는 거야?" />
+               placeholder="${t('예: 나 먹을 수 있는 거야?')}" />
         <button type="submit" class="cn-btn">${t('물어보기')}</button>
       </form>`;
     this.wireForm('cn-ask-form', 'cn-ask-input', (v) => this.cb.onAsk(v));
@@ -306,7 +306,7 @@ export class CallMyNameRenderer {
       <p class="cn-hint">${t('대답을 보고 정답을 말하거나, 다음 사람에게 넘겨요')}</p>
       <form class="cn-form" id="cn-guess-form">
         <input class="cn-input" id="cn-guess-input" type="text" maxlength="20" autocomplete="off"
-               placeholder="내 이마에 뭐가 붙어있을까?" />
+               placeholder="${t('내 이마에 뭐가 붙어있을까?')}" />
         <button type="submit" class="cn-btn cn-btn-hl">${t('정답!')}</button>
         <button type="button" class="cn-btn cn-btn-ghost" id="cn-pass">${t('넘기기')}</button>
       </form>`;
@@ -322,7 +322,7 @@ export class CallMyNameRenderer {
       <p class="cn-hint">${t('거짓말은 금지 · 애매하게 답하는 건 OK')}</p>
       <form class="cn-form" id="cn-ans-form">
         <input class="cn-input" id="cn-ans-input" type="text" maxlength="60" autocomplete="off"
-               placeholder="그건 좀 애매한데…" />
+               placeholder="${t('그건 좀 애매한데…')}" />
         <button type="submit" class="cn-btn">${t('대답')}</button>
       </form>
       <div class="cn-quick">${QUICK.map((q) =>

@@ -43,6 +43,9 @@ class BlueMarbleModule implements GameModule {
   private isSpectator = false;
   private destroyed = false;
   private ended = false;
+  /** 호스트: 끝난 판의 사람별 결과. 끝나는 순간 끊겨 있던 사람이 다시 붙으면 또 보내준다 */
+  private results = new Map<string, GameResult>();
+  private pausedAt: number | null = null;
   /** 원래 좌석 순서. s.order 는 순서 정하기 결과로 재정렬되므로 tiebreak 기준을 따로 들고 있는다 */
   private seatOrder: string[] = [];
   private orderTimer: number | null = null;
@@ -98,7 +101,13 @@ class BlueMarbleModule implements GameModule {
   onPeerMessage(msg: GameMessage): void {
     if (this.destroyed) return;
     const hello = decodeHello(msg);
-    if (hello) { if (this.isHost) this.ctx.sendToPeer(encodeSync(this.state), { target: hello.peerId }); return; }
+    if (hello) {
+      if (!this.isHost) return;
+      this.ctx.sendToPeer(encodeSync(this.state), { target: hello.peerId });
+      const result = this.results.get(hello.peerId);
+      if (result) this.ctx.sendToPeer(encodeEnd(result), { target: hello.peerId });
+      return;
+    }
 
     const sync = decodeSync(msg);
     if (sync) { if (!this.isHost) { this.state = sync; this.render(); } return; }
@@ -118,6 +127,20 @@ class BlueMarbleModule implements GameModule {
     if (this.orderStartTimer !== null) { window.clearTimeout(this.orderStartTimer); this.orderStartTimer = null; }
     this.renderer?.destroy();
     sound.stopBgm();
+  }
+
+  /** 자동 진행(안내 넘김·연습 상대)과 순서 정하기 대기 시간을 멈춘다 */
+  setPaused(paused: boolean): void {
+    if (!this.isHost) return;
+    if (paused) {
+      this.pausedAt = performance.now();
+      if (this.dummyTimer !== null) { window.clearTimeout(this.dummyTimer); this.dummyTimer = null; }
+      if (this.infoTimer !== null) { window.clearTimeout(this.infoTimer); this.infoTimer = null; }
+      return;
+    }
+    if (this.pausedAt !== null && this.orderRoundStartedAt > 0) this.orderRoundStartedAt += performance.now() - this.pausedAt;
+    this.pausedAt = null;
+    if (!this.renderer.isBusy()) this.maybeAutoPlay();
   }
 
   onPeerLeft(peerId: string): void {
@@ -149,9 +172,31 @@ class BlueMarbleModule implements GameModule {
       this.advanceTurn();
     } else {
       s.debtQueue = s.debtQueue.filter((d) => d.from !== peerId);
-      if (wasDebtor && this.processDebts() && !this.ended) this.endStep(s.order[s.turnIdx]!);
+      if (wasDebtor) {
+        if (this.processDebts() && !this.ended) this.endStep(s.order[s.turnIdx]!);
+      } else if (this.pendingLostTarget(peerId)) {
+        s.pending = null;
+        this.endStep(s.order[s.turnIdx]!);
+      }
     }
     this.afterChange();
+  }
+
+  /**
+   * 차례인 사람이 고르던 일의 상대가 방금 나갔나 — 땅 주인이 사라진 통행료·인수,
+   * 고를 상대 도시가 하나도 안 남은 공격 카드. 그대로 두면 낼 곳도 누를 칸도 없어 판이 멈춘다.
+   */
+  private pendingLostTarget(goneId: string): boolean {
+    const s = this.state; const p = s.pending;
+    if (!p) return false;
+    const targets = this.opponentCities(s.order[s.turnIdx]!);
+    switch (p.kind) {
+      case 'raiseFunds': case 'tollAsk': return p.to === goneId;
+      case 'acquire': return s.owner[p.tile] === undefined;
+      case 'cardSwapMine': case 'cardSwapTheirs': case 'cardBlackout': return targets.length === 0;
+      case 'cardQuake': return !targets.some((i) => (s.builds[i]?.length ?? 0) > 0);
+      default: return false;
+    }
   }
 
   /** 직전 afterChange 시점의 플레이어별 현금 (증감 뱃지 diff용) */
@@ -188,13 +233,14 @@ class BlueMarbleModule implements GameModule {
   private infoTimer: number | null = null;
   /** 현재 차례가 더미면 잠시 후 자동 행동 예약 + 안내(info) pending 자동 넘김 */
   private maybeAutoPlay(): void {
-    if (!this.isHost || this.ended) return;
+    if (!this.isHost || this.ended || this.pausedAt !== null) return;
     const s = this.state;
     // 안내(돈 부족 등) → 잠깐 보여준 뒤 자동으로 턴 마무리
     if (s.pending?.kind === 'info') {
       if (this.infoTimer === null) this.infoTimer = window.setTimeout(() => {
         this.infoTimer = null;
-        if (this.destroyed || this.ended) return;
+        // 안내가 떠 있는 동안 그 사람이 나갔으면 차례는 이미 넘어갔다 — 다음 사람 차례를 건너뛰지 않게
+        if (this.destroyed || this.ended || this.state.pending?.kind !== 'info') return;
         const peer = this.state.order[this.state.turnIdx]!;
         this.state.pending = null;
         this.endStep(peer);      // 더블이면 재굴림, 아니면 다음 턴
@@ -420,14 +466,16 @@ class BlueMarbleModule implements GameModule {
       if (s.pending?.kind === 'travel') {
         const from = s.pos[by]!;
         const to = action.tile;
+        // 제자리는 못 고른다 — 세계여행 칸에서 제자리를 고르면 매 턴 월급만 챙기며 눌러앉을 수 있다
+        if (!Number.isInteger(to) || to < 0 || to >= BOARD.length || to === from) return;
         s.pending = null; s.pos[by] = to;
         // 세계여행도 "앞으로 날아가는" 것으로 취급 → 출발선을 넘으면 걸어간 것과 똑같이 월급·바퀴 인정.
-        // to <= from 이면 31번 칸을 지나 0번(출발)을 넘어간 것. to===0 은 출발에 "도착"이라
+        // to < from 이면 31번 칸을 지나 0번(출발)을 넘어간 것. to===0 은 출발에 "도착"이라
         // 월급을 resolveLanding 이 주므로 여기선 바퀴만 올린다.
         // 월급 팝업은 여기서 s.fx 로 띄우지 않는다 — 곧바로 부르는 resolveLanding 이
         // 통행료 fx 로 덮어쓰는데, 그 동안 렌더러는 비행 애니로 busy 라 월급 fx 를 소비하지 못하고
         // 그냥 사라졌다. 주사위 이동과 마찬가지로 **말이 출발 칸을 지나는 순간 렌더러가** 띄운다.
-        if (to <= from) {
+        if (to < from) {
           s.players[by]!.laps += 1;
           if (to !== 0) s.players[by]!.money += SALARY;
         }
@@ -526,15 +574,18 @@ class BlueMarbleModule implements GameModule {
   /** 라운드 정산 — 동점자가 있으면 그 사람들만 재굴림, 없으면 순서 확정 후 게임 시작 */
   private finishOrderRound(): void {
     const s = this.state;
-    const { sorted, tied } = resolveOrderRound(s.orderRolls, this.seatOrder);
+    // 나간 사람은 순위에서 빼고 맨 뒤에 둔다 — 1등으로 굴리고 나가면 없는 사람이 선이 돼 판이 멈췄다
+    const seats = this.seatOrder.filter((p) => !s.players[p]!.bankrupt);
+    const { sorted, tied } = resolveOrderRound(s.orderRolls, seats);
     const round = Math.max(...Object.values(s.orderRolls).map((a) => a.length), 1);
     if (tied.length > 0 && round < ORDER_MAX_ROUNDS) {
-      s.orderPending = this.seatOrder.filter((p) => tied.includes(p));   // 좌석 순으로 재굴림
+      s.orderPending = seats.filter((p) => tied.includes(p));   // 좌석 순으로 재굴림
       return;
     }
-    s.order = sorted;
+    s.order = [...sorted, ...this.seatOrder.filter((p) => s.players[p]!.bankrupt)];
     s.turnIdx = 0;
     // 결과를 잠깐 보여준 뒤 시작 (바로 넘기면 누가 몇 나왔는지 못 봄)
+    if (this.orderStartTimer !== null) window.clearTimeout(this.orderStartTimer);   // 결과를 보는 중에 누가 나가 다시 정한 경우
     this.orderStartTimer = window.setTimeout(() => {
       this.orderStartTimer = null;
       if (this.destroyed || this.ended) return;
@@ -548,7 +599,7 @@ class BlueMarbleModule implements GameModule {
    * (창을 닫아둔 사람 하나 때문에 방 전체가 멈추는 걸 방지)
    */
   private tickOrderPhase(): void {
-    if (!this.isHost || this.destroyed || this.ended) return;
+    if (!this.isHost || this.destroyed || this.ended || this.pausedAt !== null) return;
     const s = this.state;
     if (s.phase !== 'order') {
       if (this.orderTimer !== null) { window.clearInterval(this.orderTimer); this.orderTimer = null; }
@@ -1023,7 +1074,7 @@ class BlueMarbleModule implements GameModule {
     const s = this.state; const p = s.players[peer]; if (!p || p.bankrupt) return;
     p.bankrupt = true; p.money = 0;
     // 소유 부동산 반환(무주공산)
-    for (const k of Object.keys(s.owner)) { if (s.owner[+k] === peer) { delete s.owner[+k]; delete s.builds[+k]; } }
+    for (const k of Object.keys(s.owner)) { if (s.owner[+k] === peer) { delete s.owner[+k]; delete s.builds[+k]; delete s.olympic[+k]; } }
     // 판 흔들림 + "○○ 파산!" 연출. 렌더러엔 예전부터 있었는데 세팅하는 곳이 없어 죽어 있었다.
     s.fx = { seq: (s.fx?.seq ?? 0) + 1, amount: 0, mul: 1, kind: 'bankrupt', from: peer, nick: p.nickname };
     const alive = alivePeers(s);
@@ -1049,8 +1100,9 @@ class BlueMarbleModule implements GameModule {
     for (const pl of this.ctx.players) {
       const winner: GameResult['winner'] = pl.role === 'spectator' ? 'opponent' : (pl.peerId === s.winnerPeerId ? 'me' : 'opponent');
       const result: GameResult = { winner, summary: { ...base, myPeerId: pl.peerId } };
-      if (pl.peerId === this.myPeerId) this.scheduleEnd(result);
-      else this.ctx.sendToPeer(encodeEnd(result), { target: pl.peerId });
+      if (pl.peerId === this.myPeerId) { this.scheduleEnd(result); continue; }
+      this.results.set(pl.peerId, result);
+      this.ctx.sendToPeer(encodeEnd(result), { target: pl.peerId });
     }
   }
 

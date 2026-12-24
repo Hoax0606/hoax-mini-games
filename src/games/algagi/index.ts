@@ -285,15 +285,9 @@ class AlgagiGameModule implements GameModule {
       // 턴 종료 시: 100ms 가드 무시하고 즉시 broadcast.
       //   (이게 없으면 turn 종료 직후 aiming + 새 currentTurn 이 게스트에 안 가서
       //    게스트가 resolving 상태에 멈춰 다음 턴 입력 불가 — 둘째 턴부터 먹통 버그)
-      // 게임이 끝난 경우는 finishAsHost 가 per-peer end 를 이미 보냈으니 state 는 생략.
-      if (turnEnded) {
-        if (this.game.phase === 'aiming') {
-          this.ctx.sendToPeer(encodeState(this.game, this.accumImpulse));
-          this.lastBroadcastAt = now;
-          this.accumImpulse = 0;
-        }
-      } else if (now - this.lastBroadcastAt >= STATE_BROADCAST_INTERVAL_MS) {
-        // 진행 중 10Hz broadcast
+      // 게임이 끝났을 때도 보낸다 — 안 보내면 게스트는 마지막 판과 승리 표시를 못 본다.
+      if (turnEnded || now - this.lastBroadcastAt >= STATE_BROADCAST_INTERVAL_MS) {
+        // 진행 중엔 10Hz broadcast
         this.ctx.sendToPeer(encodeState(this.game, this.accumImpulse));
         this.lastBroadcastAt = now;
         this.accumImpulse = 0;
@@ -362,6 +356,8 @@ class AlgagiGameModule implements GameModule {
     const survivors = this.game.players.filter((p) => p.liveCount > 0);
     if (survivors.length <= 1) {
       this.game.winnerPeerId = survivors[0]?.peerId ?? null;
+      this.game.phase = 'ended'; // 굴러가던 알도 여기서 멈추고, 양쪽 다 승리 표시가 뜬다
+      this.ctx.sendToPeer(encodeState(this.game));
       this.finishAsHost();
       return;
     }

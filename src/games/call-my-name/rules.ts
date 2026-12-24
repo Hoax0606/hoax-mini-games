@@ -8,7 +8,7 @@
  * 진행(차례·정답 판정·순위)만 여기서 관리하고 대화는 채팅에 맡긴다.
  */
 
-import { t, answerForms } from '../../core/i18n';
+import { answerForms } from '../../core/i18n';
 import { CATEGORIES } from '../liar-game/words';
 
 /**
@@ -20,36 +20,37 @@ import { CATEGORIES } from '../liar-game/words';
  * ⚠️ `cats` 는 화면에 안 나온다. `wordPool` 이 단어장의 `Category.name`(한국어 원문)과
  *    글자 그대로 맞춰보는 **열쇠**라서 번역하면 안 된다. 예전엔 여기에도 `t()` 를 씌워놨는데,
  *    일본어로 보는 사람이 방장이면 t('한식') 이 '韓国料理' 가 돼서 한 개도 안 맞고
- *    단어 풀이 통째로 비어버렸다. 눈에 보이는 건 `label` 뿐이니 번역은 거기까지.
+ *    단어 풀이 통째로 비어버렸다.
+ *    `label` 도 전선에 실리니 원문으로 두고, 번역은 그리는 쪽에서 한다.
  */
 export const THEMES: { key: string; label: string; cats: string[] }[] = [
   {
-    key: 'food', label: t('음식'),
+    key: 'food', label: '음식',
     cats: ['한식', '분식', '면요리', '중식', '일식', '양식', '패스트푸드', '세계요리',
       '국찌개', '반찬', '떡류', '디저트', '빵', '아이스크림맛', '간식과자',
       '과일', '채소', '음료', '커피메뉴'],
   },
   {
-    key: 'animal', label: t('동물'),
+    key: 'animal', label: '동물',
     cats: ['반려동물', '야생동물', '농장동물', '바다생물', '물고기', '새', '곤충',
       '파충류양서류', '공룡', '상상의동물'],
   },
   {
-    key: 'thing', label: t('사물'),
+    key: 'thing', label: '사물',
     cats: ['옷', '패션소품', '학용품', '사무용품', '주방도구', '악기', '가전', '전자기기',
       '가구', '생활용품', '탈것', '공구', '운동기구', '캠핑용품', '장난감'],
   },
   {
-    key: 'place', label: t('장소·나라'),
+    key: 'place', label: '장소·나라',
     cats: ['장소', '건물', '한국도시', '한국관광지', '세계도시', '나라', '랜드마크', '자연지형'],
   },
   {
-    key: 'job', label: t('직업·스포츠'),
+    key: 'job', label: '직업·스포츠',
     cats: ['직업', '운동선수종목', '구기종목', '겨울스포츠', '격투기', '육상수영종목',
       '야외스포츠', '운동용품', '놀이'],
   },
   {
-    key: 'person', label: t('인물'),
+    key: 'person', label: '인물',
     cats: ['예능인', '가수', '배우', '한국위인', '세계위인', '만화캐릭터',
       '게임영화캐릭터', '축구선수', '야구선수', '스포츠스타'],
   },
@@ -196,8 +197,11 @@ export function isOver(players: readonly PlayerState[]): boolean {
  * 최종 순위. 맞힌 사람이 먼저(맞힌 순서대로), 못 맞힌 사람은 뒤로.
  * 둘 다 못 맞혔으면 시도가 적은 쪽이 위 — 찍기만 반복한 사람보다 아낀 사람을 위로.
  */
-export function rankSort(a: PlayerState, b: PlayerState): number {
+export function rankSort(a: PlayerState, b: PlayerState, left?: ReadonlySet<string>): number {
   if (a.solved !== b.solved) return a.solved ? -1 : 1;
+  // 못 맞히고 나간 사람은 맨 뒤 — 시도가 적다고 남은 사람을 제치면 안 된다
+  const gone = Number(left?.has(a.peerId) ?? false) - Number(left?.has(b.peerId) ?? false);
+  if (!a.solved && gone !== 0) return gone;
   if (a.solved && b.solved) return a.rank - b.rank;
   return a.tries - b.tries;
 }

@@ -35,7 +35,7 @@ export interface PublicState {
   /** 꽂힌 칼. slot 은 0~23 */
   swords: { slot: number; by: string }[];
   turnPeerId: string;
-  /** 이 차례가 끝나는 시각 (Date.now 기준) */
+  /** 이 차례가 끝나는 시각 (**내 기기** Date.now 기준. 전선에는 남은 시간으로 바꿔 싣는다) */
   turnEndsAt: number;
   /** 터진 뒤에는 입력을 막는다 */
   over: boolean;
@@ -69,11 +69,15 @@ export function decodeStab(msg: GameMessage): { from: string; slot: number } | n
 
 // ── 호스트 → 게스트 ──
 
-export const encodeState = (state: PublicState): GameMessage => ({ type: T_STATE, payload: state });
+/** 시각 대신 남은 시간을 보낸다 — 기기마다 시계가 달라 시각을 그대로 보내면 초읽기가 어긋난다 */
+export const encodeState = ({ turnEndsAt, ...rest }: PublicState): GameMessage =>
+  ({ type: T_STATE, payload: { ...rest, turnLeftMs: turnEndsAt - Date.now() } });
 export function decodeState(msg: GameMessage): PublicState | null {
   if (msg.type !== T_STATE) return null;
-  const p = msg.payload as PublicState | null;
-  return p && typeof p === 'object' && Array.isArray(p.players) ? p : null;
+  const p = msg.payload as (Omit<PublicState, 'turnEndsAt'> & { turnLeftMs: number }) | null;
+  if (!p || typeof p !== 'object' || !Array.isArray(p.players)) return null;
+  const { turnLeftMs, ...rest } = p;
+  return { ...rest, turnEndsAt: Date.now() + turnLeftMs };
 }
 
 export const encodePop = (p: PopPayload): GameMessage => ({ type: T_POP, payload: p });

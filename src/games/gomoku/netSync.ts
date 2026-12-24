@@ -107,12 +107,15 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
 // Hello (게스트/관전자 초기 동기화 요청)
 // ============================================
 
-export function encodeHello(): GameMessage {
-  return { type: T_HELLO, payload: {} };
+export function encodeHello(peerId: string): GameMessage {
+  return { type: T_HELLO, payload: { peerId } };
 }
 
-export function isHello(msg: GameMessage): boolean {
-  return msg.type === T_HELLO;
+export function decodeHello(msg: GameMessage): { peerId: string } | null {
+  if (msg.type !== T_HELLO) return null;
+  const p = msg.payload as { peerId?: unknown } | null;
+  if (!p || typeof p.peerId !== 'string') return null;
+  return { peerId: p.peerId };
 }
 
 // ============================================

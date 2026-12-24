@@ -2,7 +2,7 @@
  * 라면가게 네트워크 프로토콜 (아주 얇음).
  *
  * 랜덤·주문이 없어 모두 동일한 빈 가게에서 시작 → seed 동기화 불필요.
- * 블라인드 경쟁이라 게임 중엔 트래픽 0. 메시지 2종뿐:
+ * 블라인드 경쟁이라 남의 매출은 플레이어에게 안 보낸다. 승부에 쓰는 메시지:
  *   rs:score — 각자 영업 종료 시점에 자기 최종 매출 1회 broadcast(목표액 모드면 달성 시각도).
  *   rs:end   — 호스트가 매출 수집 후 각 피어에 per-peer 랭킹 결과 전송.
  *
@@ -63,14 +63,15 @@ export function decodeScore(msg: GameMessage): ScorePayload | null {
 }
 
 // ============================================
-// 중계용 실시간 매출 (각 클라 → 호스트 1:1, 호스트 → 관전자 1:1)
+// 실시간 매출 (각 클라 → 호스트 1:1, 호스트 → 관전자 1:1)
 // ============================================
 // 플레이어끼리는 여전히 블라인드다 — 실시간 매출은 호스트에게만 가고,
 // 호스트는 그걸 모아 관전자에게만 뿌린다. 관전은 신 시점이니까.
+// 마감 순간 끊겨 있던 사람의 매출도 마지막으로 받은 이 값으로 친다.
 export function encodeLive(peerId: string, score: number): GameMessage {
   return { type: T_LIVE, payload: { peerId, score } };
 }
-export function decodeLive(msg: GameMessage): ScorePayload | null {
+export function decodeLive(msg: GameMessage): { peerId: string; score: number } | null {
   if (msg.type !== T_LIVE) return null;
   const p = msg.payload as Partial<ScorePayload> | null;
   if (!p || typeof p.peerId !== 'string' || typeof p.score !== 'number') return null;

@@ -79,6 +79,8 @@ export interface PublicState {
   phase: Phase;
   /** 좌석 순서 (호스트 먼저) */
   players: WwPlayer[];
+  /** 도중에 나간 사람. 카드는 자리에 남지만 아무도 기다리지 않는다 */
+  gone: string[];
   /** 이번 게임 카드 구성(공개 정보 — 도움말/역할표에 노출). 누가 무슨 역할인지는 비밀. */
   setup: Role[];
   /** deal 페이즈: 카드 확인을 마친 사람 수 (진행 표시용) */

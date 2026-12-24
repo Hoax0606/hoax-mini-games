@@ -1,7 +1,7 @@
 /**
  * 아발론 — 네트워크 프로토콜 (호스트 authoritative)
  *
- * 클라 → 호스트:  av:hello / av:ready / av:pickTeam / av:vote / av:questCard / av:assassin / av:chat
+ * 클라 → 호스트:  av:hello / av:ready / av:pickTeam / av:vote / av:questCard / av:assassin
  * 호스트 → 클라:  av:sync(공개상태) / av:role(내 역할) / av:info(내 밤 지식, targeted) / av:end
  *
  * 비밀(역할·밤 지식)은 sync 에 안 담고 각 peer 에게만 targeted 로 보낸다.
@@ -20,7 +20,6 @@ const T_PICK = 'av:pickTeam';
 const T_VOTE = 'av:vote';
 const T_QUEST = 'av:questCard';
 const T_ASSASSIN = 'av:assassin';
-const T_CHAT = 'av:chat';
 const T_END = 'av:end';
 
 // ============================================
@@ -142,19 +141,6 @@ export function decodeAssassin(msg: GameMessage): { from: string; target: string
   const p = msg.payload as { from?: unknown; target?: unknown } | null;
   if (!p || typeof p.from !== 'string' || typeof p.target !== 'string') return null;
   return { from: p.from, target: p.target };
-}
-
-// ============================================
-// chat (플레이어 → 호스트: 토론 한 줄)
-// ============================================
-export function encodeChat(from: string, nickname: string, text: string): GameMessage {
-  return { type: T_CHAT, payload: { from, nickname, text } };
-}
-export function decodeChat(msg: GameMessage): { from: string; nickname: string; text: string } | null {
-  if (msg.type !== T_CHAT) return null;
-  const p = msg.payload as { from?: unknown; nickname?: unknown; text?: unknown } | null;
-  if (!p || typeof p.from !== 'string' || typeof p.nickname !== 'string' || typeof p.text !== 'string') return null;
-  return { from: p.from, nickname: p.nickname, text: p.text };
 }
 
 // ============================================

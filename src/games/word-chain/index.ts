@@ -73,6 +73,9 @@ class WordChainGameModule implements GameModule {
   private paused = false;
   private pauseStart = 0;
 
+  /** 호스트: 사람별 결과. 끝나는 순간 끊겼던 사람이 다시 붙으면 이걸 보내준다 */
+  private results = new Map<string, GameResult>();
+
   // ============================================
   // GameModule interface
   // ============================================
@@ -138,7 +141,9 @@ class WordChainGameModule implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost) {
-        this.ctx.sendToPeer(encodeSync(this.game), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSync(this.game, this.clock()), { target: hello.peerId });
+        const result = this.results.get(hello.peerId);
+        if (result) this.ctx.sendToPeer(encodeEnd(result), { target: hello.peerId });
       }
       return;
     }
@@ -148,6 +153,7 @@ class WordChainGameModule implements GameModule {
     if (sync) {
       if (!this.isHost) {
         this.game = sync;
+        if (this.paused) this.pauseStart = performance.now(); // 받은 경과 시간은 지금 기준이다
         if (!this.isSpectator) {
           const me = this.game.players.find((p) => p.peerId === this.myPeerId);
           this.myIndex = me?.index ?? -1;
@@ -160,7 +166,7 @@ class WordChainGameModule implements GameModule {
     // submit → 호스트가 검증 후 broadcast or reject
     const submit = decodeSubmit(msg);
     if (submit) {
-      if (this.isHost) this.handleSubmitFromGuest(submit.word, msg);
+      if (this.isHost) this.handleSubmitFromGuest(submit.from, submit.word);
       return;
     }
 
@@ -176,7 +182,7 @@ class WordChainGameModule implements GameModule {
         });
         this.game.usedWords.add(accepted.word);
         this.game.currentTurn = accepted.nextTurn;
-        this.game.turnStartedAt = performance.now(); // 자기 시계 기준으로 재시작
+        this.game.turnStartedAt = this.clock(); // 자기 시계 기준으로 재시작
         this.refreshInputEnabled();
       }
       sound.play('pop');
@@ -204,9 +210,10 @@ class WordChainGameModule implements GameModule {
           // 게임 종료 — 우승자도 즉시 반영해야 종료 오버레이가 무승부로 잘못 뜨지 않음
           this.game.phase = 'ended';
           this.game.winnerPeerId = tm.winnerPeerId ?? null;
-        } else {
-          this.game.currentTurn = tm.nextTurn as PlayerIndex;
-          this.game.turnStartedAt = performance.now();
+        } else if (tm.nextTurn !== this.game.currentTurn) {
+          // 차례가 아닌 사람이 나간 거면 지금 차례의 시간은 그대로 흐른다
+          this.game.currentTurn = tm.nextTurn;
+          this.game.turnStartedAt = this.clock();
         }
         this.refreshInputEnabled();
       }
@@ -247,6 +254,11 @@ class WordChainGameModule implements GameModule {
     this.refreshInputEnabled();
   }
 
+  /** 정지 중엔 멈춘 시각. 정지 중에 시작한 턴도 재개할 때 같이 밀리므로 이 기준으로 적어야 맞는다 */
+  private clock(): number {
+    return this.paused ? this.pauseStart : performance.now();
+  }
+
   // ============================================
   // 루프 — 호스트만 타임아웃 감시
   // ============================================
@@ -265,7 +277,7 @@ class WordChainGameModule implements GameModule {
     }
 
     // 렌더 — 정지 중엔 render 시각을 pauseStart 로 얼려 타이머 표시가 안 흐르게(모달 뒤 타이머 진행 방지)
-    const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
+    const renderNow = this.clock();
     const renderState: RenderState = {
       game: this.game,
       myPeerId: this.myPeerId,
@@ -279,14 +291,11 @@ class WordChainGameModule implements GameModule {
   // 호스트 처리
   // ============================================
 
-  private handleSubmitFromGuest(word: string, msg: GameMessage): void {
+  private handleSubmitFromGuest(from: string, word: string): void {
     if (this.game.phase !== 'aiming') return;
-    // 송신자 확인 — game_msg 의 from 필드. 다만 GameContext 에서 노출 안 됨 → 게임 로직 단순 처리.
-    // currentTurn 인 사람만 제출 가능하다는 가정.
-    void msg;
-
     const currentPlayer = this.game.players.find((p) => p.index === this.game.currentTurn);
-    if (!currentPlayer) return;
+    // 시간 초과 직전에 보낸 단어가 늦게 오면 이미 다음 사람 차례다. 그 사람이 낸 걸로 치면 안 된다
+    if (!currentPlayer || currentPlayer.peerId !== from) return;
 
     const result = validateSubmission(this.game, word.trim());
     if (!result.ok) {
@@ -300,7 +309,7 @@ class WordChainGameModule implements GameModule {
 
     // 통과 — 호스트 로컬에 적용 + broadcast
     const trimmed = word.trim();
-    const now = performance.now();
+    const now = this.clock();
     applySubmission(this.game, trimmed, currentPlayer.peerId, currentPlayer.nickname, now);
     this.ctx.sendToPeer(encodeAccepted({
       word: trimmed,
@@ -328,7 +337,7 @@ class WordChainGameModule implements GameModule {
     const trimmed = word.trim();
     const me = this.game.players.find((p) => p.index === this.myIndex);
     if (!me) return;
-    const now = performance.now();
+    const now = this.clock();
     applySubmission(this.game, trimmed, me.peerId, me.nickname, now);
     this.ctx.sendToPeer(encodeAccepted({
       word: trimmed,
@@ -349,7 +358,7 @@ class WordChainGameModule implements GameModule {
     if (!this.isHost || this.game.phase !== 'aiming') return;
     const victim = this.game.players.find((p) => p.peerId === peerId);
     if (!victim || !victim.alive) return; // 관전자이거나 이미 탈락
-    const now = performance.now();
+    const now = this.clock();
     const { ended } = eliminatePlayer(this.game, victim.index, 'timeout', now);
     this.ctx.sendToPeer(encodeTimeout({
       victimIndex: victim.index,
@@ -399,6 +408,7 @@ class WordChainGameModule implements GameModule {
       if (p.peerId === this.myPeerId) continue;
       const myWinner: GameResult['winner'] = this.computeWinnerForPeer(p);
       const result: GameResult = { winner: myWinner, summary: { ...baseSummary, myPeerId: p.peerId } };
+      this.results.set(p.peerId, result);
       this.ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
     }
 
@@ -481,7 +491,7 @@ class WordChainGameModule implements GameModule {
     if (this.isHost) {
       this.handleOwnSubmit(word);
     } else {
-      this.ctx.sendToPeer(encodeSubmit(word));
+      this.ctx.sendToPeer(encodeSubmit(this.myPeerId, word));
       this.inputEl.value = '';
       // 거절 가능성 있어 자체 비활성은 안 함 — accepted/rejected 오면 그때 처리
     }

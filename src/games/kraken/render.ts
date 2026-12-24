@@ -128,11 +128,11 @@ export class KrakenRenderer {
       <div class="kr-chips">
         <span class="kr-chip">${t('{0}/{1} 라운드', s.round, ROUNDS)}</span>
         ${s.phase === 'play' ? `<span class="kr-chip">${t('이 라운드 {0}번 남음', s.actionsLeft)}</span>` : ''}
-        <span class="kr-chip c-treasure">보물 ${s.found.treasure}/${s.totalTreasure}</span>
+        <span class="kr-chip c-treasure">${t('보물 {0}/{1}', s.found.treasure, s.totalTreasure)}</span>
         ${s.isSpectator
           ? `<span class="kr-chip c-spec">${t('관전 · 전부 보여요')}</span>`
           : me?.role
-            ? `<span class="kr-chip r-${me.role}">${ROLE_LABEL[me.role]}</span>` : ''}
+            ? `<span class="kr-chip r-${me.role}">${t(ROLE_LABEL[me.role])}</span>` : ''}
         ${mine ? `<span class="kr-chip c-mine">${mine}</span>` : ''}
       </div>`;
   }
@@ -159,7 +159,7 @@ export class KrakenRenderer {
       const tag = p.counts && !hideMine
         ? `<em class="kr-cnt">${t('보물 {0}', p.counts.treasure)}${p.counts.kraken > 0 ? t(' · 크라켄') : ''}</em>`
         : '';
-      const role = p.role && !hideMine ? `<em class="kr-role r-${p.role}">${ROLE_LABEL[p.role]}</em>` : '';
+      const role = p.role && !hideMine ? `<em class="kr-role r-${p.role}">${t(ROLE_LABEL[p.role])}</em>` : '';
 
       return `<div class="${cls.join(' ')}">
         <div class="kr-name"><b>${escapeHtml(p.nickname)}</b>${role}${tag}${p.gone ? `<em class="kr-out">${t('나감')}</em>` : ''}</div>

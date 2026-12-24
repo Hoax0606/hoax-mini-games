@@ -7,7 +7,7 @@
  * 메시지:
  *   bw:hello     게스트 → 호스트 (peerId)
  *   bw:sync      호스트 → target (전체 WordChainGame 공개상태)
- *   bw:submit    현재 턴 게스트 → 호스트 (단어)
+ *   bw:submit    현재 턴 게스트 → 호스트 (보낸 사람 + 단어)
  *   bw:accepted  호스트 → 전체 (단어 + 다음 currentTurn)
  *   bw:rejected  호스트 → 송신자 (사유 + 메시지)
  *   bw:end       호스트 → 각 peer (per-peer GameResult, 폭탄 폭발 = 홀더 패배)
@@ -46,14 +46,14 @@ export function decodeSync(msg: GameMessage): WordChainGame | null {
 }
 
 // --- submit ---
-export function encodeSubmit(word: string): GameMessage {
-  return { type: T_SUBMIT, payload: { word } };
+export function encodeSubmit(from: string, word: string): GameMessage {
+  return { type: T_SUBMIT, payload: { from, word } };
 }
-export function decodeSubmit(msg: GameMessage): { word: string } | null {
+export function decodeSubmit(msg: GameMessage): { from: string; word: string } | null {
   if (msg.type !== T_SUBMIT) return null;
-  const p = msg.payload as { word?: unknown } | null;
-  if (!p || typeof p.word !== 'string') return null;
-  return { word: p.word };
+  const p = msg.payload as { from?: unknown; word?: unknown } | null;
+  if (!p || typeof p.from !== 'string' || typeof p.word !== 'string') return null;
+  return { from: p.from, word: p.word };
 }
 
 // --- accepted ---

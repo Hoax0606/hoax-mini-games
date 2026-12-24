@@ -33,7 +33,7 @@ export interface PlayerMeta {
 }
 
 export interface FakeArtistGame {
-  /** 도중 합류자에게 보낼 때만 담는 이번 페이즈 남은 시간(ms). 없으면 제한시간 전체로 센다 */
+  /** 이번 페이즈 남은 시간(ms) — 호스트가 보낼 때 담는다. 없으면 제한시간 전체로 센다 */
   remainMs?: number;
   round: number;
   totalRounds: number;
@@ -56,7 +56,7 @@ export interface FakeArtistGame {
   revealedFakePeerId: string | null;
   /** 결과 공개 후에만: 마피아 추측 단어 */
   fakeGuess: string | null;
-  /** 결과 공개 후에만: 마피아가 이겼는지 */
+  /** 결과 공개 후에만: 마피아가 이겼는지. 결과인데 null 이면 마피아가 나가서 무효 */
   fakeWon: boolean | null;
   /** 결과 공개 후에만: 실제 제시어(정답) */
   revealedWord: string | null;
@@ -158,10 +158,23 @@ export function currentLap(game: FakeArtistGame): number {
   return Math.floor(game.drawIndex / game.order.length) + 1;
 }
 
-/** 한 획 그린 뒤 다음 차례로. 모든 바퀴 끝나면 { done: true } → 호출부가 투표로 전환. */
-export function advanceDraw(game: FakeArtistGame): { done: boolean } {
-  game.drawIndex += 1;
-  return { done: game.drawIndex >= game.order.length * game.laps };
+/** 모든 바퀴를 다 그렸는지 → 호출부가 투표로 전환 */
+export function isDrawingDone(game: FakeArtistGame): boolean {
+  return game.drawIndex >= game.order.length * game.laps;
+}
+
+/**
+ * 나간 사람을 명단과 그리기 순서에서 뺀다 — 남겨두면 바퀴마다 차례가 와서 30초씩 기다린다.
+ * drawIndex 는 순서 인원수로 바퀴를 세므로, 바퀴와 자리를 유지하도록 새 인원수로 다시 계산한다.
+ */
+export function removePlayer(game: FakeArtistGame, peerId: string): void {
+  game.players = game.players.filter((p) => p.peerId !== peerId);
+  const at = game.order.indexOf(peerId);
+  if (at < 0) return;
+  const lap = Math.floor(game.drawIndex / game.order.length);
+  const pos = game.drawIndex % game.order.length;
+  game.order = game.order.filter((id) => id !== peerId);
+  game.drawIndex = lap * game.order.length + (pos > at ? pos - 1 : pos);
 }
 
 // ============================================

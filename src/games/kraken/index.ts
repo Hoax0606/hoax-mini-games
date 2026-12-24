@@ -59,6 +59,8 @@ class KrakenModule implements GameModule {
   private found = { treasure: 0, futile: 0, kraken: 0 };
   private totalTreasure = 0;
   private deadline = 0;
+  /** 정지한 시각(Date.now 기준). 0 이면 안 멈춤 */
+  private pausedAt = 0;
   // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
   private news: Phrase = '';
   private winner: Role | null = null;
@@ -100,6 +102,23 @@ class KrakenModule implements GameModule {
     sound.stopBgm();
   }
 
+  /**
+   * 정지(메뉴·보스키)한 동안엔 제한 시간도 멈춘다. 안 그러면 멈춰 둔 사이에 차례가 날아간다.
+   * 풀리면 멈춘 만큼 마감을 미루고, 호스트가 남은 시간을 다시 알려 모두의 숫자를 맞춘다.
+   */
+  setPaused(paused: boolean): void {
+    if (paused === this.pausedAt > 0) return;
+    if (paused) { this.pausedAt = Date.now(); return; }
+    if (this.deadline > 0) this.deadline += Date.now() - this.pausedAt;
+    this.pausedAt = 0;
+    if (this.isHost && !this.ended) this.broadcast();
+  }
+
+  /** 제한 시간용 시계 — 멈춘 동안엔 안 간다 */
+  private clock(): number {
+    return this.pausedAt || Date.now();
+  }
+
   private loop = (): void => {
     if (this.destroyed) return;
     const now = performance.now();
@@ -109,14 +128,15 @@ class KrakenModule implements GameModule {
     }
     // 시간이 다 되면 호스트가 대신 아무 카드나 뒤집는다.
     // 한 명이 고민하다 판이 영영 멈추는 것보다는 낫다 (넘기기가 없는 게임이라 건너뛸 수가 없다).
-    if (this.isHost && !this.ended && this.deadline > 0 && Date.now() >= this.deadline) {
+    if (this.isHost && !this.ended && this.deadline > 0 && this.clock() >= this.deadline) {
       this.flipRandom();
     }
 
     this.renderer?.render({
       seats: this.seatsView, round: this.round, actionsLeft: this.actionsLeft,
       turn: this.turn, phase: this.phase, found: this.found,
-      totalTreasure: this.totalTreasure, deadline: this.deadline,
+      totalTreasure: this.totalTreasure,
+      deadline: this.deadline > 0 ? this.deadline + Date.now() - this.clock() : 0,
       news: this.news, winner: this.winner,
       myPeerId: this.myPeerId, isSpectator: this.isSpectator,
     });
@@ -154,7 +174,7 @@ class KrakenModule implements GameModule {
     this.ctx.publishSpectatorInfo(
       this.seats.map((s) => ({
         label: s.nickname,
-        value: ROLE_LABEL[s.role],
+        value: t(ROLE_LABEL[s.role]),
         hot: s.role === 'pirate',
       })),
     );
@@ -164,7 +184,7 @@ class KrakenModule implements GameModule {
   }
 
   private armTurn(): void {
-    this.deadline = this.turnLimitSec > 0 ? Date.now() + this.turnLimitSec * 1000 : 0;
+    this.deadline = this.turnLimitSec > 0 ? this.clock() + this.turnLimitSec * 1000 : 0;
   }
 
   // ============================================
@@ -201,7 +221,7 @@ class KrakenModule implements GameModule {
     const card = owner.hand.splice(index, 1)[0]!;
     owner.opened.push(card);
     this.found[card] += 1;
-    const who = auto ? t('시간 초과로 {0} 님 대신', actor.nickname) : t('{0} 님이', actor.nickname);
+    const who: Phrase = auto ? ['시간 초과로 {0} 님 대신', actor.nickname] : ['{0} 님이', actor.nickname];
     this.news = ['{0} {1} 님의 카드를 뒤집었어요 — {2}', who, owner.nickname, [KIND_LABEL[card]]];
 
     if (card === 'kraken') {
@@ -223,10 +243,15 @@ class KrakenModule implements GameModule {
     this.turn = target;
     this.actionsLeft -= 1;
     // 라운드의 마지막 한 장이면 라운드 안내가 소식을 덮어쓴다 — 뭐가 나왔는지는 같이 남긴다
-    if (this.actionsLeft <= 0) { this.nextRound(this.news); return; }
+    if (this.actionsLeft <= 0 || !this.hasTarget()) { this.nextRound(this.news); return; }
 
     this.armTurn();
     this.broadcast();
+  }
+
+  /** 지금 차례인 사람이 뒤집을 남의 카드가 있나. 여럿이 나가면 혼자만 카드를 들고 있을 수 있다 */
+  private hasTarget(): boolean {
+    return this.active().some((s) => s.peerId !== this.turn && s.hand.length > 0);
   }
 
   /** 시간 초과 — 뒤집을 수 있는 카드 중 하나를 무작위로 */
@@ -261,6 +286,7 @@ class KrakenModule implements GameModule {
     const base = Math.floor(pool.length / Math.max(1, alive.length));
     let extra = pool.length - base * alive.length;
     let at = 0;
+    const dealt = base + (extra > 0 ? 1 : 0);
     for (const s of alive) {
       const take = base + (extra > 0 ? 1 : 0);
       if (extra > 0) extra -= 1;
@@ -272,7 +298,7 @@ class KrakenModule implements GameModule {
     if (!this.seatOf(this.turn) || this.seatOf(this.turn)!.gone) {
       this.turn = alive[0]?.peerId ?? this.turn;
     }
-    const roundLine: Phrase = ['{0}라운드 — 카드를 다시 섞어 {1}장씩 나눴어요', this.round, handSizeForRound(this.round)];
+    const roundLine: Phrase = ['{0}라운드 — 카드를 다시 섞어 {1}장씩 나눴어요', this.round, dealt];
     this.news = lead ? ['{0}  ·  {1}', lead, roundLine] : roundLine;
     sound.play('pop');
     this.armTurn();
@@ -310,7 +336,7 @@ class KrakenModule implements GameModule {
       phase: this.phase,
       found: { ...this.found },
       totalTreasure: this.totalTreasure,
-      deadline: this.deadline,
+      remainMs: this.deadline > 0 ? Math.max(1, this.deadline - this.clock()) : 0,
       news: this.news,
       winner: this.winner,
     };
@@ -374,7 +400,7 @@ class KrakenModule implements GameModule {
     this.phase = s.phase;
     this.found = s.found;
     this.totalTreasure = s.totalTreasure;
-    this.deadline = s.deadline;
+    this.deadline = s.remainMs > 0 ? this.clock() + s.remainMs : 0;
     this.news = s.news;
     this.winner = s.winner;
     this.syncedOnce = true;
@@ -385,7 +411,8 @@ class KrakenModule implements GameModule {
 
     if (this.isHost) {
       const hello = decodeHello(msg);
-      if (hello) { this.broadcast(); return; }
+      // 물어본 사람에게만 답한다 — 재연결할 때도 온다
+      if (hello) { this.ctx.sendToPeer(encodeSync(this.syncFor(hello.peerId)), { target: hello.peerId }); return; }
       const f = decodeFlip(msg);
       if (f) { this.handleFlip(f.from, f.target, f.index); return; }
       return;
@@ -423,11 +450,17 @@ class KrakenModule implements GameModule {
     const alive = this.active();
     if (alive.length < 2) { this.news = '사람이 너무 많이 나갔어요'; this.finish(null); return; }
 
-    if (this.turn === peerId) this.turn = alive[0]!.peerId;
-    // 뒤집을 카드가 한 장도 안 남았으면 라운드를 앞당겨 끝낸다
-    if (alive.every((s) => s.hand.length === 0)) { this.nextRound(); return; }
+    if (this.turn === peerId) {
+      // 나간 사람 다음 자리로. 남의 차례였으면 시계는 그대로 둔다
+      const i = this.seats.indexOf(seat);
+      this.turn = [...this.seats.slice(i + 1), ...this.seats.slice(0, i)].find((s) => !s.gone)!.peerId;
+      this.armTurn();
+    }
+    // 한 라운드는 한 사람당 한 번 — 나간 사람 몫까지 뒤집지 않는다
+    this.actionsLeft = Math.min(this.actionsLeft, alive.length);
+    // 뒤집을 카드가 안 남았으면 라운드를 앞당겨 끝낸다
+    if (!this.hasTarget()) { this.nextRound(this.news); return; }
 
-    this.armTurn();
     this.broadcast();
   }
 }

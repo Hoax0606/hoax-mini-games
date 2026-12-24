@@ -246,8 +246,16 @@ export interface GameModule {
    *   - 턴제: 그 사람을 턴 순서에서 빼고, 그 사람 차례였으면 다음으로 넘긴다.
    *   - 실시간: 그 사람 점수/상태를 확정(정지)만 하면 됨.
    * 미구현 게임은 기존대로 "누가 나가면 게임 종료".
+   * 호출 시점에 `ctx.players` 에는 나간 사람이 **아직 들어 있고**, 리턴한 뒤에 빠진다.
+   * start() 전(로딩·카운트다운)에 나간 사람은 start() 직후에 불러준다.
    */
   onPeerLeft?(peerId: string): void;
+  /**
+   * (선택, 게스트) 끊겼다가 다시 붙었을 때. 그 사이 온 메시지는 사라졌으니 상태를 다시 받아야 한다.
+   * 구현 안 하면 플랫폼이 **start() 에서 처음 보낸 메시지(hello)를 다시 보낸다** — 호스트가 hello 에
+   * 전체 상태로 답하는 게임은 그걸로 충분하다. 다시 보내면 안 되는 게임만 직접 구현할 것.
+   */
+  onReconnected?(): void;
   /**
    * (선택) 채팅창에 `/코드` 를 친 경우. gameScreen 이 채팅으로 보내지 않고 이쪽으로만 넘긴다
    * (채팅 로그에도 안 남음). code 는 앞의 `/` 를 뗀 소문자 문자열.
@@ -408,9 +416,16 @@ export interface JoinRejectedMsg {
 }
 
 /** 호스트 → 게스트: 방 상태 브로드캐스트 (옵션 변경 등) */
+export type RoomPhase = 'lobby' | 'game' | 'result';
+
 export interface RoomStateMsg {
   type: 'room_state';
   roomState: RoomState;
+  /**
+   * 재연결한 사람에게만 붙는다 — 방장이 지금 있는 화면.
+   * 끊긴 사이 game_start / return_to_lobby 를 놓친 사람이 엉뚱한 화면에 남지 않게 맞춘다.
+   */
+  phase?: RoomPhase;
 }
 
 /** 호스트 → 전체: 새 플레이어 입장 알림 (자기 포함한 RoomState도 따로 갱신 broadcast) */

@@ -74,6 +74,9 @@ export function shuffle<T>(arr: T[]): T[] {
  *
  * 조커는 빈자리를 메우고 양 끝으로 늘릴 수도 있어서, "어디서 시작하는 L칸 창"
  * 안에 숫자들이 다 들어가는지를 본다. 1~13 밖으로는 못 나간다.
+ *
+ * 여러 자리가 되면 **가장 높은 쪽**을 고른다. 9·10·조커를 8로 읽으면 27점이라
+ * 30점짜리 첫 등록이 거절당한다.
  */
 function runStart(tiles: Tile[]): number | null {
   const nums = tiles.filter((tile) => !tile.joker);
@@ -90,7 +93,7 @@ function runStart(tiles: Tile[]): number | null {
   const max = Math.max(...nums.map((tile) => tile.num));
   const lo = Math.max(1, max - L + 1);
   const hi = Math.min(min, MAX_NUM - L + 1);
-  return lo <= hi ? lo : null;
+  return lo <= hi ? hi : null;
 }
 
 /** 그룹(같은 숫자, 색 전부 다름)인가 */

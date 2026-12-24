@@ -10,7 +10,6 @@
  * 조작하던 건 커밋을 안 했으니 애초에 테이블에 반영된 적이 없다.
  */
 
-import { t } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
@@ -82,6 +81,9 @@ class RummikubModule implements GameModule {
   /** 더미가 비었을 때 연속으로 넘긴 사람 수 — 전원이 넘기면 게임이 끝난다 */
   private passStreak = 0;
   private ended = false;
+  /** 끝난 판의 사람별 결과. 끝나는 순간 끊겨 있던 사람이 다시 붙으면 또 보내준다 */
+  private results = new Map<string, GameResult>();
+  private pausedAt: number | null = null;
 
   start(ctx: GameContext): void {
     this.ctx = ctx;
@@ -140,7 +142,7 @@ class RummikubModule implements GameModule {
     }
 
     // 제한 시간이 끝나면 그 턴은 '한 장 가져가기' 로 닫는다 (고민하다 판이 멈추지 않게)
-    if (this.isHost && !this.ended && this.turnDeadline > 0 && Date.now() >= this.turnDeadline) {
+    if (this.isHost && !this.ended && this.pausedAt === null && this.turnDeadline > 0 && Date.now() >= this.turnDeadline) {
       const who = this.turnPeerId;
       if (who) { this.news = ['{0} 님 시간이 다 됐어요', this.nameOf(who)]; this.handleDraw(who); }
     }
@@ -151,7 +153,8 @@ class RummikubModule implements GameModule {
       board: this.board,
       myHand: this.myHand,
       poolLeft: this.poolLeft,
-      turnDeadline: this.turnDeadline,
+      // 멈춘 동안엔 남은 시간이 화면에서도 안 줄게 흐른 만큼 밀어서 보여준다
+      turnDeadline: this.shiftedDeadline(),
       news: this.news,
       myPeerId: this.myPeerId,
       isSpectator: this.isSpectator,
@@ -221,6 +224,20 @@ class RummikubModule implements GameModule {
 
   private armTurn(): void {
     this.turnDeadline = this.turnLimitSec > 0 ? Date.now() + this.turnLimitSec * 1000 : 0;
+    if (this.pausedAt !== null) this.pausedAt = Date.now(); // 멈춘 사이 새로 시작한 턴은 지금부터 멈춘 것
+  }
+
+  /** 멈춰 있는 동안 흐른 시간만큼 민 마감 시각 */
+  private shiftedDeadline(): number {
+    if (this.turnDeadline === 0 || this.pausedAt === null) return this.turnDeadline;
+    return this.turnDeadline + (Date.now() - this.pausedAt);
+  }
+
+  setPaused(paused: boolean): void {
+    if (paused) { this.pausedAt = Date.now(); return; }
+    this.turnDeadline = this.shiftedDeadline();
+    this.pausedAt = null;
+    if (this.isHost && !this.ended) this.broadcast(); // 밀린 마감 시각을 전원에게 맞춘다
   }
 
   /** 퇴짜 — 나한테면 바로 띄우고, 게스트면 사유만 돌려준다 */
@@ -342,18 +359,21 @@ class RummikubModule implements GameModule {
     }
   }
 
-  private finish(winnerId: string | null): void {
+  /** @param news 손패를 비워서 끝난 게 아닐 때의 소식 */
+  private finish(winnerId: string | null, news?: Phrase): void {
     if (this.ended) return;
     this.ended = true;
     this.turnPeerId = null;
     this.turnDeadline = 0;
-    this.news = winnerId ? ['{0} 님이 손패를 다 냈어요!', this.nameOf(winnerId)] : '더 낼 수 있는 사람이 없어요';
+    this.news = news ?? (winnerId ? ['{0} 님이 손패를 다 냈어요!', this.nameOf(winnerId)] : '더 낼 수 있는 사람이 없어요');
     this.broadcast();
 
-    // 순위 — 남은 타일 벌점이 적은 순. 다 낸 사람은 0점이라 자동으로 1등
+    // 순위 — 이긴 사람 먼저, 나머지는 남은 타일 벌점이 적은 순.
+    // 나간 사람은 손패를 더미로 돌려줘서 벌점이 0 이다 → 따로 맨 뒤로 보내야 1등이 안 된다
+    const tier = (id: string): number => (id === winnerId ? 0 : this.gone.has(id) ? 2 : 1);
     const ranked = [...this.seats]
       .map((s) => ({ seat: s, penalty: handPenalty(s.hand) }))
-      .sort((a, b) => a.penalty - b.penalty);
+      .sort((a, b) => tier(a.seat.peerId) - tier(b.seat.peerId) || a.penalty - b.penalty);
     const rankings = ranked.map((r, i) => ({
       peerId: r.seat.peerId,
       nickname: r.seat.nickname,
@@ -382,7 +402,9 @@ class RummikubModule implements GameModule {
       if (this.destroyed) return;
       for (const p of this.ctx.players) {
         if (p.peerId === this.myPeerId) continue;
-        this.ctx.sendToPeer(encodeEnd(resultFor(p.peerId)), { target: p.peerId });
+        const result = resultFor(p.peerId);
+        this.results.set(p.peerId, result);
+        this.ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
       }
       this.ctx.endGame(resultFor(this.myPeerId));
     }, END_DELAY_MS);
@@ -409,7 +431,13 @@ class RummikubModule implements GameModule {
 
     if (this.isHost) {
       const hello = decodeHello(msg);
-      if (hello) { this.broadcast(); return; }
+      if (hello) {
+        // 물어본 사람에게만 — 전원에게 뿌리면 구경꾼이 들어올 때마다 모두가 다시 그린다
+        this.ctx.sendToPeer(encodeSync(this.syncFor(hello.peerId)), { target: hello.peerId });
+        const result = this.results.get(hello.peerId);
+        if (result) this.ctx.sendToPeer(encodeEnd(result), { target: hello.peerId });
+        return;
+      }
       const c = decodeCommit(msg);
       if (c) { this.handleCommit(c.from, c.board); return; }
       const d = decodeDraw(msg);
@@ -446,7 +474,9 @@ class RummikubModule implements GameModule {
       seat.hand = [];
       this.news = ['{0} 님이 나갔어요', seat.nickname];
     }
-    if (this.activeSeats().length === 0) { this.finish(null); return; }
+    // 혼자 남으면 더 할 게 없다 — 남은 사람이 이긴 것으로 끝낸다
+    const alive = this.activeSeats();
+    if (alive.length <= 1) { this.finish(alive[0]?.peerId ?? null, this.news); return; }
     if (this.turnPeerId === peerId) this.nextTurn();
     else this.broadcast();
   }

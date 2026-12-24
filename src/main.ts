@@ -7,11 +7,15 @@ import { sound } from './core/sound';
 import { createNicknameScreen } from './screens/nickname';
 import { createMenuScreen } from './screens/menu';
 import { createJoinRoomScreen } from './screens/joinRoom';
+import { installBackgroundRaf } from './core/backgroundRaf';
 import { warmUpPeerServer } from './core/netConfig';
 import { prefetchRoomDirectory } from './core/roomDirectory';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app 요소를 찾을 수 없습니다');
+
+// 탭을 가려도 게임이 멈추지 않게 (멈추면 똥 피하기에서 안 죽고, 방장이면 모두가 멈춘다)
+installBackgroundRaf();
 
 // 시그널링 서버 깨우기 — 제일 먼저, 기다리지 않고 던져만 둔다.
 // 잠들어 있으면 일어나는 데 30~60초라, 사용자가 메뉴를 보는 동안 깨워둬야

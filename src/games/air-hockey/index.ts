@@ -191,11 +191,16 @@ class AirHockeyGame implements GameModule {
 
   private loop = (): void => {
     this.rafId = requestAnimationFrame(this.loop);
+    // 관전·정지·종료 때도 점수는 맞아야 하니 갈라지기 전에 부른다
+    this.updateScoreboard();
 
     if (this.gameEnded) {
       // 종료 후엔 물리·입력 중단 — 다만 파티클/골 이펙트 fade-out은 자연스럽게 유지.
       // 이렇게 해야 "결과 화면 대기 중"에 화면이 얼어붙은 느낌이 안 남.
-      this.renderer.render(this.state, []);
+      // 게스트는 마지막 골과 종료가 한 프레임에 같이 온다 → 남은 이벤트를 여기서 마저 쓴다.
+      this.renderer.render(this.state, this.pendingEvents);
+      this.playEventSounds(this.pendingEvents);
+      this.pendingEvents.length = 0;
       return;
     }
 
@@ -222,7 +227,6 @@ class AirHockeyGame implements GameModule {
     } else {
       this.guestTick();
     }
-    this.updateScoreboard();
   };
 
   private hostTick(): void {

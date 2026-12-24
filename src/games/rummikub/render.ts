@@ -173,11 +173,11 @@ export class RummikubRenderer {
     this.canvas.style.display = '';
   }
 
-  /** 호스트에서 새 상태가 왔다 — 작업본을 서버 기준으로 다시 깐다 */
+  /**
+   * 호스트에서 새 상태가 왔다. 작업본은 여기서 안 건드린다 — 턴·바닥·손패가 바뀌었을 때만
+   * render() 가 다시 깐다. 무조건 깔면 남이 나가기만 해도 내가 만지던 판이 날아간다.
+   */
   onNewState(myTurn: boolean): void {
-    const s = this.last;
-    if (!s) return;
-    this.resetFrom(s);
     if (myTurn && !this.myTurnBefore) this.rejectText = '';
     this.myTurnBefore = myTurn;
   }

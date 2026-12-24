@@ -100,14 +100,15 @@ export function decodeRole(msg: GameMessage): { role: Role } | null {
 // ============================================
 // ready (플레이어 → 호스트: deal 페이즈 카드 확인 완료)
 // ============================================
-export function encodeReady(from: string): GameMessage {
-  return { type: T_READY, payload: { from } };
+/** skip 은 낮의 '바로 투표' 켬/끔. 토글로 보내면 유실되거나 두 번 갈 때 거꾸로 뒤집힌다 */
+export function encodeReady(from: string, skip?: boolean): GameMessage {
+  return { type: T_READY, payload: { from, skip } };
 }
-export function decodeReady(msg: GameMessage): { from: string } | null {
+export function decodeReady(msg: GameMessage): { from: string; skip?: boolean } | null {
   if (msg.type !== T_READY) return null;
-  const p = msg.payload as { from?: unknown } | null;
+  const p = msg.payload as { from?: unknown; skip?: unknown } | null;
   if (!p || typeof p.from !== 'string') return null;
-  return { from: p.from };
+  return { from: p.from, skip: typeof p.skip === 'boolean' ? p.skip : undefined };
 }
 
 // ============================================

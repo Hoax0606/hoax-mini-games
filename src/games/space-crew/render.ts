@@ -119,6 +119,8 @@ export class ScRenderer {
   private myId = '';
   /** 통신하려고 고른 카드 — 위치를 고르는 중 */
   private commPick: Card | null = null;
+  /** 내 차례엔 카드를 누르면 바로 내는 거라, 통신하려면 먼저 이걸 켠다 */
+  private commMode = false;
 
   constructor(canvas: HTMLCanvasElement, cb: ScCallbacks) {
     this.canvas = canvas;
@@ -140,6 +142,7 @@ export class ScRenderer {
     this.last = s;
     this.myId = myId;
     if (s.phase !== 'play') this.commPick = null;
+    if (!this.canCommunicate(s)) this.commMode = false;
     this.paint();
   }
 
@@ -198,11 +201,11 @@ export class ScRenderer {
         </div>`).join('');
     }
     const myTurn = s.phase === 'play' && s.turnPeerId === this.myId;
-    const playable = myTurn ? legalPlays(s.myHand, s.led) : [];
-    const commMode = this.commPick === null && this.canCommunicate(s);
+    const playable = myTurn && !this.commMode ? legalPlays(s.myHand, s.led) : [];
+    const canPick = this.commPick === null && this.canCommunicate(s);
     return s.myHand.map((c) => {
       const canPlay = playable.some((p) => sameCard(p, c));
-      const canComm = commMode && commSlotsFor(s.myHand, c).length > 0;
+      const canComm = canPick && commSlotsFor(s.myHand, c).length > 0;
       const cls = canPlay ? 'pickable' : (canComm ? 'pickable' : (myTurn ? 'dim' : ''));
       const attr = canPlay ? ` data-play="${c.suit}:${c.num}"`
         : (canComm ? ` data-comm="${c.suit}:${c.num}"` : '');
@@ -263,11 +266,14 @@ export class ScRenderer {
       </div>`;
     }
     if (s.phase === 'play' && s.turnPeerId === this.myId) {
-      return `<span class="sc-label">${t('낼 카드를 고르세요')}${this.canCommunicate(s) ? t(' (또는 통신할 카드)') : ''}</span>`;
+      if (!this.canCommunicate(s)) return `<span class="sc-label">${t('낼 카드를 고르세요')}</span>`;
+      return `<span class="sc-label">${this.commMode ? t('통신할 카드를 고르세요') : t('낼 카드를 고르세요')}</span>
+        <button class="sc-btn ghost" data-commtoggle>${this.commMode ? t('취소') : t('통신하기')}</button>`;
     }
     if (s.phase === 'pick' && s.turnPeerId === this.myId) {
       return `<span class="sc-label">${t('맡을 임무를 고르세요')}</span>`;
     }
+    if (!s.turnPeerId) return ''; // 트릭을 걷는 중
     const who = s.players.find((p) => p.peerId === s.turnPeerId)?.nickname ?? '';
     return `<span class="sc-label">${t('{0} 님 차례예요', esc(who))}</span>`;
   }
@@ -282,6 +288,7 @@ export class ScRenderer {
           <div class="sc-brief-no">${t('미션 {0}', s.mission)}</div>
           <div class="sc-brief-sum">${esc(briefText(s))}</div>
         </div>
+        ${s.news ? `<div class="sc-news">${esc(tp(s.news))}</div>` : ''}
         ${this.actionsHTML(s)}`;
       this.wire();
       return;
@@ -333,8 +340,13 @@ export class ScRenderer {
         const card = this.commPick;
         if (!card) return;
         this.commPick = null;
+        this.commMode = false;
         this.cb.onComm(card, b.dataset['slot'] as CommSlot);
       });
+    });
+    this.root.querySelector('[data-commtoggle]')?.addEventListener('click', () => {
+      this.commMode = !this.commMode;
+      this.paint();
     });
     this.root.querySelector('[data-commcancel]')?.addEventListener('click', () => {
       this.commPick = null;

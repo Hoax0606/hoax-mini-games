@@ -11,7 +11,6 @@
  * 입력: 자기 차례에 드래그(반대 방향 발사) — 알까기/다트와 동일 규약.
  */
 
-import { t } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
@@ -54,6 +53,8 @@ const TURN_TIME_MS = 30_000;
 const FIRING_WATCHDOG_MS = 8_000;
 /** 호스트: 포탄이 이 시간 넘게 착탄 안 되면 강제 턴 종료 (게임 정지 방지 안전장치) */
 const FIRING_MAX_MS = 6_000;
+/** 유도탄은 등속이라 넓은 맵(포대 15개~) 끝까지 15초쯤 걸린다. 위 한도로 자르면 날다가 사라진다 */
+const GUIDED_MAX_MS = 20_000;
 /** 발사 직후 이 시간 동안은 "호스트가 아직 내 발사를 반영 못한 오래된 aiming sync" 를 무시.
  *  RTT 지연으로 날아가던 포탄이 사라지는 것 방지. 이후엔 받아들여 fr:fire 유실도 복구. */
 const RESYNC_STALE_AIMING_MS = 1_500;
@@ -63,8 +64,6 @@ const SPLIT_SPREAD = 0.30;
 const GUIDED_SPEED = 340;
 /** 유도탄 최대 선회 각속도(rad/s) — 클수록 급하게 타겟으로 꺾음 */
 const GUIDED_TURN_RATE = 3.4;
-/** 수류탄 지형 반사 감쇠 계수 */
-const BOUNCE_DAMP = 0.55;
 /** 발사 직후 이 거리(px)까진 지형/포대 충돌 무시 — 총구 앞 오조준 착탄 방지 */
 const LAUNCH_CLEARANCE = 20;
 /** 폭발 이펙트 시각 반경 = 크레이터반경 × 이 배율. 호스트·게스트가 같은 값(크레이터반경)으로
@@ -160,6 +159,8 @@ class FortressGameModule implements GameModule {
   private destroyed = false;
   private gameFinished = false;
   private endGameScheduled = false;
+  /** 호스트: 사람마다 보낸 최종 결과 (다시 붙은 사람에게 재전송용) */
+  private endResults = new Map<string, GameResult>();
   private lastFrameTime = 0;
 
   // 궤적 — 여러 포탄(분열탄은 3개 동시)
@@ -270,9 +271,9 @@ class FortressGameModule implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost) {
-        this.ctx.sendToPeer(encodeSync({
-          game: this.game, craters: this.craters, turnElapsedMs: performance.now() - this.turnStartedAt,
-        }), { target: hello.peerId });
+        this.sendSync(hello.peerId);
+        const end = this.endResults.get(hello.peerId); // 끝나는 순간 끊겼다 붙은 사람은 fr:end 를 못 받았다
+        if (end) this.ctx.sendToPeer(encodeEnd(end), { target: hello.peerId });
       }
       return;
     }
@@ -291,6 +292,7 @@ class FortressGameModule implements GameModule {
         }
         const wasReady = this.ready;
         const prevPhase = this.game?.phase;
+        const prevTurnCount = this.game?.turnCount;
         // 내가 지금 ◀▶ 로 움직이는 내 포대의 x 는 로컬이 최신(100ms 마다 호스트로 broadcast) —
         //   주기 sync 가 RTT 만큼 옛 x 로 덮으면 1.5초마다 되튀는 러버밴딩. 내 포대 x 만 보존.
         let holdX: { id: number; x: number } | null = null;
@@ -315,7 +317,10 @@ class FortressGameModule implements GameModule {
         // 발사 중이 아니면 잔여 shell 정리(착탄 유실 복구). 발사 중이면 진행 애니 유지.
         if (this.game.phase !== 'firing') this.shells = [];
         this.ready = true;
-        if (!wasReady || prevPhase !== this.game.phase) this.turnStartedAt = performance.now() - (sync.turnElapsedMs ?? 0);
+        // 끊긴 사이 차례가 돌았으면 phase 는 같아도 새 차례다
+        const newTurn = !wasReady || prevTurnCount !== this.game.turnCount;
+        if (newTurn) this.fuelLeft = FUEL_PER_TURN;
+        if (newTurn || prevPhase !== this.game.phase) this.turnStartedAt = this.clock() - (sync.turnElapsedMs ?? 0);
         this.firingStartedAt = this.game.phase === 'firing' ? performance.now() : 0;
         if (this.weaponBar) this.buildWeaponButtons();
       }
@@ -382,6 +387,12 @@ class FortressGameModule implements GameModule {
     sound.stopBgm();
   }
 
+  /** 타이머 기준 시각. 멈춰 있는 동안엔 멈춘 시각에 고정된다 —
+   *  정지 중에 새로 시작한 차례가 재개 보정을 한 번 더 받아 시간이 늘어나지 않게. */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
+  }
+
   setPaused(paused: boolean): void {
     if (paused === this.paused) return;
     this.paused = paused;
@@ -433,7 +444,7 @@ class FortressGameModule implements GameModule {
 
     // 안전장치: 어떤 이유로든 포탄이 오래 착탄 안 되면 호스트가 강제로 턴 종료 (게임 정지 방지)
     if (this.isHost && !this.paused && this.game.phase === 'firing'
-      && this.firingStartedAt > 0 && now - this.firingStartedAt > FIRING_MAX_MS) {
+      && this.firingStartedAt > 0 && now - this.firingStartedAt > (this.flyingWeapon === 'guided' ? GUIDED_MAX_MS : FIRING_MAX_MS)) {
       console.warn('[fortress] firing 안전 타임아웃 — 강제 종료');
       this.shells = [];
       this.finalizeImpactAsHost();
@@ -476,7 +487,7 @@ class FortressGameModule implements GameModule {
       //   (초기 sync 유실/전환/합류 시에도 자동 복구. 지형은 게스트가 변화 있을 때만 재생성)
       if (this.isHost && now - this.lastSyncAt > 1500) {
         this.lastSyncAt = now;
-        this.ctx.sendToPeer(encodeSync({ game: this.game, craters: this.craters }));
+        this.sendSync();
       }
       // 게스트: 아직 sync(ready) 못 받았으면 hello 를 주기적으로 재전송 —
       //   초기/재대결 시 hello 유실로 영영 ready 안 돼 조준·이동 전부 막히던 문제 방지.
@@ -507,7 +518,6 @@ class FortressGameModule implements GameModule {
     }
   };
 
-  /** 호스트: 시간 초과한 현재 턴을 발사 없이 넘긴다. 착탄 없는 impact(변화 0)로 전원 동기화. */
   /** 플레이어 이탈 — 호스트 처리.
    *  나간 사람 소유 포대를 전부 파괴하고, 생존 소유자가 1(팀) 이하면 종료(applyBlast 종료 로직 재현).
    *  아니면 그 사람이 현재 턴이었을 때만 턴을 넘기고, 갱신된 상태를 sync 한다. */
@@ -535,7 +545,7 @@ class FortressGameModule implements GameModule {
     if (this.game.phase === 'aiming' && (!curFort || !curFort.alive)) {
       const nextWind = this.randomWind();
       advanceTurn(this.game, nextWind, performance.now());
-      this.turnStartedAt = performance.now();
+      this.turnStartedAt = this.clock();
       this.fuelLeft = FUEL_PER_TURN;
       this.ctx.sendToPeer(encodeImpact({
         blasts: [], hp: this.hpMap(), ended: false,
@@ -544,14 +554,22 @@ class FortressGameModule implements GameModule {
       this.refreshWeaponBar();
     } else {
       // 포탄 비행 중이거나 현재 턴 유지 — 갱신된 hp/alive 전체 sync (착탄 시 getNextTurn 이 죽은 포대 스킵)
-      this.ctx.sendToPeer(encodeSync({ game: this.game, craters: this.craters }));
+      this.sendSync();
     }
   }
 
+  /** 호스트: 전체 상태 전송 (target 생략 = 전원) */
+  private sendSync(target?: string): void {
+    this.ctx.sendToPeer(encodeSync({
+      game: this.game, craters: this.craters, turnElapsedMs: this.clock() - this.turnStartedAt,
+    }), target ? { target } : undefined);
+  }
+
+  /** 호스트: 시간 초과한 현재 턴을 발사 없이 넘긴다. 착탄 없는 impact(변화 0)로 전원 동기화. */
   private skipTurnAsHost(): void {
     const nextWind = this.randomWind();
     advanceTurn(this.game, nextWind, performance.now());
-    this.turnStartedAt = performance.now();
+    this.turnStartedAt = this.clock();
     this.fuelLeft = FUEL_PER_TURN; // 새 턴 이동 연료 재충전
     this.ctx.sendToPeer(encodeImpact({
       blasts: [], hp: this.hpMap(), ended: false,
@@ -814,7 +832,7 @@ class FortressGameModule implements GameModule {
       this.finishAsHost();
     } else {
       advanceTurn(this.game, nextWind, performance.now());
-      this.turnStartedAt = performance.now();
+      this.turnStartedAt = this.clock();
       this.fuelLeft = FUEL_PER_TURN; // 새 턴 이동 연료 재충전
       this.ctx.sendToPeer(encodeImpact({
         blasts: this.pendingBlasts, hp: this.hpMap(), ended: false,
@@ -1170,7 +1188,7 @@ class FortressGameModule implements GameModule {
     this.flyingWeapon = weapon;
     this.game.phase = 'firing';
     this.lastFrameTime = performance.now();
-    this.firingStartedAt = performance.now();
+    this.firingStartedAt = this.clock();
     sound.play('mallet_hit', { intensity: 0.5 });
   }
 
@@ -1202,7 +1220,7 @@ class FortressGameModule implements GameModule {
       this.game.currentTurn = p.nextTurn;
       this.game.wind = p.nextWind;
       this.game.phase = 'aiming';
-      this.turnStartedAt = performance.now(); // 새 턴 타이머 표시 리셋
+      this.turnStartedAt = this.clock(); // 새 턴 타이머 표시 리셋
       this.fuelLeft = FUEL_PER_TURN; // 새 턴 이동 연료 재충전
       this.refreshWeaponBar();
     }
@@ -1248,10 +1266,9 @@ class FortressGameModule implements GameModule {
     };
     for (const p of this.ctx.players) {
       if (p.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(
-        encodeEnd({ winner: this.winnerFor(p), summary: { ...baseSummary, myPeerId: p.peerId } }),
-        { target: p.peerId },
-      );
+      const result: GameResult = { winner: this.winnerFor(p), summary: { ...baseSummary, myPeerId: p.peerId } };
+      this.endResults.set(p.peerId, result);
+      this.ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
     }
     this.scheduleEndGame({
       winner: this.winnerFor({ peerId: this.myPeerId, nickname: '', isHost: true, role: 'player' }),

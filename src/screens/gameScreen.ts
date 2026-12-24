@@ -3,10 +3,10 @@ import { router } from '../core/screen';
 import type { HostSession, GuestSession, JoinRequest, JoinDecision, ConnKind } from '../core/peer';
 import { getGameById, MAX_SPECTATORS } from '../games/registry';
 import { updatePublicRoom, unpublishRoom } from '../core/roomDirectory';
-import type { GameContext, GameModule, GameResult, Player, RoomState, SpectatorLine } from '../games/types';
+import type { GameContext, GameMessage, GameModule, GameResult, Player, RoomState, SpectatorLine } from '../games/types';
 import { createMenuScreen } from './menu';
 import { createResultScreenAsHostScreen, createResultScreenAsGuestScreen } from './resultScreen';
-import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptHostMigration } from './waitingRoom';
+import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptHostMigration, handOverAndLeave } from './waitingRoom';
 import { buildReactionBarHTML, wireReactionBar, showReactionBubble, makeReactionBarDraggable } from '../ui/reactions';
 import { buildChatPanelHTML, wireChatPanel, appendChatMessage } from '../ui/chat';
 import type { ChatMsg } from '../games/types';
@@ -554,6 +554,11 @@ const STALE_RELOADED_KEY = 'hoax:staleReloaded';
 /** 연결 배지 갱신 주기. 호스트 ping sweep 이 2초라 그보다 빠를 이유가 없다 */
 const NET_BADGE_MS = 2000;
 
+/** 제대로 불러왔으면 표시를 지운다 — 안 지우면 같은 탭에서 두 번째 배포 때 자동 새로고침이 안 된다 */
+function clearStaleFlag(): void {
+  try { sessionStorage.removeItem(STALE_RELOADED_KEY); } catch { /* 저장소를 못 쓰면 표시도 없다 */ }
+}
+
 function recoverFromStaleBuild(): boolean {
   try {
     if (sessionStorage.getItem(STALE_RELOADED_KEY)) return false; // 이미 했는데도 실패 — 포기
@@ -574,6 +579,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
   /** 모듈 start() 완료 여부 + 그 전에 도착한 game_msg 버퍼.
    *  (게스트 hello 가 호스트 모듈 로드/시작 전에 도착하면 조용히 버려져 게스트가 멈추던 문제 방지) */
   let gameStarted = false;
+  let startCalled = false;
   const pendingPayloads: Parameters<GameModule['onPeerMessage']>[0][] = [];
   /** 인게임 메뉴 모달 cleanup (window keydown 리스너 해제) */
   let cleanupMenu: (() => void) | null = null;
@@ -590,7 +596,17 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
   /** 보스키 오버레이 핸들 (render 에서 mount) */
   let bossHandle: BossKeyHandle | null = null;
   /** 게임 실제 정지 상태 = 보스키 || 메뉴정지(pausedBy) 중 하나라도 활성. 한 곳에서만 setPaused 호출. */
-  const recomputePause = (): void => { gameModule?.setPaused?.(bossOn || pausedBy.size > 0); };
+  let appliedPause = false;
+  const recomputePause = (): void => {
+    const next = bossOn || pausedBy.size > 0;
+    // 시작 전 모듈은 상태가 없어 건드리면 터진다 → start() 직후 다시 불러 맞춘다.
+    // 같은 값을 두 번 넘기지도 않는다 (모듈이 멈춘 시각을 덮어써 시간이 증발한다)
+    if (!gameStarted || next === appliedPause) return;
+    appliedPause = next;
+    gameModule?.setPaused?.(next);
+  };
+  /** 시작 전(로딩·카운트다운)에 나간 플레이어 — 모듈이 준비된 뒤에 처리한다 */
+  const leftBeforeStart: string[] = [];
 
   // 게임 시작 시점에 판에 앉은 사람들. 대기실에서 '관전으로' 를 고른 사람은
   // 여기서부터 관전자로 빠진다. 게임 도중에 들어오는 사람도 전부 spectators 로.
@@ -746,6 +762,15 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
         },
       };
 
+      /** 한 사람의 메뉴 정지를 푼다. 남은 사람이 없을 때만 재개하고, 푼 본인에게도 알린다
+       *  (본인도 남의 정지를 따로 세고 있어서, 안 알려주면 혼자 멈춰 있는다) */
+      const releasePause = (peerId: string): void => {
+        if (!pausedBy.delete(peerId) || pausedBy.size > 0) return;
+        host.send({ type: 'resume', byPeerId: peerId });
+        hidePauseOverlay(el);
+        recomputePause();
+      };
+
       // HostSession 메시지 라우팅 — reaction/pause/resume 처리 + game_msg relay/소비
       host.onMessage = (msg, fromPeerId) => {
         // 이모지 반응: 내 화면에 표시 + 다른 게스트들에게 forward
@@ -787,14 +812,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           return;
         }
         if (msg.type === 'resume') {
-          pausedBy.delete(fromPeerId);
-          // 아직 메뉴 연 사람이 남아있으면 계속 정지 — 전원 해제 시에만 재개 broadcast.
-          if (pausedBy.size > 0) return;
-          for (const pid of host.listGuestPeerIds()) {
-            if (pid !== fromPeerId) host.sendTo(pid, msg);
-          }
-          hidePauseOverlay(el);
-          recomputePause();
+          releasePause(fromPeerId);
           return;
         }
         // 채팅: 내 화면 append + 다른 게스트에게 relay
@@ -840,6 +858,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
       // 게임 중에 새로 들어오는 연결 = 관전자 후보.
       // 비공개방이면 비번 검증. 통과하면 spectator로 수락, RoomState(status='playing') 반환.
       host.onJoinRequest = (req: JoinRequest, fromPeerId: string): JoinDecision => {
+        if (host.bannedNicknames.has(req.nickname)) return { accept: false, reason: 'kicked' };
         if (isPrivate && req.password !== password) {
           return { accept: false, reason: 'wrong_password' };
         }
@@ -892,7 +911,17 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
 
       // 게임 중 일시 끊김 → 유예 안에 재연결. 현재 방 상태 재전송(플레이어/관전자 목록 유지).
       // 게임 상태 자체는 게임 모듈이 계속 broadcast 하므로 재연결 후 자연히 따라잡는다.
-      host.onGuestReconnected = () => snapshotRoomState();
+      host.onGuestReconnected = (peerId) => {
+        // 끊긴 사이 정지/재개를 놓쳤을 수 있다. 상태를 받은 다음에 도착하도록 한 박자 뒤에.
+        window.setTimeout(() => {
+          if (disposed) return;
+          const by = { byPeerId: host.myPeerId, byNickname: hostNickname };
+          const others = [...pausedBy].some((id) => id !== peerId);
+          host.sendTo(peerId, others ? { type: 'pause', ...by } : { type: 'resume', ...by });
+          host.sendTo(peerId, bossOn ? { type: 'pause', ...by, boss: true } : { type: 'resume', ...by, boss: true });
+        }, 0);
+        return { roomState: snapshotRoomState(), phase: 'game' };
+      };
 
       // 연결 끊김: 플레이어 이탈이면 게임 즉시 종료, 관전자 이탈이면 조용히 제거만.
       host.onGuestDisconnected = (peerId) => {
@@ -906,13 +935,12 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           publishCount(); // 관전자 이탈 → 인원수 갱신
           // 나간 사람이 일시정지를 걸어둔 사람이면 resume 이 영영 안 와서 dim 이 굳는다 →
           //   집합에서 빼고, 남은 pauser 가 없을 때만 강제 재개.
-          if (pausedBy.delete(peerId) && pausedBy.size === 0) {
-            hidePauseOverlay(el);
-            gameModule?.setPaused?.(false);
-            host.send({ type: 'resume', byPeerId: peerId });
-          }
+          releasePause(peerId);
           return;
         }
+
+        // 아직 시작 전 — 지금 부르면 모듈이 준비가 안 돼 터지거나 무시된다. start() 직후로 미룬다.
+        if (!gameStarted) { leftBeforeStart.push(peerId); return; }
 
         // 플레이어 이탈 — 게임이 onPeerLeft 를 지원하고 최소 1명이라도 남으면 그 사람만 빼고
         //   게임에 넘긴다. "계속 진행"할지 "남은 사람 승으로 종료"할지는 각 게임의 onPeerLeft 가
@@ -921,16 +949,14 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
         const leaver = activePlayers.find((p) => p.peerId === peerId);
         const remaining = activePlayers.filter((p) => p.peerId !== peerId);
         if (gameModule?.onPeerLeft && remaining.length >= 1) {
+          // ★ 순서 주의 ★ 명단에서 빼기 전에 알린다. 먼저 빼면 게임이 "그 사람 플레이어였나"를
+          //   ctx.players 에서 못 찾아, 상대가 나갔는데도 게임이 안 끝난다 (오목·에어하키).
+          gameModule.onPeerLeft(peerId); // 호스트 authoritative 로직이 턴/상태 갱신 후 게임 프로토콜로 sync
           activePlayers.splice(0, activePlayers.length, ...remaining);
           syncCtxPlayers();
-          gameModule.onPeerLeft(peerId); // 호스트 authoritative 로직이 턴/상태 갱신 후 게임 프로토콜로 sync
           host.send({ type: 'player_left', peerId, nickname: leaver?.nickname ?? '' });
           publishCount();
-          if (pausedBy.delete(peerId) && pausedBy.size === 0) {
-            hidePauseOverlay(el);
-            gameModule?.setPaused?.(false);
-            host.send({ type: 'resume', byPeerId: peerId });
-          }
+          releasePause(peerId);
           return;
         }
 
@@ -940,8 +966,8 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
 
       // 나가기 — 호스트는 [대기실로 이동]/[방 나가기] 선택 모달
       const doLeaveRoom = (): void => {
-        // 방 종료 → 메뉴 (dispose 에서 host.close → 전원 연결 끊김 알림)
-        router.reset(() => createMenuScreen());
+        // 남은 사람이 있으면 방을 넘기고 나간다 — 게임은 접고 새 방장의 대기실로 모인다
+        handOverAndLeave(host, snapshotRoomState(), () => router.reset(() => createMenuScreen()));
       };
       const doReturnToLobby = (): void => {
         if (disposed) return;
@@ -967,10 +993,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
         recomputePause();
       };
       const resumeByMe = (): void => {
-        pausedBy.delete(host.myPeerId);
-        if (pausedBy.size > 0) return; // 아직 다른 사람이 멈춰둠 — 계속 정지
-        host.send({ type: 'resume', byPeerId: host.myPeerId });
-        recomputePause();
+        releasePause(host.myPeerId);
       };
 
       // 나가기 모달 — 열면 정지, 취소하면 재개(대기실/메인 선택은 화면 전환이라 재개 불필요)
@@ -1043,19 +1066,20 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
       (async () => {
         try {
           const loaded = await game.load();
-          if (disposed) {
-            loaded.destroy();
-            return;
-          }
+          if (disposed) return; // 아직 start 전이라 치울 것도 없다
+          clearStaleFlag();
           gameModule = loaded;
           // 시작 전 3초 카운트다운 — 모든 게임 공통(인원 무관). 호스트와 게스트가 같이 봄.
           await playStartCountdown(el, 3);
           if (disposed) return;
+          startCalled = true;
           await gameModule.start(ctx);
           // start 전에 도착해 버퍼된 메시지(예: 게스트 hello) 순서대로 전달
           gameStarted = true;
           for (const p of pendingPayloads) gameModule.onPeerMessage(p);
           pendingPayloads.length = 0;
+          recomputePause();
+          for (const id of leftBeforeStart.splice(0)) host.onGuestDisconnected?.(id);
         } catch (err) {
           console.error('[gameScreen/host] failed to start game', err);
           // 배포 직후 낡은 탭이면 게임 파일을 못 찾는다 — 묻지 말고 새로고침해서 살린다
@@ -1070,7 +1094,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
 
     dispose() {
       disposed = true;
-      gameModule?.destroy();
+      if (startCalled) gameModule?.destroy(); // 카운트다운 중에 나가면 치울 게 없고, 부르면 터진다
       gameModule = null;
       host.onMessage = null;
       host.onGuestDisconnected = null;
@@ -1111,15 +1135,33 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
   let closeOnDispose = true;
   /** 모듈 start() 완료 여부 + 그 전 도착 game_msg 버퍼 (초기 sync/turn 유실로 멈춤 방지) */
   let gameStarted = false;
+  let startCalled = false;
   const pendingPayloads: Parameters<GameModule['onPeerMessage']>[0][] = [];
   let cleanupMenu: (() => void) | null = null;
   let netBadgeTimer: number | null = null;
   let cleanupChat: (() => void) | null = null;
   /** 보스키(전원 공유 업데이트 화면) 켜짐 여부 + 메뉴정지 여부 — 둘 중 하나라도 켜지면 게임 정지. */
   let bossOn = false;
-  let menuPaused = false;
+  /** 내가 메뉴를 열었나 / 남이 열어둔 게 있나. 하나로 합쳐 두면, 내가 닫는 순간 남들은
+   *  아직 멈춰 있는데 나만 게임이 돌아간다. 남의 것은 호스트가 resume 을 줘야 풀린다. */
+  let iPaused = false;
+  let othersPaused = false;
   let bossHandle: BossKeyHandle | null = null;
-  const recomputePause = (): void => { gameModule?.setPaused?.(bossOn || menuPaused); };
+  let appliedPause = false;
+  const recomputePause = (): void => {
+    const next = bossOn || iPaused || othersPaused;
+    if (!gameStarted || next === appliedPause) return; // 호스트 쪽 같은 함수의 주석 참고
+    appliedPause = next;
+    gameModule?.setPaused?.(next);
+  };
+  const leftBeforeStart: string[] = [];
+  /** 나간 플레이어. 방장이 나갔을 때 이 사람들을 새 방장으로 뽑으면 아무도 못 붙는다 */
+  const leftPlayers = new Set<string>();
+  const presentRoomState = (): RoomState => ({
+    ...roomState, players: roomState.players.filter((p) => !leftPlayers.has(p.peerId)),
+  });
+  /** start() 에서 게임이 처음 보낸 메시지(hello). 재연결하면 다시 보내 상태를 새로 받는다 */
+  let hello: GameMessage | null = null;
 
   // "나"의 role 판정 — roomState.players 에서 내 peerId 찾아 role='spectator' 면 관전 모드.
   // (게임 중 입장한 관전자는 roomState가 호스트에서 build 된 시점에 이미 role='spectator' 마킹되어 있음)
@@ -1180,6 +1222,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
             from: myPlayerId,
           };
           if (options?.target) netMsg.target = options.target;
+          if (!gameStarted) hello ??= msg;
           guest.send(netMsg);
         },
         endGame: (result) => {
@@ -1187,7 +1230,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
             if (disposed) return;
             closeOnDispose = false;
             router.replace(() =>
-              createResultScreenAsGuestScreen({ guest, roomState, result })
+              createResultScreenAsGuestScreen({ guest, roomState: presentRoomState(), result })
             );
           }, 900);
         },
@@ -1235,13 +1278,13 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
         }
         // 일시정지/재개 — 다른 사람이 ⚙️ 메뉴를 열었음. 내 화면 dim + 게임 모듈 정지.
         if (msg.type === 'pause') {
-          menuPaused = true;
+          othersPaused = true;
           showPauseOverlay(el, msg.byNickname);
           recomputePause();
           return;
         }
         if (msg.type === 'resume') {
-          menuPaused = false;
+          othersPaused = false;
           hidePauseOverlay(el);
           recomputePause();
           return;
@@ -1258,7 +1301,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           if (isSpectator && !disposed) {
             closeOnDispose = false;
             router.replace(() =>
-              createResultScreenAsGuestScreen({ guest, roomState, result: msg.result })
+              createResultScreenAsGuestScreen({ guest, roomState: presentRoomState(), result: msg.result })
             );
           }
           return;
@@ -1297,7 +1340,17 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
         if (msg.type === 'player_left') {
           const at = roomState.players.findIndex((p) => p.peerId === msg.peerId && p.role === 'spectator');
           if (at >= 0) roomState.players.splice(at, 1);
+          leftPlayers.add(msg.peerId);
           if (gameStarted && gameModule) gameModule.onPeerLeft?.(msg.peerId);
+          else leftBeforeStart.push(msg.peerId);
+          return;
+        }
+        // 재연결 직후 방장이 지금 있는 화면 — 게임이 끝났거나 대기실로 갔으면 따라간다
+        if (msg.type === 'room_state' && msg.phase && msg.phase !== 'game') {
+          if (disposed) return;
+          closeOnDispose = false;
+          if (msg.phase === 'result') showToast(t('끊긴 사이에 게임이 끝났어요'), { kind: 'info' });
+          router.replace(() => createWaitingRoomAsGuestScreen({ guest, initialRoomState: { ...msg.roomState, status: 'waiting' } }));
           return;
         }
         if (msg.type !== 'game_msg') return;
@@ -1325,14 +1378,23 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
 
       // 일시적 끊김 — 재연결 오버레이. peer.ts 가 유예 안에 자동 재연결 시도.
       guest.onReconnecting = () => showReconnectOverlay();
-      guest.onReconnected = () => hideReconnectOverlay();
+      guest.onReconnected = () => {
+        hideReconnectOverlay();
+        // 끊긴 사이 보낸 정지/재개는 사라졌다 — 지금 상태를 다시 알린다
+        if (!isSpectator) guest.send(iPaused
+          ? { type: 'pause', byPeerId: guest.myPeerId, byNickname: guestNickname }
+          : { type: 'resume', byPeerId: guest.myPeerId });
+        // 끊긴 사이 지나간 수(手)를 따라잡는다. 안 하면 내 차례인데 나만 모르고 모두가 기다린다
+        if (!gameStarted) return;
+        if (gameModule?.onReconnected) gameModule.onReconnected();
+        else if (hello) ctx.sendToPeer(hello);
+      };
 
       guest.onDisconnect = () => {
         hideReconnectOverlay();
-        // 관전자는 그냥 나감. 플레이어는 방장 이양 시도(게임 중단 → 새 방장 대기실로 전원 이동).
-        if (isSpectator) { alert(t('방이 닫혔어요')); router.reset(() => createMenuScreen()); return; }
+        // 게임은 접고 새 방장의 대기실로 전원 모인다. 구경하던 사람도 관전 그대로 따라간다.
         closeOnDispose = false; // 이양 시 guest 를 닫으면 안 됨(승격/재연결에 재활용)
-        attemptHostMigration(guest, roomState, () => { alert(t('방장이 게임을 나갔어요')); router.reset(() => createMenuScreen()); });
+        attemptHostMigration(guest, presentRoomState(), () => { alert(t('방장이 게임을 나갔어요')); router.reset(() => createMenuScreen()); });
       };
 
       leaveBtn.addEventListener('click', async () => {
@@ -1358,13 +1420,13 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           // 관전자는 전체 일시정지를 걸 수 없음 — 관전자가 메뉴 열었다고 플레이어들 게임이
           //   멈추면 안 됨(그리핑 방지). 관전자 메뉴는 나가기 용도로만.
           if (isSpectator) return;
-          menuPaused = true;
+          iPaused = true;
           guest.send({ type: 'pause', byPeerId: guest.myPeerId, byNickname: guestNickname });
           recomputePause();
         },
         onClose: () => {
           if (isSpectator) return;
-          menuPaused = false;
+          iPaused = false;
           guest.send({ type: 'resume', byPeerId: guest.myPeerId });
           recomputePause();
         },
@@ -1415,20 +1477,21 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
       (async () => {
         try {
           const loaded = await game.load();
-          if (disposed) {
-            loaded.destroy();
-            return;
-          }
+          if (disposed) return; // 아직 start 전이라 치울 것도 없다
+          clearStaleFlag();
           gameModule = loaded;
           // 시작 전 3초 카운트다운 — 모든 게임 공통. 관전자는 게임 도중 합류라 제외.
           if (!isSpectator) {
             await playStartCountdown(el, 3);
             if (disposed) return;
           }
+          startCalled = true;
           await gameModule.start(ctx);
           gameStarted = true;
           for (const p of pendingPayloads) gameModule.onPeerMessage(p);
           pendingPayloads.length = 0;
+          recomputePause();
+          for (const id of leftBeforeStart.splice(0)) gameModule.onPeerLeft?.(id);
         } catch (err) {
           console.error('[gameScreen/guest] failed to start game', err);
           // 배포 직후 낡은 탭이면 게임 파일을 못 찾는다 — 묻지 말고 새로고침해서 살린다
@@ -1444,7 +1507,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
     dispose() {
       disposed = true;
       hideReconnectOverlay();
-      gameModule?.destroy();
+      if (startCalled) gameModule?.destroy(); // 카운트다운 중에 나가면 치울 게 없고, 부르면 터진다
       gameModule = null;
       guest.onMessage = null;
       guest.onDisconnect = null;

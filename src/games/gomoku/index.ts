@@ -35,7 +35,7 @@ import {
   encodeRequestMove, decodeRequestMove,
   encodeMove, decodeMove,
   encodeSync, decodeSync,
-  encodeHello, isHello,
+  encodeHello, decodeHello,
   encodeEnd, decodeEnd,
 } from './netSync';
 
@@ -84,6 +84,8 @@ class GomokuGame implements GameModule {
   private gameFinished = false;
   /** endGame은 3초 뒤 호출 (결과 오버레이 여운) */
   private endGameScheduled = false;
+  /** 호스트: 사람마다 보낸 최종 결과 (다시 붙은 사람에게 재전송용) */
+  private endResults = new Map<string, GameResult>();
 
   private myPeerId = '';
   private isHost = false;
@@ -152,7 +154,7 @@ class GomokuGame implements GameModule {
 
     // 게스트/관전자는 호스트에게 초기 동기화 요청
     if (!this.isHost) {
-      this.ctx.sendToPeer(encodeHello());
+      this.ctx.sendToPeer(encodeHello(this.myPeerId));
     }
 
     this.rafId = requestAnimationFrame(this.loop);
@@ -162,8 +164,9 @@ class GomokuGame implements GameModule {
     if (this.destroyed) return;
 
     // 1) hello (호스트만 응답)
-    if (isHello(msg)) {
-      if (this.isHost) this.handleHello();
+    const hello = decodeHello(msg);
+    if (hello) {
+      if (this.isHost) this.handleHello(hello.peerId);
       return;
     }
 
@@ -193,7 +196,8 @@ class GomokuGame implements GameModule {
       this.moveNumber = sync.moveNumber;
       this.lastMove = sync.lastMove;
       this.lastMoveAt = 0; // 중간 합류 sync: 이미 놓인 돌이라 팝 없이 정착 상태로 표시
-      this.turnStartedAt = performance.now() - sync.turnElapsedMs;
+      this.turnStartedAt = this.clock() - sync.turnElapsedMs;
+      this.clearTouchPick();
       return;
     }
 
@@ -217,6 +221,12 @@ class GomokuGame implements GameModule {
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
     this.renderer?.destroy();
     sound.stopBgm();
+  }
+
+  /** 타이머 기준 시각. 멈춰 있는 동안엔 멈춘 시각에 고정된다 —
+   *  정지 중에 새로 시작한 차례가 재개 보정을 한 번 더 받아 시간이 늘어나지 않게. */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
   }
 
   /** 일시정지 토글. paused 동안 흐른 만큼 turnStartedAt / startedAt 더해 타이머 정지. */
@@ -245,7 +255,7 @@ class GomokuGame implements GameModule {
     const now = performance.now();
 
     // 호스트: 타이머 초과 체크
-    if (this.isHost && !this.gameFinished) {
+    if (this.isHost && !this.gameFinished && !this.paused) {
       const elapsed = now - this.turnStartedAt;
       if (elapsed > TURN_TIME_MS + TIMEOUT_GRACE_MS) {
         // 현재 턴 쪽이 시간초과 → 상대 승
@@ -292,13 +302,9 @@ class GomokuGame implements GameModule {
   // 호스트: 요청 처리 & 수 확정
   // ============================================
 
-  private handleHello(): void {
-    // 처음 입장한 피어에게 현재 상태 sync 전송
-    // target 없이 broadcast 해도 무해하지만 대역폭 절약을 위해 hello 보낸 피어에게만 보내는 게 이상적.
-    // 현재 GameContext 에선 onPeerMessage 에 from 이 노출 안 되므로 broadcast 로 fallback.
-    // 이미 받은 사람은 같은 moveNumber 라 재적용 하진 않음.
-    const now = performance.now();
-    const turnElapsedMs = Math.min(now - this.turnStartedAt, TURN_TIME_MS);
+  private handleHello(peerId: string): void {
+    // 들어온(다시 붙은) 사람에게만 현재 상태를 보낸다
+    const turnElapsedMs = Math.min(this.clock() - this.turnStartedAt, TURN_TIME_MS);
     this.ctx.sendToPeer(
       encodeSync({
         board: this.board,
@@ -307,7 +313,11 @@ class GomokuGame implements GameModule {
         turnElapsedMs,
         lastMove: this.lastMove,
       }),
+      { target: peerId },
     );
+    // 끝나는 순간 끊겼다 붙은 사람은 go:end 를 못 받았다
+    const end = this.endResults.get(peerId);
+    if (end) this.ctx.sendToPeer(encodeEnd(end), { target: peerId });
   }
 
   /** 호스트가 '수 요청'을 받았을 때 (게스트 또는 자기 로컬 콜). stone 은 요청자의 색 */
@@ -343,7 +353,8 @@ class GomokuGame implements GameModule {
 
     // 턴 넘김
     this.currentTurn = stone === 'B' ? 'W' : 'B';
-    this.turnStartedAt = performance.now();
+    this.turnStartedAt = this.clock();
+    this.clearTouchPick();
   }
 
   /** 플레이어 이탈 — 2인 전용이라 상대가 나가면 남은 사람(호스트) 승.
@@ -405,6 +416,7 @@ class GomokuGame implements GameModule {
         winner: myWinner,
         summary: { ...baseSummary, myPeerId: p.peerId },
       };
+      this.endResults.set(p.peerId, peerResult);
       this.ctx.sendToPeer(encodeEnd(peerResult), { target: p.peerId });
     }
 
@@ -430,7 +442,8 @@ class GomokuGame implements GameModule {
     this.lastMove = { x, y };
     this.lastMoveAt = performance.now(); // 팝 애니 시작점
     this.currentTurn = stone === 'B' ? 'W' : 'B';
-    this.turnStartedAt = performance.now();
+    this.turnStartedAt = this.clock();
+    this.clearTouchPick();
 
     // 로컬 승리 판정은 참고만 (winInfo 표시용). 실제 게임 종료는 호스트의 go:end 를 기다림.
     const win = checkWin(this.board, x, y, stone);
@@ -497,6 +510,13 @@ class GomokuGame implements GameModule {
   private lastInputTouch = false;
   /** 터치로 한 번 찍어둔 칸. 같은 칸을 다시 누르면 놓는다 */
   private touchPick: { x: number; y: number } | null = null;
+
+  /** 차례가 바뀌면 찍어둔 칸을 잊는다 — 남아 있으면 다음 차례에 한 번만 눌러도 놓여버린다 */
+  private clearTouchPick(): void {
+    if (!this.touchPick) return;
+    this.touchPick = null;
+    this.hoverCell = null;
+  }
 
   private onPointerDown = (e: PointerEvent): void => {
     this.lastInputTouch = e.pointerType === 'touch';

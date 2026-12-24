@@ -54,6 +54,8 @@ export interface KdPublic {
   players: PublicPlayer[];
   /** reveal / ended 에서만 채워진다. 그 전엔 null (정답 유출 방지) */
   answer: string | null;
+  /** 보낸 순간 기준, 맞히기가 시작되고 흐른 ms. 도중에 들어오거나 다시 붙은 사람의 시계용 */
+  guessElapsedMs: number;
 }
 
 // ============================================

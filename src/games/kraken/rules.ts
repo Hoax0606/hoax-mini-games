@@ -14,23 +14,22 @@
  *        카드 한 장 한 장의 정체는 본인에게도 안 보낸다" 로 표현된다.
  */
 
-import { t } from '../../core/i18n';
-
 /** 카드 종류 — 꽝 / 보물 / 크라켄 */
 export type CardKind = 'futile' | 'treasure' | 'kraken';
 
 /** 역할 — 탐험대(보물을 다 찾아야 승) / 해적(크라켄이 나오거나 시간 끌면 승) */
 export type Role = 'crew' | 'pirate';
 
+/** 한국어 원문 — 전선에도 실리니 번역은 그리는 쪽에서 한다 */
 export const ROLE_LABEL: Record<Role, string> = {
-  crew: t('탐험대'),
-  pirate: t('해적'),
+  crew: '탐험대',
+  pirate: '해적',
 };
 
 export const KIND_LABEL: Record<CardKind, string> = {
-  futile: t('꽝'),
-  treasure: t('보물'),
-  kraken: t('크라켄'),
+  futile: '꽝',
+  treasure: '보물',
+  kraken: '크라켄',
 };
 
 /** 총 라운드 수. 4라운드를 다 버티면 해적 승리 */

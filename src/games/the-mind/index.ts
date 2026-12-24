@@ -55,16 +55,13 @@ class TheMindModule implements GameModule {
   private burned: number[] = [];
   private news: NewsLine = { text: '', bad: false };
 
-  private notice = '';
-  private noticeUntil = 0;
   private lastHelloAt = 0;
   private syncedOnce = false;
 
   // --- 호스트 전용 ---
-  private leftPeers = new Set<string>();
   private ended = false;
   /** 레벨 클리어 연출 중이면 입력을 받지 않는다 */
-  private levelBreakUntil = 0;
+  private levelBreak = false;
 
   // ============================================
   // 수명주기
@@ -117,7 +114,6 @@ class TheMindModule implements GameModule {
       this.ctx.sendToPeer(encodeHello(this.myPeerId));
       this.lastHelloAt = now;
     }
-    if (this.notice && now > this.noticeUntil) this.notice = '';
 
     const me = this.players.find((p) => p.peerId === this.myPeerId) ?? null;
     this.renderer?.render({
@@ -128,7 +124,6 @@ class TheMindModule implements GameModule {
       pile: this.pile, burned: this.burned, news: this.news,
       myPeerId: this.myPeerId,
       isSpectator: this.isSpectator,
-      notice: this.notice,
     });
     this.rafId = requestAnimationFrame(this.loop);
   };
@@ -155,11 +150,6 @@ class TheMindModule implements GameModule {
     else this.ctx.sendToPeer(encodeStar(this.myPeerId, on));
   }
 
-  private showNotice(text: string): void {
-    this.notice = text;
-    this.noticeUntil = performance.now() + 2_600;
-  }
-
   // ============================================
   // 호스트 — 판정
   // ============================================
@@ -172,6 +162,7 @@ class TheMindModule implements GameModule {
   /** 카드를 새로 나눠주고 준비 단계로. 레벨 시작은 전원이 준비를 눌러야 한다 */
   private startLevel(level: number): void {
     this.level = level;
+    this.levelBreak = false;
     this.phase = 'ready';
     this.pile = [];
     this.burned = [];
@@ -180,8 +171,7 @@ class TheMindModule implements GameModule {
       p.cards = hands[i] ?? [];
       p.left = p.cards.length;
       p.wantsStar = false;
-      // 이미 나간 사람까지 기다리면 레벨이 영영 안 시작된다
-      p.ready = this.leftPeers.has(p.peerId);
+      p.ready = false;
     });
     this.say(['레벨 {0} — 한 사람당 {1}장', level, level]);
     this.broadcastSync();
@@ -202,7 +192,7 @@ class TheMindModule implements GameModule {
 
   private handlePlay(from: string, card: number): void {
     if (this.ended || this.phase !== 'play') return;
-    if (performance.now() < this.levelBreakUntil) return;
+    if (this.levelBreak) return;
     const me = this.players.find((x) => x.peerId === from);
     if (!me || !me.cards.includes(card)) return;
 
@@ -241,14 +231,17 @@ class TheMindModule implements GameModule {
   /** 수리검 — 전원이 손들면 각자 최소 카드 한 장씩 공개하고 버린다 */
   private handleStar(from: string, on: boolean): void {
     if (this.ended || this.phase !== 'play') return;
-    if (performance.now() < this.levelBreakUntil) return;
+    if (this.levelBreak) return;
     if (this.stars <= 0) return;
     const me = this.players.find((x) => x.peerId === from);
     if (!me || me.left === 0) return;
     me.wantsStar = on;
 
-    if (!allWantStar(this.players)) { this.broadcastSync(); return; }
+    if (allWantStar(this.players)) this.throwStar();
+    else this.broadcastSync();
+  }
 
+  private throwStar(): void {
     this.stars--;
     const thrown: number[] = [];
     for (const p of this.players) {
@@ -291,7 +284,7 @@ class TheMindModule implements GameModule {
 
     if (this.level >= this.goal) { this.finishAsHost(true); return; }
 
-    this.levelBreakUntil = performance.now() + LEVEL_CLEAR_MS;
+    this.levelBreak = true;
     this.broadcastSync();
     const next = this.level + 1;
     window.setTimeout(() => {
@@ -304,10 +297,7 @@ class TheMindModule implements GameModule {
     // 받는 사람 카드만 채우고 나머지는 지운다 (전체 broadcast 하면 남의 숫자가 보인다)
     for (const target of this.players) {
       if (target.peerId === this.myPeerId) continue;
-      const view = this.players.map((p) => (
-        p.peerId === target.peerId ? p : { ...p, cards: [] }
-      ));
-      this.ctx.sendToPeer(encodeSync(this.snapshot(view)), { target: target.peerId });
+      this.ctx.sendToPeer(encodeSync(this.snapshot(this.viewFor(target.peerId))), { target: target.peerId });
     }
     // 관전자는 신 시점 — 전원의 카드가 다 보인다.
     // 훈수가 걱정되긴 하는데, 이 게임은 게임 중 채팅이 막혀 있고(noChatInGame)
@@ -318,6 +308,10 @@ class TheMindModule implements GameModule {
     }
   }
 
+  private viewFor(peerId: string): MindPlayer[] {
+    return this.players.map((p) => (p.peerId === peerId ? p : { ...p, cards: [] }));
+  }
+
   private snapshot(players: MindPlayer[]): Parameters<typeof encodeSync>[0] {
     return {
       phase: this.phase, level: this.level, goal: this.goal,
@@ -326,11 +320,11 @@ class TheMindModule implements GameModule {
     };
   }
 
-  private finishAsHost(won: boolean): void {
+  private finishAsHost(won: boolean, why?: Phrase): void {
     if (this.ended) return;
     this.ended = true;
     this.phase = 'done';
-    this.say(won ? ['레벨 {0} 까지 전부 클리어!', this.goal] : '생명을 다 썼어요…', !won);
+    this.say(why ?? (won ? ['레벨 {0} 까지 전부 클리어!', this.goal] : '생명을 다 썼어요…'), !won);
     this.broadcastSync();
 
     const rankings = [...this.players]
@@ -373,7 +367,13 @@ class TheMindModule implements GameModule {
 
     if (this.isHost) {
       const hello = decodeHello(msg);
-      if (hello) { this.broadcastSync(); return; }
+      if (hello) {
+        // 물어본 사람에게만 답한다 — 재연결할 때도 온다
+        const seated = this.players.some((x) => x.peerId === hello.peerId);
+        this.ctx.sendToPeer(encodeSync(this.snapshot(seated ? this.viewFor(hello.peerId) : this.players)),
+          { target: hello.peerId });
+        return;
+      }
       const r = decodeReady(msg);
       if (r) { this.handleReady(r.from); return; }
       const p = decodePlay(msg);
@@ -406,7 +406,6 @@ class TheMindModule implements GameModule {
 
   onPeerLeft(peerId: string): void {
     if (!this.isHost || this.ended) return;
-    this.leftPeers.add(peerId);
     const idx = this.players.findIndex((x) => x.peerId === peerId);
     if (idx < 0) return;
     const gone = this.players[idx]!;
@@ -415,12 +414,17 @@ class TheMindModule implements GameModule {
     this.players.splice(idx, 1);
     this.say(['{0} 님이 나갔어요', gone.nickname], true);
 
-    if (this.players.length === 0) { this.finishAsHost(false); return; }
+    // 눈치를 볼 상대가 없으면 게임이 안 된다
+    if (this.players.length < 2) { this.finishAsHost(false, '사람이 너무 많이 나갔어요'); return; }
+    // 레벨을 깬 직후라면 다음 레벨이 이미 예약돼 있다. 여기서 또 깨면 보너스도 카드도 두 번 나간다
+    if (this.levelBreak) { this.broadcastSync(); return; }
     if (this.phase === 'ready' && allReady(this.players)) {
       this.phase = 'play';
       this.say('시작! 작은 숫자부터, 말은 금지');
     }
     if (this.phase === 'play' && isLevelClear(this.players)) { this.clearLevel(); return; }
+    // 나간 사람만 손을 안 들고 있었으면 이제 전원이다
+    if (this.phase === 'play' && this.stars > 0 && allWantStar(this.players)) { this.throwStar(); return; }
     this.broadcastSync();
   }
 }

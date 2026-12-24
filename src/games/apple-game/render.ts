@@ -37,9 +37,6 @@ const BOARD_Y = Math.round((CANVAS_H - BOARD_PX_H) / 2);  // 50
 
 const APPLE_RADIUS = CELL / 2 - 3; // 12
 
-const LEFT_PANEL_X = 18;
-const PANEL_Y = 40;
-
 const COLORS = {
   bg: '#f9fffe',
   boardBg: '#fff5ee',

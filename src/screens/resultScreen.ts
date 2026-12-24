@@ -4,7 +4,7 @@ import type { HostSession, GuestSession, JoinRequest, JoinDecision } from '../co
 import type { Player, RoomState, GameResult, ChatMsg } from '../games/types';
 import { createMenuScreen } from './menu';
 import { createGameScreenAsHostScreen, createGameScreenAsGuestScreen } from './gameScreen';
-import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptHostMigration } from './waitingRoom';
+import { createWaitingRoomAsHostScreen, createWaitingRoomAsGuestScreen, attemptHostMigration, handOverAndLeave } from './waitingRoom';
 import { storage } from '../core/storage';
 import { getGameById, GLOBAL_MAX_PLAYERS, MAX_SPECTATORS } from '../games/registry';
 import { buildChatPanelHTML, wireChatPanel, appendChatMessage, appendChatSystemMessage } from '../ui/chat';
@@ -2521,6 +2521,7 @@ function buildAvalonResultHTML(args: {
   const sideTxt = summary.winningSide === 'good' ? `🛡️ ${t('선(아서 진영) 승리')}` : `⚔️ ${t('악(모드레드 진영) 승리')}`;
   const reasonTxt = summary.reason === 'reject5' ? t('원정대 5연속 거부')
     : summary.reason === 'assassin' ? t('멀린 암살 판정')
+    : summary.reason === 'left' ? t('사람이 너무 많이 나갔어요')
     : t('원정 3판 결과');
   const myBlock = isSpectator || !summary.myRoleName ? '' : `
     <div class="result-apple-myscore">
@@ -2959,8 +2960,8 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
       });
 
       menuBtn.addEventListener('click', () => {
-        // dispose에서 host.close() 자동 호출 → 게스트도 연결 끊김 알림
-        router.reset(() => createMenuScreen());
+        // 남은 사람이 있으면 방을 넘기고 나간다
+        handOverAndLeave(host, roomState, () => router.reset(() => createMenuScreen()));
       });
 
       // 대기실로 이동 — 연결은 유지한 채 방장/게스트 모두 대기실로 복귀.
@@ -2989,7 +2990,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
       });
 
       // 일시 끊김 후 유예 안에 재연결 — 현재 상태 재전송(상대가 나간 걸로 처리 안 되게 유지)
-      host.onGuestReconnected = () => roomState;
+      host.onGuestReconnected = () => ({ roomState, phase: 'result' });
 
       // 상대가 먼저 나가면 다시하기 비활성('대기실로 이동'은 남은 인원과 계속 가능하니 유지)
       host.onGuestDisconnected = (peerId) => {
@@ -2998,6 +2999,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
         const wasLate = lateGuests.delete(peerId);
         syncLateGuests(); // 누가 나가든 알린다. 안 그러면 빈 자리가 나도 "자리가 꽉 찼어요" 로 막힌다
         // 구경꾼이나 방금 들어온 사람이 나간 건 다음 판과 상관없다
+        if (left) host.send({ type: 'player_left', peerId, nickname: left.nickname }); // 방장을 넘길 때 나간 사람을 뽑지 않게
         if (wasLate || left?.role === 'spectator') return;
         retryBtn.disabled = true;
         retryBtn.textContent = t('상대가 나갔어요');
@@ -3016,6 +3018,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
         for (const pid of lateGuests) host.sendTo(pid, { type: 'room_state', roomState: waitingState() });
       };
       host.onJoinRequest = (req: JoinRequest, fromPeerId: string): JoinDecision => {
+        if (host.bannedNicknames.has(req.nickname)) return { accept: false, reason: 'kicked' };
         if (isPrivate && req.password !== password) return { accept: false, reason: 'wrong_password' };
         if (roomState.players.filter((p) => p.role === 'spectator').length >= MAX_SPECTATORS) {
           return { accept: false, reason: 'room_full' };
@@ -3136,8 +3139,21 @@ export function createResultScreenAsGuestScreen(args: ResultScreenAsGuestArgs): 
           appendChatMessage(el, msg, false);
           return;
         }
+        if (msg.type === 'player_left') {
+          currentRoomState = { ...currentRoomState, players: currentRoomState.players.filter((p) => p.peerId !== msg.peerId) };
+          return;
+        }
         if (msg.type === 'room_state') {
           currentRoomState = msg.roomState;
+          // 끊긴 사이에 다음 판이 시작됐거나 다들 대기실로 갔다 — 따라간다
+          if (msg.phase === 'game' || msg.phase === 'lobby') {
+            closeOnDispose = false;
+            const args = { guest, roomState: msg.roomState };
+            router.replace(() => msg.phase === 'game'
+              ? createGameScreenAsGuestScreen(args)
+              : createWaitingRoomAsGuestScreen({ guest, initialRoomState: args.roomState }));
+            return;
+          }
           if (waitingMsgEl) {
             const newGame = getGameById(currentRoomState.gameId);
             if (newGame) {

@@ -345,6 +345,35 @@ export function advanceTurn(game: DartsGame): void {
   next.x01PreTurnRemaining = next.x01Remaining;
 }
 
+/**
+ * 나간 사람을 순서에서 뺀다. 그 사람 차례였으면 다음 사람 차례가 되고, 한 명만 남으면 그 사람 승.
+ * 반환: 그 사람 차례였거나 게임이 끝나서 판이 바뀌었으면 true.
+ */
+export function removePlayer(game: DartsGame, peerId: string): boolean {
+  const idx = game.players.findIndex((p) => p.peerId === peerId);
+  if (idx < 0 || game.finished) return false; // 이미 끝난 판의 결과는 그대로 둔다
+  game.players.splice(idx, 1);
+
+  if (game.players.length <= 1) {
+    game.currentIdx = 0;
+    game.finished = true;
+    game.winnerPeerId = game.players[0]?.peerId ?? null;
+    return true;
+  }
+  if (idx < game.currentIdx) { game.currentIdx--; return false; }
+  if (idx > game.currentIdx) return false;
+
+  // 빠진 자리에 다음 사람이 당겨져 온다. 맨 뒤였으면 한 바퀴를 다 돈 것
+  if (game.currentIdx >= game.players.length) {
+    game.currentIdx = 0;
+    game.round++;
+    if (game.maxRounds !== null && game.round > game.maxRounds) finalizeGame(game);
+  }
+  const next = game.players[game.currentIdx]!;
+  next.x01PreTurnRemaining = next.x01Remaining;
+  return true;
+}
+
 function finalizeGame(game: DartsGame): void {
   game.finished = true;
   // 종료 시점에 승자가 아직 없으면 모드별 판정 (X01/cricket 은 이미 세팅됨)
@@ -522,7 +551,8 @@ export function buildRankings(game: DartsGame): DartsRankingEntry[] {
         scoreLabel: t('총점'),
       }));
     case 'cricket':
-      players.sort((a, b) => b.cricketScore - a.cricketScore);
+      // 동점이어도 먼저 다 닫은 사람이 승자라 승자를 맨 앞에 고정
+      players.sort((a, b) => winnerFirst(a, b) || b.cricketScore - a.cricketScore);
       return players.map((p, i) => ({
         peerId: p.peerId,
         nickname: p.nickname,

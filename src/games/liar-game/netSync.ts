@@ -3,7 +3,7 @@
  *
  * 클라 → 호스트:  lg:hello / lg:hint / lg:vote / lg:guess
  * 호스트 → 클라:  lg:sync(전체 공개 상태) / lg:role(per-peer 비밀) /
- *                lg:reveal(라운드 결과 투표내역) / lg:rejected(힌트 거절, target) / lg:end
+ *                lg:rejected(힌트 거절, target) / lg:end
  *
  * 호스트는 상태가 바뀔 때마다 lg:sync 로 전체 공개 상태를 broadcast 한다.
  * 비밀(역할/제시어)은 sync 에 안 담고 라운드 시작 시 lg:role 로 각 peer 에 개별 전송.
@@ -20,7 +20,6 @@ const T_ROLE = 'lg:role';
 const T_HINT = 'lg:hint';
 const T_VOTE = 'lg:vote';
 const T_GUESS = 'lg:guess';
-const T_REVEAL = 'lg:reveal';
 const T_REJECTED = 'lg:rejected';
 const T_END = 'lg:end';
 
@@ -103,17 +102,6 @@ export function decodeGuess(msg: GameMessage): { from: string; word: string } | 
   const p = msg.payload as { from?: unknown; word?: unknown } | null;
   if (!p || typeof p.from !== 'string' || typeof p.word !== 'string') return null;
   return { from: p.from, word: p.word };
-}
-
-// --- reveal (호스트 → 전체: 결과 공개용 투표 내역) ---
-export function encodeReveal(votes: Record<string, string>): GameMessage {
-  return { type: T_REVEAL, payload: { votes } };
-}
-export function decodeReveal(msg: GameMessage): { votes: Record<string, string> } | null {
-  if (msg.type !== T_REVEAL) return null;
-  const p = msg.payload as { votes?: unknown } | null;
-  if (!p || typeof p.votes !== 'object' || p.votes === null) return null;
-  return { votes: p.votes as Record<string, string> };
 }
 
 // --- rejected (호스트 → 힌트 송신자: 거절 사유) ---

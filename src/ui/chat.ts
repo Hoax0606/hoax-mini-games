@@ -153,6 +153,9 @@ export function wireChatPanel(parent: HTMLElement, callbacks: ChatCallbacks): ()
   //   입력창이 비어 있을 때의 Backspace 는 어차피 지울 게 없으니 여기서 삼켜버린다.
   //   (isComposing 중이면 한글 조합 중이라 IME 에 맡긴다)
   const onKeyDown = (e: KeyboardEvent): void => {
+    // 게임들이 window 에서 키를 받는다. 안 막으면 채팅에 친 z·c·스페이스가 테트리스 블록을 움직이고
+    // 글자는 사라진다. Esc 만 흘려보내 설정창·보스키는 그대로 되게 한다.
+    if (e.key !== 'Escape') e.stopPropagation();
     if (e.key !== 'Backspace' || e.isComposing) return;
     if (input.value.length === 0) e.preventDefault();
   };

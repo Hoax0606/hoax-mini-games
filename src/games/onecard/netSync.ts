@@ -29,7 +29,7 @@ export interface OneCardPublic {
   drawPileCount: number;
   /** 손패 다 비운 순서(=상위 순위) */
   finished: string[];
-  /** 기권한 사람들 (턴에서 빠짐. 최종 순위는 남은 카드 수로) */
+  /** 기권한 사람들 (턴에서 빠짐. 순위는 끝까지 버틴 사람 아래) */
   outPeers: string[];
   phase: 'playing' | 'ended';
   /** 현재 턴 플레이어가 이미 1장 뽑아서 이제 "패스 가능" 상태인지(뽑은 카드 낼지 패스할지) */
@@ -38,10 +38,10 @@ export interface OneCardPublic {
   pendingDraw: number;
   /** 누적 스택 종류 ('draw2'|'wild4'|null) — 받아치기는 같은 종류만 */
   pendingKind: 'draw2' | 'wild4' | null;
-  /** 턴 제한시간(ms). 각 클라는 currentTurn 바뀔 때 로컬 시계로 카운트다운 */
+  /** 턴 제한시간(ms) */
   turnMs: number;
-  /** 도중 합류자에게 보낼 때만 담는 이번 차례 남은 시간(ms) */
-  turnRemainMs?: number;
+  /** 이번 차례 남은 시간(ms). 각 클라는 받을 때마다 로컬 시계로 카운트다운 */
+  turnRemainMs: number;
   /** 최근 행동 안내 문구 (UI 토스트) */
   lastAction: Phrase;
 }
@@ -80,6 +80,7 @@ export function decodeSync(msg: GameMessage): OneCardPublic | null {
     pendingDraw: typeof p.pendingDraw === 'number' ? p.pendingDraw : 0,
     pendingKind: p.pendingKind === 'draw2' || p.pendingKind === 'wild4' ? p.pendingKind : null,
     turnMs: typeof p.turnMs === 'number' ? p.turnMs : 20000,
+    turnRemainMs: typeof p.turnRemainMs === 'number' ? p.turnRemainMs : 20000,
   };
 }
 

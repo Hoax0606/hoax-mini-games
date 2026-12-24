@@ -17,10 +17,10 @@
  *   진행/그리기 HUD 도 캔버스가 아니라 HTML(상단 바)로 옮겨 그림을 가리지 않게 했다.
  */
 
-import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import { icon } from '../../ui/icons';
+import { escapeHtml } from '../../ui/escape';
 import { t } from '../../core/i18n';
 import {
   createInitialGame, decideTotalTurns, assignmentFor, bookForSeat,
@@ -52,6 +52,8 @@ const RESYNC_MS = 2500;
 const SYNC_INTERVAL_MS = 2500;
 /** 타이머 경고(핑크) 임계 */
 const TIMER_WARN_MS = 10000;
+/** 승패 없는 게임이라 결과는 늘 같다 */
+const STORY_RESULT: GameResult = { winner: null, summary: { gameId: 'story-draw' } };
 
 class StoryDrawGameModule implements GameModule {
   private ctx!: GameContext;
@@ -166,7 +168,7 @@ class StoryDrawGameModule implements GameModule {
       this.game = createInitialGame(players, totalTurns, durationMs);
       this.mySeat = this.game.seats.findIndex((s) => s.peerId === this.myPeerId);
       this.inited = true;
-      this.startTurnAsHost(randomStartIndex(this.game.seats.length)); // 선은 무작위
+      this.startTurnAsHost(0); // 전원이 동시에 그려서 '선' 이 없다. 0 이 아니면 제시어가 안 뜨고 컷이 비어버린다
     } else {
       this.ctx.sendToPeer(encodeHello(this.myPeerId));
       this.lastHelloAt = performance.now();
@@ -182,12 +184,15 @@ class StoryDrawGameModule implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost && this.game) {
-        this.ctx.sendToPeer(encodeSync({ ...this.game, turnStartedAt: this.turnStartedAtHost }), { target: hello.peerId });
-        for (const [book, cut] of this.hostPending) this.sendCutToSpectators(book, cut);
+        // encodeSync 가 지금 시각과의 차이를 재므로, 멈춰 있던 시간만큼 당겨서 넘긴다
+        const pausedMs = performance.now() - this.clock();
+        this.ctx.sendToPeer(encodeSync({ ...this.game, turnStartedAt: this.turnStartedAtHost + pausedMs }), { target: hello.peerId });
+        for (const [book, cut] of this.hostPending) this.sendCutToSpectators(book, cut, hello.peerId);
         // reveal 중 합류자에겐 슬라이드쇼 데이터도
         if (this.game.phase === 'reveal') {
           this.ctx.sendToPeer(encodeReveal(this.game.books), { target: hello.peerId });
         }
+        if (this.endScheduled) this.ctx.sendToPeer(encodeEnd(STORY_RESULT), { target: hello.peerId });
       }
       return;
     }
@@ -259,6 +264,18 @@ class StoryDrawGameModule implements GameModule {
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
     this.renderer?.destroy();
     sound.stopBgm();
+  }
+
+  /** 끊긴 사이 '완성' 이 사라졌으면 전원이 제한시간 끝까지 기다린다 → 상태 요청과 함께 다시 낸다 */
+  onReconnected(): void {
+    this.ctx.sendToPeer(encodeHello(this.myPeerId));
+    if (this.submitted && this.game?.phase === 'drawing') this.sendDone();
+  }
+
+  /** 타이머 기준 시각. 멈춰 있는 동안엔 멈춘 시각에 고정된다 —
+   *  정지 중에 새로 시작한 차례가 재개 보정을 한 번 더 받아 시간이 늘어나지 않게. */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
   }
 
   setPaused(paused: boolean): void {
@@ -387,21 +404,21 @@ class StoryDrawGameModule implements GameModule {
 
   private startTurnAsHost(turn: number): void {
     if (!this.game) return;
-    const now = performance.now();
+    const now = this.clock();
     this.game.turn = turn;
     this.game.phase = 'drawing';
     this.game.turnStartedAt = now;
     this.turnStartedAtHost = now;
     this.hostSubmitted.clear();
     this.hostPending.clear();
+    // 나간 사람은 매 턴 제출한 걸로 친다 — 안 그러면 남은 컷마다 제한시간을 꽉 채워 기다린다
+    this.game.seats.forEach((s, seat) => { if (this.leftPeers.has(s.peerId)) this.hostSubmitted.add(seat); });
 
-    const n = this.game.seats.length;
     const assignments = this.game.seats.map((_s, seat) => {
       const a = assignmentFor(this.game!, seat);
       return { seat, bookIndex: a.bookIndex, prompt: a.prompt, ghost: a.ghost };
     });
     this.ctx.sendToPeer(encodeTurn({ turn, durationMs: this.game.durationMs, turnStartedAt: now, assignments }));
-    void n;
     // 호스트 본인 셋업
     this.applyTurnPayload(turn, this.game.durationMs, now, assignments);
   }
@@ -424,13 +441,13 @@ class StoryDrawGameModule implements GameModule {
   }
 
   /** 그리는 중인 컷을 관전자에게만 보여준다 — 플레이어끼리는 감상 시간까지 비밀이다 */
-  private sendCutToSpectators(bookIndex: number, cut: StoryCut): void {
+  private sendCutToSpectators(bookIndex: number, cut: StoryCut, only?: string): void {
     const msg = encodeProgress({
       peerId: cut.drawerPeerId, nickname: cut.drawerNickname,
       bookIndex, turn: this.game!.turn, strokes: cut.strokes,
     });
     for (const p of this.ctx.players) {
-      if (p.role === 'spectator') this.ctx.sendToPeer(msg, { target: p.peerId });
+      if (p.role === 'spectator' && (!only || p.peerId === only)) this.ctx.sendToPeer(msg, { target: p.peerId });
     }
   }
 
@@ -463,14 +480,18 @@ class StoryDrawGameModule implements GameModule {
 
   /** 플레이어 이탈 — 호스트 처리.
    *  나간 좌석은 "제출됨"으로 간주해 그 사람 그림을 기다리지 않는다(최대 durationMs 대기 방지).
-   *  활성 1명 이하면 즉시 감상(reveal)으로. 나간 좌석 제외 전원 제출됐으면 이번 턴 즉시 마감. */
+   *  활성 1명 이하면 지금까지 그린 것만 모아 즉시 감상(reveal)으로. 나간 좌석 제외 전원 제출됐으면 이번 턴 즉시 마감. */
   onPeerLeft(peerId: string): void {
     if (!this.isHost || !this.game || this.game.phase !== 'drawing') return;
     this.leftPeers.add(peerId);
     const seat = this.game.seats.findIndex((s) => s.peerId === peerId);
     if (seat >= 0) this.hostSubmitted.add(seat);
     const active = this.game.seats.filter((s) => !this.leftPeers.has(s.peerId)).length;
-    if (active <= 1) { this.revealAsHost(); return; }
+    if (active <= 1) {
+      this.game.totalTurns = this.game.turn + 1; // 이번 턴을 마지막으로 — 그리던 컷까지 책에 담긴다
+      this.finalizeTurnAsHost();
+      return;
+    }
     if (this.hostSubmitted.size >= this.game.seats.length) this.finalizeTurnAsHost();
   }
 
@@ -514,7 +535,7 @@ class StoryDrawGameModule implements GameModule {
     this.liveStroke = null;
     this.isDrawingStroke = false;
     this.submitted = false;
-    this.turnLocalStart = performance.now();
+    this.turnLocalStart = this.clock();
     this.refreshToolbar();
   }
 
@@ -548,7 +569,7 @@ class StoryDrawGameModule implements GameModule {
       this.strokes = [];
       this.liveStroke = null;
       this.submitted = false;
-      this.turnLocalStart = game.turnStartedAt;
+      this.turnLocalStart = game.turnStartedAt - (performance.now() - this.clock());
       this.refreshToolbar();
     } else {
       // 같은 턴 — 유령/제시어만 최신화(내 stroke 는 보존)
@@ -735,9 +756,8 @@ class StoryDrawGameModule implements GameModule {
   }
 
   private endAsHost(): void {
-    const result: GameResult = { winner: null, summary: { gameId: 'story-draw' } };
-    this.ctx.sendToPeer(encodeEnd(result));
-    this.scheduleEnd(result);
+    this.ctx.sendToPeer(encodeEnd(STORY_RESULT));
+    this.scheduleEnd(STORY_RESULT);
   }
 
   private scheduleEnd(result: GameResult): void {
@@ -860,13 +880,17 @@ class StoryDrawGameModule implements GameModule {
     if (this.isHost) {
       this.hostRecord(this.myPeerId, this.game.turn, this.strokes, true);
     } else {
-      this.ctx.sendToPeer(encodeDone({
-        peerId: this.myPeerId, nickname: this.myNickname(),
-        bookIndex: this.myBookIndex, turn: this.game.turn, strokes: this.strokes,
-      }), { target: this.hostPeerId });
+      this.sendDone();
     }
     sound.play('tetris_clear');
     this.refreshToolbar();
+  }
+
+  private sendDone(): void {
+    this.ctx.sendToPeer(encodeDone({
+      peerId: this.myPeerId, nickname: this.myNickname(),
+      bookIndex: this.myBookIndex, turn: this.game!.turn, strokes: this.strokes,
+    }), { target: this.hostPeerId });
   }
 
   private myNickname(): string {
@@ -1095,13 +1119,6 @@ class StoryDrawGameModule implements GameModule {
 
 function clampToCanvas(x: number, y: number): StrokePoint {
   return { x: Math.max(0, Math.min(760, x)), y: Math.max(0, Math.min(480, y)) };
-}
-
-/** 닉네임/제시어는 외부 입력 → 갤러리/뷰어에 innerHTML 로 넣기 전 이스케이프 (XSS·깨짐 방지). */
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => (
-    c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;'
-  ));
 }
 
 function orderPlayersHostFirst(players: Player[]): Player[] {

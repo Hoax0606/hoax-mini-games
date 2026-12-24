@@ -38,7 +38,6 @@ const COLORS = {
   textMuted: '#8a7a8a',
   accent: '#2a9488',
   accentSoft: '#c5e8e1',
-  lavender: '#9c7aeb',
   timerTrack: '#f0e8ff',
 
   // 프로스티드 카드(반투명)

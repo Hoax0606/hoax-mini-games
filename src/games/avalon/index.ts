@@ -52,8 +52,8 @@ class AvalonModule implements GameModule {
   private myRole: Role | null = null;
   private knowledge: Knowledge | null = null;
   private confirmedDeal = false;
-  /** 내가 마지막으로 투표한 제안 키(`round:leader`). 현재 제안과 같으면 "투표 완료" */
-  private myVoteKey = '';
+  /** 내가 마지막으로 투표한 제안 번호(state.attempt). 현재 제안과 같으면 "투표 완료" */
+  private myVoteAttempt = 0;
   /** 내가 마지막으로 원정 카드를 낸 라운드. 현재 라운드와 같으면 "제출 완료" */
   private myQuestRound = -1;
   private assassinDone = false;
@@ -62,7 +62,7 @@ class AvalonModule implements GameModule {
   private myVoteValue: Vote | null = null;
   private myCardValue: QuestCard | null = null;
   private myPickedTeam: string[] | null = null;
-  private myPickKey = '';
+  private myPickAttempt = 0;
   private myAssassinTarget: string | null = null;
   private lastActionResendAt = 0;
 
@@ -177,7 +177,7 @@ class AvalonModule implements GameModule {
     if (paused) this.pauseStart = performance.now();
     else if (this.pauseStart > 0) {
       const delta = performance.now() - this.pauseStart;
-      this.phaseDeadline += delta;
+      if (this.phaseDeadline > 0) this.phaseDeadline += delta;
       if (this.displayDeadline > 0) this.displayDeadline += delta;
       this.pauseStart = 0;
     }
@@ -185,29 +185,62 @@ class AvalonModule implements GameModule {
 
   onPeerLeft(peerId: string): void {
     if (!this.isHost || this.destroyed || this.ended) return;
-    // 이탈자는 좌석에 남겨두되, 진행이 그 사람을 기다리면 스킵/backstop.
-    switch (this.state.phase) {
+    if (!this.present().includes(peerId)) return; // 관전자
+    const s = this.state;
+    const wasLeader = s.players[s.leaderIdx]?.peerId === peerId;
+    s.gone.push(peerId);
+
+    // 한 진영이 통째로 비면 더 할 게 없다 — 남은 진영 승리
+    const sides = new Set(this.present().map((id) => teamOf(this.roles[id]!)));
+    if (sides.size < 2) {
+      this.finish(this.buildReveal(sides.has('good') ? 'good' : 'evil', 'left', null, this.findRole('merlin')));
+      return;
+    }
+
+    // 좌석은 남겨두고, 진행이 그 사람을 기다리던 자리만 비운다.
+    switch (s.phase) {
       case 'deal':
-        this.readySet.add(peerId); this.maybeStartRound(); break;
+        this.readySet.delete(peerId);
+        s.readyCount = this.readySet.size;
+        if (wasLeader) this.advanceLeader();
+        break;
       case 'team':
-        // 리더가 나갔으면 다음 리더로 넘기고 다시 선발
-        if (this.state.players[this.state.leaderIdx]?.peerId === peerId) {
-          this.advanceLeader(); this.beginTeamPhase();
-        }
+        // 리더가 나갔으면 다음 리더로 넘긴다. 아니어도 뽑을 수 있는 인원이 줄었을 수 있다
+        if (wasLeader) this.advanceLeader();
+        if (wasLeader || s.teamSize > this.present().length) { this.beginTeamPhase(); return; }
         break;
       case 'vote':
-        if (!this.state.votes) { this.hostVotes[peerId] = 'reject'; this.maybeResolveVote(); }
+        if (!s.votes) delete this.hostVotes[peerId];
+        this.dropFromTeam(peerId);
+        // 원정대가 통째로 사라졌으면 다시 뽑는다
+        if (s.proposedTeam.length === 0) {
+          if (wasLeader) this.advanceLeader();
+          this.beginTeamPhase();
+          return;
+        }
         break;
       case 'quest':
-        if (this.state.proposedTeam.includes(peerId) && !(peerId in this.questCards)) {
-          this.questCards[peerId] = 'success'; // backstop (선 기본)
-          this.state.submitCount = Object.keys(this.questCards).length;
-          this.sync(); this.maybeResolveQuest();
+        // 이미 낸 카드는 살려둔다. 안 냈으면 그 사람 몫 없이 판정한다
+        if (!(peerId in this.questCards)) this.dropFromTeam(peerId);
+        if (s.proposedTeam.length === 0) {
+          this.advanceLeader();
+          this.beginTeamPhase();
+          return;
         }
         break;
       case 'assassin':
-        if (this.roles[peerId] === 'assassin') this.resolveAssassin(); break;
+        if (this.roles[peerId] === 'assassin') { this.resolveAssassin(); return; }
+        break;
     }
+    this.sync();
+    this.render();
+    this.maybeStartRound();
+    this.maybeResolveVote();
+    this.maybeResolveQuest();
+  }
+
+  private dropFromTeam(peerId: string): void {
+    this.state.proposedTeam = this.state.proposedTeam.filter((id) => id !== peerId);
   }
 
   // ============================================
@@ -234,20 +267,19 @@ class AvalonModule implements GameModule {
     // ※ 5명 실플레이에서 한 명의 "확인"이 유실돼 deal 에서 영구 대기하던 버그 방지.
     if (!this.isHost && !this.isSpectator && this.state && now - this.lastActionResendAt > 2500) {
       const s = this.state;
-      const attemptKey = `${s.roundIdx}:${s.leaderIdx}`;
       const amLeader = s.players[s.leaderIdx]?.peerId === this.myPeerId;
       let resent = true;
       if (s.phase === 'deal' && this.confirmedDeal) {
         this.ctx.sendToPeer(encodeReady(this.myPeerId));
-      } else if (s.phase === 'team' && amLeader && this.myPickKey === attemptKey && this.myPickedTeam) {
+      } else if (s.phase === 'team' && amLeader && this.myPickAttempt === s.attempt && this.myPickedTeam) {
         this.ctx.sendToPeer(encodePickTeam(this.myPeerId, this.myPickedTeam));
-      } else if (s.phase === 'vote' && !s.votes && this.myVoteKey === attemptKey && this.myVoteValue) {
-        this.ctx.sendToPeer(encodeVote(this.myPeerId, this.myVoteValue));
+      } else if (s.phase === 'vote' && !s.votes && this.myVoteAttempt === s.attempt && this.myVoteValue) {
+        this.toHost(encodeVote(this.myPeerId, this.myVoteValue));
       } else if (s.phase === 'quest' && this.myQuestRound === s.roundIdx
                  && s.proposedTeam.includes(this.myPeerId) && this.myCardValue) {
-        this.ctx.sendToPeer(encodeQuestCard(this.myPeerId, this.myCardValue));
+        this.toHost(encodeQuestCard(this.myPeerId, this.myCardValue));
       } else if (s.phase === 'assassin' && this.myRole === 'assassin' && this.assassinDone && this.myAssassinTarget) {
-        this.ctx.sendToPeer(encodeAssassin(this.myPeerId, this.myAssassinTarget));
+        this.toHost(encodeAssassin(this.myPeerId, this.myAssassinTarget));
       } else {
         resent = false;
       }
@@ -258,7 +290,7 @@ class AvalonModule implements GameModule {
     if (this.state) {
       const s = this.state;
       const revealed = s.phase === 'vote' && s.votes != null;
-      const phaseKey = `${s.phase}:${s.roundIdx}:${s.leaderIdx}:${revealed}`;
+      const phaseKey = `${s.phase}:${s.attempt}:${revealed}`;
       if (phaseKey !== this.lastPhaseKey) {
         this.lastPhaseKey = phaseKey;
         const dur = revealed ? 0
@@ -266,7 +298,7 @@ class AvalonModule implements GameModule {
           : s.phase === 'vote' ? VOTE_MS
           : s.phase === 'quest' ? QUEST_MS
           : s.phase === 'assassin' ? ASSASSIN_MS : 0;
-        this.displayDeadline = dur > 0 ? now + (s.remainMs ?? dur) : 0;
+        this.displayDeadline = dur > 0 ? this.clock() + (s.remainMs ?? dur) : 0;
       }
       const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
       const remainMs = this.displayDeadline > 0 ? Math.max(0, this.displayDeadline - renderNow) : 0;
@@ -289,7 +321,6 @@ class AvalonModule implements GameModule {
   // ============================================
   private render(remainMs = 0): void {
     if (!this.state) return;
-    const attemptKey = `${this.state.roundIdx}:${this.state.leaderIdx}`;
     const rs: AvRenderState = {
       state: this.state,
       myPeerId: this.myPeerId,
@@ -299,7 +330,7 @@ class AvalonModule implements GameModule {
       knowledge: this.knowledge,
       remainMs,
       confirmedDeal: this.confirmedDeal,
-      votedThisRound: this.myVoteKey === attemptKey,
+      votedThisRound: this.myVoteAttempt === this.state.attempt,
       submitted: this.myQuestRound === this.state.roundIdx,
       assassinDone: this.assassinDone,
     };
@@ -323,18 +354,17 @@ class AvalonModule implements GameModule {
 
   private doPickTeam(team: string[]): void {
     this.myPickedTeam = [...team];
-    this.myPickKey = `${this.state.roundIdx}:${this.state.leaderIdx}`;
+    this.myPickAttempt = this.state.attempt;
     if (this.isHost) this.handlePickTeam(this.myPeerId, team);
     else this.ctx.sendToPeer(encodePickTeam(this.myPeerId, team));
   }
 
   private doVote(vote: Vote): void {
-    const attemptKey = `${this.state.roundIdx}:${this.state.leaderIdx}`;
-    if (this.myVoteKey === attemptKey) return;
-    this.myVoteKey = attemptKey;
+    if (this.myVoteAttempt === this.state.attempt) return;
+    this.myVoteAttempt = this.state.attempt;
     this.myVoteValue = vote;
     if (this.isHost) this.handleVote(this.myPeerId, vote);
-    else this.ctx.sendToPeer(encodeVote(this.myPeerId, vote));
+    else this.toHost(encodeVote(this.myPeerId, vote));
     this.render();
   }
 
@@ -343,7 +373,7 @@ class AvalonModule implements GameModule {
     this.myQuestRound = this.state.roundIdx;
     this.myCardValue = card;
     if (this.isHost) this.handleQuestCard(this.myPeerId, card);
-    else this.ctx.sendToPeer(encodeQuestCard(this.myPeerId, card));
+    else this.toHost(encodeQuestCard(this.myPeerId, card));
     this.render();
   }
 
@@ -352,7 +382,7 @@ class AvalonModule implements GameModule {
     this.assassinDone = true;
     this.myAssassinTarget = target;
     if (this.isHost) this.handleAssassin(this.myPeerId, target);
-    else this.ctx.sendToPeer(encodeAssassin(this.myPeerId, target));
+    else this.toHost(encodeAssassin(this.myPeerId, target));
     this.render();
   }
 
@@ -372,7 +402,7 @@ class AvalonModule implements GameModule {
     const firstLeader = Math.floor(Math.random() * n);
 
     this.state = {
-      phase: 'deal', players,
+      phase: 'deal', players, gone: [], attempt: 0,
       leaderIdx: firstLeader,
       roundIdx: 0,
       teamSize: teamSizeFor(n, 0),
@@ -385,7 +415,6 @@ class AvalonModule implements GameModule {
       questFailCounts: Array(QUEST_COUNT).fill(null),
       readyCount: 0,
       submitCount: 0,
-      chatLog: [],
       reveal: null,
     };
 
@@ -408,7 +437,7 @@ class AvalonModule implements GameModule {
     })));
 
     this.state.readyCount = this.readySet.size;
-    this.phaseDeadline = performance.now() + DEAL_TIMEOUT_MS;
+    this.phaseDeadline = this.clock() + DEAL_TIMEOUT_MS;
     this.sync();
     this.render();
     sound.play('pop');
@@ -416,7 +445,7 @@ class AvalonModule implements GameModule {
   }
 
   private handleReady(from: string): void {
-    if (this.state.phase !== 'deal') return;
+    if (this.state.phase !== 'deal' || this.readySet.has(from)) return;
     this.readySet.add(from);
     this.state.readyCount = this.readySet.size;
     this.sync();
@@ -425,7 +454,7 @@ class AvalonModule implements GameModule {
 
   private maybeStartRound(): void {
     if (this.state.phase !== 'deal') return;
-    if (this.state.players.every((p) => this.readySet.has(p.peerId))) this.startRound(0);
+    if (this.present().every((id) => this.readySet.has(id))) this.startRound(0);
   }
 
   // ============================================
@@ -434,7 +463,6 @@ class AvalonModule implements GameModule {
   private startRound(roundIdx: number): void {
     const n = this.state.players.length;
     this.state.roundIdx = roundIdx;
-    this.state.teamSize = teamSizeFor(n, roundIdx);
     this.state.failsRequired = failsRequiredFor(n, roundIdx);
     this.state.rejectCount = 0;
     this.beginTeamPhase();
@@ -442,10 +470,15 @@ class AvalonModule implements GameModule {
 
   private beginTeamPhase(): void {
     this.state.phase = 'team';
+    this.state.attempt += 1;
+    // 많이 나가서 정원을 못 채우면 남은 인원이 전부 간다
+    this.state.teamSize = Math.min(
+      teamSizeFor(this.state.players.length, this.state.roundIdx), this.present().length,
+    );
     this.state.proposedTeam = [];
     this.state.votes = null;
     this.state.lastVoteResult = null;
-    this.phaseDeadline = performance.now() + this.teamMs;
+    this.phaseDeadline = this.clock() + this.teamMs;
     this.sync();
     this.render();
     this.scheduleDummies();
@@ -457,7 +490,7 @@ class AvalonModule implements GameModule {
     // 유효성: 인원 수 일치 · 중복 없음 · 전부 실제 플레이어
     const uniq = [...new Set(team)];
     if (uniq.length !== this.state.teamSize) return;
-    if (!uniq.every((pid) => this.state.players.some((p) => p.peerId === pid))) return;
+    if (!uniq.every((pid) => this.present().includes(pid))) return;
     this.state.proposedTeam = uniq;
     this.startVotePhase();
   }
@@ -465,7 +498,7 @@ class AvalonModule implements GameModule {
   /** 리더가 시간 안에 안 뽑으면 앞에서부터 teamSize 명 자동 선발 */
   private autoPickTeam(): void {
     if (this.state.phase !== 'team') return;
-    this.state.proposedTeam = this.state.players.slice(0, this.state.teamSize).map((p) => p.peerId);
+    this.state.proposedTeam = this.present().slice(0, this.state.teamSize);
     this.startVotePhase();
   }
 
@@ -473,7 +506,7 @@ class AvalonModule implements GameModule {
     this.state.phase = 'vote';
     this.state.votes = null;
     this.hostVotes = {};
-    this.phaseDeadline = performance.now() + VOTE_MS;
+    this.phaseDeadline = this.clock() + VOTE_MS;
     this.sync();
     this.render();
     this.scheduleDummies();
@@ -481,7 +514,7 @@ class AvalonModule implements GameModule {
 
   private handleVote(from: string, vote: Vote): void {
     if (this.state.phase !== 'vote' || this.state.votes) return; // 집계 공개 후엔 무시
-    if (!this.state.players.some((p) => p.peerId === from)) return;
+    if (!this.present().includes(from)) return;
     if (from in this.hostVotes) return;
     this.hostVotes[from] = vote;
     this.maybeResolveVote();
@@ -489,18 +522,18 @@ class AvalonModule implements GameModule {
 
   private maybeResolveVote(): void {
     if (this.state.phase !== 'vote' || this.state.votes) return;
-    if (this.state.players.every((p) => p.peerId in this.hostVotes)) this.resolveVote();
+    if (this.present().every((id) => id in this.hostVotes)) this.resolveVote();
   }
 
   /** 투표 집계 → 결과를 공개하고 잠깐(VOTE_REVEAL_MS) 보여준 뒤 applyVoteResult */
   private resolveVote(): void {
     if (this.state.phase !== 'vote' || this.ended) return;
     // 미투표자는 반대로 처리 (backstop)
-    for (const p of this.state.players) if (!(p.peerId in this.hostVotes)) this.hostVotes[p.peerId] = 'reject';
+    for (const id of this.present()) if (!(id in this.hostVotes)) this.hostVotes[id] = 'reject';
     const result = tallyVote(this.hostVotes);
     this.state.votes = { ...this.hostVotes };
     this.state.lastVoteResult = result;
-    this.phaseDeadline = performance.now() + VOTE_REVEAL_MS;
+    this.phaseDeadline = this.clock() + VOTE_REVEAL_MS;
     this.sync();
     this.render();
     sound.play(result === 'approve' ? 'pop' : 'button_click');
@@ -526,7 +559,10 @@ class AvalonModule implements GameModule {
   }
 
   private advanceLeader(): void {
-    this.state.leaderIdx = (this.state.leaderIdx + 1) % this.state.players.length;
+    // 나간 사람에겐 리더가 안 돌아간다
+    do {
+      this.state.leaderIdx = (this.state.leaderIdx + 1) % this.state.players.length;
+    } while (this.state.gone.includes(this.state.players[this.state.leaderIdx]!.peerId));
   }
 
   // ============================================
@@ -536,7 +572,7 @@ class AvalonModule implements GameModule {
     this.state.phase = 'quest';
     this.questCards = {};
     this.state.submitCount = 0;
-    this.phaseDeadline = performance.now() + QUEST_MS;
+    this.phaseDeadline = this.clock() + QUEST_MS;
     this.sync();
     this.render();
     this.scheduleDummies();
@@ -587,7 +623,9 @@ class AvalonModule implements GameModule {
   private startAssassinPhase(): void {
     this.state.phase = 'assassin';
     this.hostAssassinTarget = null;
-    this.phaseDeadline = performance.now() + ASSASSIN_MS;
+    // 암살자가 이미 나갔으면 지목할 사람이 없다
+    if (this.state.gone.includes(this.findRole('assassin') ?? '')) { this.resolveAssassin(); return; }
+    this.phaseDeadline = this.clock() + ASSASSIN_MS;
     this.sync();
     this.render();
     this.scheduleDummies();
@@ -718,8 +756,12 @@ class AvalonModule implements GameModule {
   // 헬퍼
   // ============================================
   private sendStateTo(peerId: string): void {
-    this.ctx.sendToPeer(encodeSync({ ...this.state, remainMs: Math.max(0, this.phaseDeadline - performance.now()) }), { target: peerId });
+    this.ctx.sendToPeer(encodeSync({ ...this.state, remainMs: Math.max(0, this.phaseDeadline - this.clock()) }), { target: peerId });
     if (this.roles[peerId]) this.ctx.sendToPeer(encodeRole(this.roles[peerId]!), { target: peerId });
+    if (this.state.reveal) {
+      const spectator = !this.roles[peerId];
+      this.ctx.sendToPeer(encodeEnd(this.resultFor(this.state.reveal, peerId, spectator)), { target: peerId });
+    }
     if (this.knowledgeMap[peerId]) this.ctx.sendToPeer(encodeInfo(this.knowledgeMap[peerId]!), { target: peerId });
   }
 
@@ -727,8 +769,19 @@ class AvalonModule implements GameModule {
     return Object.keys(this.roles).find((pid) => this.roles[pid] === role) ?? null;
   }
 
-  private myNick(): string {
-    return this.ctx.players.find((p) => p.peerId === this.myPeerId)?.nickname ?? this.ctx.myNickname ?? t('나');
+  /** 아직 남아 있는 사람들 */
+  private present(): string[] {
+    return this.state.players.map((p) => p.peerId).filter((id) => !this.state.gone.includes(id));
+  }
+
+  /** 호스트에게만 보낸다. 대상 없이 보내면 호스트가 다른 게스트에게도 중계해서 비밀이 새어 나간다 */
+  private toHost(msg: GameMessage): void {
+    this.ctx.sendToPeer(msg, { target: this.ctx.players.find((p) => p.isHost)?.peerId });
+  }
+
+  /** 제한 시간용 시계 — 정지 중엔 멈춘 시각. 그 사이 새로 건 타이머가 재개할 때 두 번 밀리지 않게 */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
   }
 }
 
@@ -743,10 +796,10 @@ function orderPlayersHostFirst(players: Player[]): Player[] {
 
 function emptyState(): PublicState {
   return {
-    phase: 'deal', players: [], leaderIdx: 0, roundIdx: 0, teamSize: 0, failsRequired: 1,
+    phase: 'deal', players: [], gone: [], attempt: 0, leaderIdx: 0, roundIdx: 0, teamSize: 0, failsRequired: 1,
     rejectCount: 0, proposedTeam: [], votes: null, lastVoteResult: null,
     questResults: Array(QUEST_COUNT).fill(null), questFailCounts: Array(QUEST_COUNT).fill(null),
-    readyCount: 0, submitCount: 0, chatLog: [], reveal: null,
+    readyCount: 0, submitCount: 0, reveal: null,
   };
 }
 

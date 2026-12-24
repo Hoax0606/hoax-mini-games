@@ -11,7 +11,7 @@
  *
  * 메시지 흐름:
  *   - 호스트: 게임 시작 직후 ag:seed broadcast. 이후 5초마다 재송신(늦게 들어온 관전자용).
- *   - 전원: 2Hz 로 ag:score broadcast (관전자 제외).
+ *   - 전원: 1초마다 ag:score 를 호스트와 관전자에게만 송신. 끝나면 전체에 한 번.
  *   - 2분 타이머 종료 시점에 호스트가 자기 + 수신한 게스트 점수로 rankings 계산 → 각자에게 ag:end.
  *   - 관전자는 ag:seed 없이도 랭킹 패널은 정상 표시됨 (점수만 받으면 됨).
  */
@@ -56,7 +56,7 @@ const GAME_DURATION_MS = 120_000;
 
 /** 호스트가 seed 를 재송신하는 주기 (ms) — 늦게 들어온 관전자가 보드를 볼 수 있도록 */
 const SEED_REBROADCAST_MS = 5_000;
-/** 관전자에게 점수를 보내는 간격 */
+/** 호스트·관전자에게 점수를 보내는 간격 */
 const LIVE_SCORE_MS = 1000;
 
 /** 타이머 만료 후 호스트가 게스트들 최종 점수 받기까지 기다리는 grace period (ms) */
@@ -103,7 +103,7 @@ class AppleGame implements GameModule {
   private isSpectator = false;
 
   private myScore = 0;
-  /** 관전자에게 점수를 마지막으로 보낸 시각 */
+  /** 호스트·관전자에게 점수를 마지막으로 보낸 시각 */
   private lastLiveAt = 0;
 
   /** 나 제외한 플레이어들의 최신 점수 — 랭킹 패널 & 호스트 finishGame 용 */
@@ -193,7 +193,7 @@ class AppleGame implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost && this.boardReady) {
-        this.ctx.sendToPeer(encodeSeed(this.seed, performance.now() - this.startedAt), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSeed(this.seed, this.clock() - this.startedAt), { target: hello.peerId });
       }
       return;
     }
@@ -208,8 +208,9 @@ class AppleGame implements GameModule {
           this.board = createBoard(seed.seed);
         }
         this.boardReady = true;
-        this.startedAt = performance.now() - seed.elapsedMs;
       }
+      // 시계는 받을 때마다 맞춘다 — 끊긴 사이의 일시정지를 놓치면 나만 먼저 끝난다
+      if (!this.isHost) this.startedAt = this.clock() - seed.elapsedMs;
       return;
     }
 
@@ -263,6 +264,11 @@ class AppleGame implements GameModule {
     this.otherScores.delete(peerId);
   }
 
+  /** 정지 중엔 멈춘 시각에 얼어 있는 현재 시각 (모달 뒤에서 타이머가 흐르지 않게) */
+  private clock(): number {
+    return this.paused ? this.pauseStart : performance.now();
+  }
+
   /** 일시정지 토글. paused 동안 흐른 만큼 startedAt 을 더해 타이머가 멈춘 것처럼. */
   setPaused(paused: boolean): void {
     if (paused === this.paused) return;
@@ -288,9 +294,7 @@ class AppleGame implements GameModule {
     if (this.destroyed) return;
 
     const now = performance.now();
-    // 정지 중엔 타이머 계산 시각을 pauseStart 로 얼려 카운트다운이 안 흐르게(모달 뒤 타이머 진행 방지)
-    const clock = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
-    const elapsed = clock - this.startedAt;
+    const elapsed = this.clock() - this.startedAt;
     const remainingMs = Math.max(0, GAME_DURATION_MS - elapsed);
 
     if (!this.gameFinished) {
@@ -300,11 +304,12 @@ class AppleGame implements GameModule {
         this.lastSeedBroadcast = now;
       }
 
-      // 관전자에게만 1초마다 점수를 보낸다 — 플레이어끼리는 끝날 때까지 비밀이다.
+      // 호스트와 관전자에게만 1초마다 점수를 보낸다 — 플레이어끼리는 끝날 때까지 비밀이다.
+      // 호스트 화면엔 안 그려진다. 끝나는 순간 끊겨 있던 사람이 0점 처리되는 걸 막는 용도다.
       if (!this.isSpectator && now - this.lastLiveAt >= LIVE_SCORE_MS) {
         this.lastLiveAt = now;
         for (const p of this.ctx.players) {
-          if (p.role === 'spectator') this.ctx.sendToPeer(encodeScore(this.myPeerId, this.myScore), { target: p.peerId });
+          if (p.role === 'spectator' || (p.isHost && !this.isHost)) this.ctx.sendToPeer(encodeScore(this.myPeerId, this.myScore), { target: p.peerId });
         }
       }
 

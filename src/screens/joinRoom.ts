@@ -5,6 +5,8 @@ import { GuestSession, type PeerConnectError } from '../core/peer';
 import type { NetworkMessage } from '../games/types';
 import { createWaitingRoomAsGuestScreen } from './waitingRoom';
 import { createGameScreenAsGuestScreen } from './gameScreen';
+import { createMenuScreen } from './menu';
+import { clearChatHistory } from '../ui/chat';
 import { icon } from '../ui/icons';
 import { t } from '../core/i18n';
 
@@ -198,6 +200,11 @@ export function createJoinRoomScreen(
 
           switch (response.reason) {
             case 'wrong_password':
+              // 초대 링크 화면엔 입력칸도 버튼도 없다 → 비밀번호 화면으로 바꾼다
+              if (mode === 'auto') {
+                router.replace(() => createJoinRoomScreen('', { initialCode: roomCode, requirePassword: true }));
+                break;
+              }
               needsPassword = true;
               passwordGroup.style.display = 'block';
               setTimeout(() => passwordInput.focus(), 50);
@@ -226,6 +233,7 @@ export function createJoinRoomScreen(
           // 호스트 쪽에서 내 role='spectator' 로 이미 마킹해서 roomState를 내려줬으므로
           // gameScreen 에서 isSpectator 를 자동으로 인식한다.
           pendingGuest = null;
+          clearChatHistory(); // 앞서 있던 방의 채팅이 딸려오지 않게
           const rs = response.roomState;
           if (rs.status === 'playing') {
             router.replace(() =>
@@ -247,7 +255,7 @@ export function createJoinRoomScreen(
       passwordInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') tryJoin();
       });
-      el.querySelector('#back-btn')!.addEventListener('click', () => router.back());
+      el.querySelector('#back-btn')!.addEventListener('click', () => router.backOr(() => createMenuScreen()));
 
       // 자동 join — URL 공유 입장에서만 발동. 코드가 5자 유효일 때만.
       if (options?.autoJoin && roomCode.length === 5) {

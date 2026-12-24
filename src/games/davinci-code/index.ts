@@ -10,7 +10,6 @@
  */
 
 import { randomStartIndex } from '../_shared/turnOrder';
-import { t } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
@@ -37,6 +36,7 @@ export function createDavinciCode(): GameModule {
   let renderer: DvRenderer | null = null;
   let destroyed = false;
   let paused = false;
+  let pausedAt = 0;
 
   // ---- 호스트 전용 상태 ----
   let players: DvPlayer[] = [];
@@ -55,8 +55,12 @@ export function createDavinciCode(): GameModule {
   let turnLimit = 0;
   let turnStartedAt = 0;
   let turnTimer: number | undefined;
+  /** 제한 시간이 끝나는 시각. 0 이면 재고 있지 않음 — 일시정지 뒤 남은 만큼만 다시 재려고 둔다 */
+  let timerEndsAt = 0;
   /** 탈락한 순서(먼저 탈락 = 앞). 결과 순위는 이걸 뒤집어서 만든다 */
   const bustOrder: { peerId: string; nickname: string }[] = [];
+  /** 끝난 판의 사람별 결과. 끝나는 순간 끊겨 있던 사람이 다시 붙으면 또 보내준다 */
+  const results = new Map<string, GameResult>();
 
   // ---- 게스트 전용 상태 ----
   let helloTimer: number | undefined;
@@ -99,6 +103,7 @@ export function createDavinciCode(): GameModule {
       // 시작 때만은 이름을 안 부른다 — 이때 place 는 조커 임자에게만 생기니까
       // "〇〇 님이 놓는 중" 이라고 하면 누가 조커를 받았는지 알려주는 꼴이 된다.
       news = '타일을 정리하는 중이에요';
+      armTimer();
     } else {
       beginTurn();
     }
@@ -123,22 +128,34 @@ export function createDavinciCode(): GameModule {
     armTimer();
   }
 
-  function armTimer(): void {
+  function armTimer(ms = turnLimit * 1000): void {
     clearTimer();
     if (turnLimit <= 0) return;
-    turnTimer = window.setTimeout(onTimeout, turnLimit * 1000);
+    timerEndsAt = Date.now() + ms;
+    // 멈춘 사이 시작한 턴은 재개할 때(setPaused) 재기 시작한다
+    if (paused) { pausedAt = Date.now(); return; }
+    turnTimer = window.setTimeout(onTimeout, ms);
   }
   function clearTimer(): void {
     if (turnTimer !== undefined) window.clearTimeout(turnTimer);
     turnTimer = undefined;
+    timerEndsAt = 0;
   }
 
-  /** 시간 초과 — 뽑은 게 있으면 공개하고 턴을 넘긴다 */
+  /**
+   * 시간 초과 — 뽑은 게 있으면 공개하고 턴을 넘긴다.
+   * 타일 놓기도 대신 해준다. 확인을 기다리면 자리 비운 사람 하나 때문에 판이 멈춘다.
+   */
   function onTimeout(): void {
     if (destroyed || phase === 'done') return;
-    const cur = current();
-    news = ['{0} 님의 시간이 다 됐어요', cur?.nickname ?? ''];
-    endTurn(true);
+    if (phase !== 'place') {
+      news = ['{0} 님의 시간이 다 됐어요', current()?.nickname ?? ''];
+      endTurn(true);
+    }
+    // 조커는 아무 데나 — 늘 같은 자리면 거기가 조커라고 알려주는 꼴이다
+    const q = placeQueue[0];
+    const len = players.find((p) => p.peerId === q?.peerId)?.tiles.length ?? 0;
+    if (q) onPlace(q.peerId, Math.floor(Math.random() * (len + 1)));
   }
 
   /**
@@ -159,6 +176,8 @@ export function createDavinciCode(): GameModule {
       });
       drawn = null;
       phase = 'place';
+      turnStartedAt = Date.now(); // 놓는 데에도 제한 시간을 준다
+      armTimer();
       // news 는 건들지 않는다 — "〇〇 님이 틀렸어요" 같은 방금 결과가 살아 있어야 한다.
       // "놓는 중" 은 화면 아래 상태줄이 따로 보여준다.
       broadcast();
@@ -217,7 +236,9 @@ export function createDavinciCode(): GameModule {
 
     for (const p of ctx!.players) {
       if (p.peerId === me()) continue;
-      ctx!.sendToPeer(encodeEnd(resultFor(p.peerId)), { target: p.peerId });
+      const result = resultFor(p.peerId);
+      results.set(p.peerId, result);
+      ctx!.sendToPeer(encodeEnd(result), { target: p.peerId });
     }
 
     window.setTimeout(() => {
@@ -240,6 +261,7 @@ export function createDavinciCode(): GameModule {
     placeQueue.shift();
 
     if (placeQueue.length > 0) {
+      armTimer();
       news = turnStartedAt === 0
         ? '타일을 정리하는 중이에요'
         : ['{0} 님이 타일을 놓는 중이에요', placerName()];
@@ -374,7 +396,8 @@ export function createDavinciCode(): GameModule {
         },
         onPlace: (index) => {
           if (ctx!.role === 'host') onPlace(me(), index);
-          else ctx!.sendToPeer(encodePlace(me(), index));
+          // 호스트에게만 — 시작 때 이 메시지가 남에게 가면 누가 조커를 받았는지 샌다
+          else ctx!.sendToPeer(encodePlace(me(), index), { target: ctx!.players.find((p) => p.isHost)?.peerId });
         },
         onGuess: (targetPeerId, tileIndex, num) => {
           if (ctx!.role === 'host') onGuess(me(), targetPeerId, tileIndex, num);
@@ -410,6 +433,8 @@ export function createDavinciCode(): GameModule {
         const hello = decodeHello(msg);
         if (hello) {
           ctx.sendToPeer(encodeSync(syncFor(hello.peerId)), { target: hello.peerId });
+          const result = results.get(hello.peerId);
+          if (result) ctx.sendToPeer(encodeEnd(result), { target: hello.peerId });
           return;
         }
         const draw = decodeDraw(msg);
@@ -441,26 +466,36 @@ export function createDavinciCode(): GameModule {
       players.splice(i, 1);
       placeQueue = placeQueue.filter((q) => q.peerId !== peerId);
 
-      if (players.length <= 1) { finish(players[0] ?? null); return; }
+      // 탈락자는 자리에 남아 있으니 사람 수가 아니라 **살아 있는** 사람 수로 끝을 본다
+      const alive = players.filter((p) => !p.out);
+      if (alive.length <= 1) { finish(alive[0] ?? null); return; }
+      const wasTurn = i === turnIndex;
       if (i < turnIndex) turnIndex -= 1;
-      else if (i === turnIndex) {
+      else if (wasTurn) {
         // 나간 사람 차례였다 — 그 턴은 없던 일로 하고 다음 사람에게
         drawn = null;
-        turnIndex = turnIndex % players.length;
-        const next = nextTurnIndex(players, turnIndex - 1 < 0 ? players.length - 1 : turnIndex - 1);
-        if (next < 0) { finish(null); return; }
-        turnIndex = next;
-        beginTurn();
+        turnIndex = nextTurnIndex(players, i - 1);
       }
+      // 시작 때 조커 자리를 정하는 중이면 남은 임자가 다 놓은 뒤에 첫 턴을 연다
+      const settingUp = turnStartedAt === 0;
+      if (settingUp ? placeQueue.length === 0 : wasTurn) beginTurn();
       broadcast();
     },
 
     setPaused(p: boolean) {
       paused = p;
       // 일시정지 동안 턴 타이머가 흐르면 억울하게 턴을 뺏긴다
+      renderer?.setPaused(p);
       if (ctx?.role !== 'host') return;
-      if (paused) clearTimer();
-      else if (phase !== 'done' && turnLimit > 0) armTimer();
+      if (paused) {
+        pausedAt = Date.now();
+        window.clearTimeout(turnTimer);
+      } else if (timerEndsAt > 0) {
+        // 남은 시간만큼만 다시 잰다. 시작 단계(0)는 "아직 첫 턴 전" 표시라 밀면 안 된다
+        if (turnStartedAt > 0) turnStartedAt += Date.now() - pausedAt;
+        armTimer(Math.max(0, timerEndsAt - pausedAt));
+        broadcast();
+      }
     },
 
     destroy() {

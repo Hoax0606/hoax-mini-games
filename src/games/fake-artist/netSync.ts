@@ -2,11 +2,11 @@
  * 가짜 화가 — 네트워크 프로토콜 (호스트 authoritative)
  *
  * 클라 → 호스트:  fa:hello / fa:stroke / fa:vote / fa:guess
- * 호스트 → 클라:  fa:sync(공개상태) / fa:role(내 역할·제시어, targeted) /
- *                fa:stroke(전원에 획 브로드캐스트) / fa:reveal / fa:end
+ *                (전부 호스트만 target — 안 그러면 호스트가 투표·추측을 전원에게 릴레이한다)
+ * 호스트 → 클라:  fa:sync(공개상태) / fa:role(내 역할·제시어, targeted) / fa:end
  *
  * 비밀(역할/제시어)은 sync 에 안 담고 fa:role 로 각 peer 에게만 전달.
- * 그림(strokes)은 공유라 fa:sync 에 전체 포함(지각 합류 복구) + 매 획마다 fa:stroke 브로드캐스트.
+ * 그림(strokes)은 공유라 fa:sync 에 전체 포함한다 (매 획마다 sync, 지각 합류도 이걸로 복구).
  */
 
 import type { GameMessage, GameResult } from '../types';
@@ -18,7 +18,6 @@ const T_ROLE = 'fa:role';
 const T_STROKE = 'fa:stroke';
 const T_VOTE = 'fa:vote';
 const T_GUESS = 'fa:guess';
-const T_REVEAL = 'fa:reveal';
 const T_END = 'fa:end';
 
 // ── hello (게스트 → 호스트) ──
@@ -67,7 +66,7 @@ export function decodeRole(msg: GameMessage): RolePayload | null {
   };
 }
 
-// ── stroke (드로어 → 호스트, 그리고 호스트 → 전체): 한 획 ──
+// ── stroke (드로어 → 호스트): 한 획 ──
 export function encodeStroke(from: string, stroke: StrokeData): GameMessage {
   return { type: T_STROKE, payload: { from, stroke } };
 }
@@ -109,17 +108,6 @@ export function decodeGuess(msg: GameMessage): { from: string; word: string } | 
   const p = msg.payload as { from?: unknown; word?: unknown } | null;
   if (!p || typeof p.from !== 'string' || typeof p.word !== 'string') return null;
   return { from: p.from, word: p.word };
-}
-
-// ── reveal (호스트 → 전체: 결과 시 개별 투표 내역) ──
-export function encodeReveal(votes: Record<string, string>): GameMessage {
-  return { type: T_REVEAL, payload: { votes } };
-}
-export function decodeReveal(msg: GameMessage): { votes: Record<string, string> } | null {
-  if (msg.type !== T_REVEAL) return null;
-  const p = msg.payload as { votes?: unknown } | null;
-  if (!p || typeof p.votes !== 'object' || p.votes === null) return null;
-  return { votes: p.votes as Record<string, string> };
 }
 
 // ── end (호스트 → 각 peer) ──

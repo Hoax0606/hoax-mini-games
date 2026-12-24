@@ -39,7 +39,7 @@ export function decodeHello(msg: GameMessage): { peerId: string } | null {
 export interface SyncPayload {
   game: FortressGame;
   craters: Crater[];
-  /** 도중 합류자에게 보낼 때만 담는, 이번 차례가 흐른 시간(ms) */
+  /** 이번 차례가 흐른 시간(ms) */
   turnElapsedMs?: number;
 }
 export function encodeSync(p: SyncPayload): GameMessage {

@@ -57,7 +57,6 @@ const PEER_SECURE = ((import.meta.env.VITE_PEER_SECURE as string | undefined)?.t
  *   - TURN: 무가입 무료 TURN(openrelay 등)은 남용으로 다 죽어서 제거했다.
  *     엄격한 NAT(모바일·회사망·대칭형 공유기) 뒤 사용자를 커버하려면 진짜 TURN 이 필요하며,
  *     metered.ca / Cloudflare 무료 키를 발급받아 아래 빌드 환경변수로 주입한다:
- *       VITE_TURN_URL   예) turn:standard.relay.metered.ca:443
  *       VITE_TURN_USER  발급받은 username
  *       VITE_TURN_CRED  발급받은 credential
  *     (GitHub 저장소 Secrets 에 넣고 deploy 워크플로에서 env 로 전달하면 코드 수정 불필요)

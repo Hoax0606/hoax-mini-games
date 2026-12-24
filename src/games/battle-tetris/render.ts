@@ -243,7 +243,7 @@ export class TetrisRenderer {
       const slotY = Math.floor(i / cols) * slotH;
       const opp = opponents[i];
       if (!opp) this.drawSpecEmptySlot(slotX, slotY, slotW, slotH);
-      else this.drawSpecPlayerSlot(opp, slotX, slotY, slotW, slotH, cell, headerH);
+      else this.drawSpecPlayerSlot(opp, slotX, slotY, slotW, cell, headerH);
     }
   }
 
@@ -263,7 +263,7 @@ export class TetrisRenderer {
 
   private drawSpecPlayerSlot(
     opp: OpponentSnapshot,
-    slotX: number, slotY: number, slotW: number, slotH: number,
+    slotX: number, slotY: number, slotW: number,
     cell: number, headerH: number,
   ): void {
     const ctx = this.ctx;

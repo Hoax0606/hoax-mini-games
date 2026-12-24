@@ -12,8 +12,6 @@
  * 50을 넘겨도 공식이 계속 돌아간다. 다 깨도 끝나지 않게 하려는 것.
  */
 
-import { t } from '../../core/i18n';
-
 export type OrderMode = 'none' | 'arrow' | 'strict';
 
 export interface MissionSpec {

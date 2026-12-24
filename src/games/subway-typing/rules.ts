@@ -99,6 +99,9 @@ export function destLabel(region: Region, lineName: string, dir: Direction): str
 // 입력 판정
 // ============================================
 
+/** 가운뎃점(시청·용인대)은 자판에 없어서 안 쳐도 되게 비교에서 뺀다 */
+const bare = (s: string): string => s.replace(/·/g, '');
+
 const CHO_LIST = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 
 /** 글자의 초성. 완성형이면 계산하고, 조합 중인 낱자(ㅂ)면 그 자신 */
@@ -118,7 +121,9 @@ function choseong(ch: string): string {
  * 예전엔 마지막 글자를 통째로 봐줬는데, 그러면 한 글자만 친 상태에서
  * 앞부분이 빈 문자열이라 **무엇을 쳐도 통과해서 오타가 영영 안 잡혔다.**
  */
-export function isOnTrack(typed: string, target: string): boolean {
+export function isOnTrack(rawTyped: string, rawTarget: string): boolean {
+  const typed = bare(rawTyped);
+  const target = bare(rawTarget);
   if (target.startsWith(typed)) return true;
   if (typed.length === 0) return true;
   const head = typed.slice(0, -1);
@@ -128,7 +133,18 @@ export function isOnTrack(typed: string, target: string): boolean {
 }
 
 export function isComplete(typed: string, target: string): boolean {
-  return typed === target;
+  return bare(typed) === bare(target);
+}
+
+/** 친 글자가 역 이름의 몇 번째 글자까지 덮나 (칠하기용) — 가운뎃점은 안 쳤어도 지나간 걸로 센다 */
+export function matchedLength(typed: string, target: string): number {
+  let left = bare(typed).length;
+  let n = 0;
+  while (left > 0 && n < target.length) {
+    if (target[n] !== '·') left--;
+    n++;
+  }
+  return n;
 }
 
 // ============================================

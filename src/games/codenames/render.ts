@@ -148,7 +148,7 @@ export class CodenamesRenderer {
       }${left !== null ? ` <span class="cd-timer${left <= 10 ? ' is-hot' : ''}">${t('{0}초', left)}</span>` : ''}</div>
       <div class="cd-counts">
         <span class="cd-count t-red">${t('빨강 {0}', s.left.red)}</span>
-        <span class="cd-count t-blue">파랑 ${s.left.blue}</span>
+        <span class="cd-count t-blue">${t('파랑 {0}', s.left.blue)}</span>
         ${myRole ? `<span class="cd-me">${escapeHtml(myRole)}</span>` : ''}
       </div>`;
   }
@@ -160,7 +160,7 @@ export class CodenamesRenderer {
       if (c.color) cls.push(`c-${c.color}`);      // 색을 아는 사람에게만 붙는다
       if (c.revealed) cls.push('is-open');
       if (!canGuess || c.revealed) cls.push('is-locked');
-      return `<button class="${cls.join(' ')}" data-idx="${i}">${escapeHtml(c.word)}</button>`;
+      return `<button class="${cls.join(' ')}" data-idx="${i}">${escapeHtml(t(c.word))}</button>`;
     }).join('');
   }
 
@@ -196,7 +196,7 @@ export class CodenamesRenderer {
   private drawHintForm(): void {
     this.actionEl.innerHTML = `
       <form class="cd-form" id="cd-form" autocomplete="off">
-        <input class="cd-input" id="cd-word" type="text" maxlength="12" placeholder="힌트 한 단어" />
+        <input class="cd-input" id="cd-word" type="text" maxlength="12" placeholder="${t('힌트 한 단어')}" />
         <select class="cd-num" id="cd-num">${
           [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option value="${n}">${n}</option>`).join('')}</select>
         <button type="submit" class="cd-btn">${t('힌트 주기')}</button>

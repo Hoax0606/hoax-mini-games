@@ -49,7 +49,7 @@ export function showConfirm(opts: ConfirmOpts): Promise<boolean> {
     const close = (ok: boolean): void => {
       if (settled) return; // ESC + 클릭이 겹쳐도 한 번만
       settled = true;
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true); // 걸 때와 같은 capture 여야 떼어진다
       overlay.classList.add('is-out');
       window.setTimeout(() => overlay.remove(), 160);
       resolve(ok);

@@ -236,6 +236,9 @@ class BattleTetrisGame implements GameModule {
         opp.toppedOut = snap.toppedOut;
         opp.linesCleared = snap.linesCleared;
       }
+      // bt:topped 는 한 번만 온다. 끊긴 사이 죽었으면 그게 사라져 계속 '생존'으로 남는다 →
+      // 주기적으로 오는 스냅샷으로도 탈락을 확정한다 (중복은 markPlayerOut 이 거른다)
+      if (snap.toppedOut) this.markPlayerOut(snap.peerId);
       return;
     }
 

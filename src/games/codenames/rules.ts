@@ -9,7 +9,7 @@
  * 선공 팀이 한 장 더 갖는다(9장). 그래서 먼저 다 찾으면 이긴다.
  */
 
-import { t } from '../../core/i18n';
+import { answerForms } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 import { CATEGORIES } from '../liar-game/words';
 
@@ -36,13 +36,16 @@ export const NEUTRAL_COUNT = 7;
  * 라이어 게임 단어장을 재활용하되 **이 게임에 맞는 분류만** 골랐다.
  * 감정·공룡처럼 길거나 추상적인 건 뺐다 — 격자에 다섯 글자가 들어가면 읽기 힘들고,
  * '뿌듯함' 같은 말은 "이것과 저것을 묶는 한 단어"를 떠올리기가 어렵다.
+ *
+ * ⚠️ 단어장의 `Category.name`(한국어 원문)과 맞춰보는 **열쇠**라 `t()` 로 감싸면 안 된다.
+ *    감쌌더니 일본어로 보는 방장의 판에 카드가 한 장도 안 깔렸다.
  */
 const POOL_CATEGORIES = new Set([
-  t('과일'), t('채소'), t('음료'), t('한식'), t('분식'), t('면요리'), t('빵'), t('디저트'),
-  t('반려동물'), t('야생동물'), t('바다생물'), t('새'), t('곤충'),
-  t('직업'), t('신체부위'), t('옷'), t('학용품'), t('주방도구'), t('악기'), t('가전'), t('전자기기'), t('탈것'), t('공구'),
-  t('날씨'), t('꽃'), t('나무'), t('우주천체'), t('색깔'),
-  t('장소'), t('한국도시'), t('세계도시'), t('나라'), t('랜드마크'), t('놀이'), t('구기종목'), t('겨울스포츠'),
+  '과일', '채소', '음료', '한식', '분식', '면요리', '빵', '디저트',
+  '반려동물', '야생동물', '바다생물', '새', '곤충',
+  '직업', '신체부위', '옷', '학용품', '주방도구', '악기', '가전', '전자기기', '탈것', '공구',
+  '날씨', '꽃', '나무', '우주천체', '색깔',
+  '장소', '한국도시', '세계도시', '나라', '랜드마크', '놀이', '구기종목', '겨울스포츠',
 ]);
 
 /** 격자에 들어갈 만한 길이 — 다섯 글자를 넘어가면 칸이 깨진다 */
@@ -108,9 +111,12 @@ export function validateHint(raw: string, cards: Card[]): Phrase | null {
   const norm = (s: string): string => s.replace(/\s+/g, '');
   const w = norm(word);
   for (const c of cards) {
-    const bw = norm(c.word);
-    if (w === bw || w.includes(bw) || bw.includes(w)) {
-      return ['판에 있는 「{0}」 는 힌트로 쓸 수 없어요', [c.word]];
+    // 판의 단어는 보는 사람 언어로 뜬다 — 한국어·일본어 표기 둘 다 막는다
+    for (const form of answerForms(c.word)) {
+      const bw = norm(form);
+      if (w.includes(bw) || bw.includes(w)) {
+        return ['판에 있는 「{0}」 는 힌트로 쓸 수 없어요', [c.word]];
+      }
     }
   }
   return null;
@@ -125,7 +131,8 @@ export function guessResult(color: CardColor, team: Team): GuessResult {
   return color === team ? 'hit' : 'opponent';
 }
 
-export const TEAM_LABEL: Record<Team, string> = { red: t('빨강'), blue: t('파랑') };
+/** 한국어 원문 — 전선에도 실리니 번역은 그리는 쪽에서 한다 */
+export const TEAM_LABEL: Record<Team, string> = { red: '빨강', blue: '파랑' };
 
 export function otherTeam(team: Team): Team {
   return team === 'red' ? 'blue' : 'red';

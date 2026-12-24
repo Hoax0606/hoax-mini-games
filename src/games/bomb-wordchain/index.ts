@@ -61,6 +61,9 @@ class BombWordChainModule implements GameModule {
   private paused = false;
   private pauseStart = 0;
 
+  /** 호스트: 사람별 결과. 끝나는 순간 끊겼던 사람이 다시 붙으면 이걸 보내준다 */
+  private results = new Map<string, GameResult>();
+
   // ============================================
   // GameModule
   // ============================================
@@ -78,9 +81,9 @@ class BombWordChainModule implements GameModule {
       ordered.map((p) => ({ peerId: p.peerId, nickname: p.nickname })),
       sharedSeed,
     );
-    // 랜덤 시작 플레이어 — 전원 동일 계산(공개돼도 무방)
     // 선은 무작위. 예전엔 peerId 해시라 같은 방에선 계속 같은 사람이 선이었다
-    this.game.currentTurn = randomStartIndex(ordered.length) as PlayerIndex;
+    // 호스트만 뽑고 게스트는 sync 로 받는다 — 각자 뽑으면 sync 전까지 엉뚱한 사람 차례로 보인다
+    if (this.isHost) this.game.currentTurn = randomStartIndex(ordered.length) as PlayerIndex;
 
     if (!this.isSpectator) {
       this.myIndex = this.game.players.find((p) => p.peerId === this.myPeerId)?.index ?? -1;
@@ -109,7 +112,11 @@ class BombWordChainModule implements GameModule {
 
     const hello = decodeHello(msg);
     if (hello) {
-      if (this.isHost) this.ctx.sendToPeer(encodeSync(this.game), { target: hello.peerId });
+      if (this.isHost) {
+        this.ctx.sendToPeer(encodeSync(this.game), { target: hello.peerId });
+        const result = this.results.get(hello.peerId);
+        if (result) this.ctx.sendToPeer(encodeEnd(result), { target: hello.peerId });
+      }
       return;
     }
 
@@ -127,7 +134,7 @@ class BombWordChainModule implements GameModule {
 
     const submit = decodeSubmit(msg);
     if (submit) {
-      if (this.isHost) this.handleSubmitFromGuest(submit.word);
+      if (this.isHost) this.handleSubmitFromGuest(submit.from, submit.word);
       return;
     }
 
@@ -212,10 +219,10 @@ class BombWordChainModule implements GameModule {
   // 호스트 처리
   // ============================================
 
-  private handleSubmitFromGuest(word: string): void {
+  private handleSubmitFromGuest(from: string, word: string): void {
     if (this.game.phase !== 'aiming') return;
     const cur = this.game.players.find((p) => p.index === this.game.currentTurn);
-    if (!cur) return;
+    if (!cur || cur.peerId !== from) return; // 늦게 온 남의 단어를 지금 차례 것으로 치지 않는다
     const result = validateSubmission(this.game, word.trim());
     if (!result.ok) {
       this.ctx.sendToPeer(encodeRejected({ reason: result.reason, message: result.message }), { target: cur.peerId });
@@ -284,7 +291,8 @@ class BombWordChainModule implements GameModule {
       loserPeerId: this.loserPeerId,
       loserNickname: holder?.nickname ?? '?',
       wordCount: this.game.history.length - 1, // 시드 단어 제외
-      players: this.game.players.map((p) => ({
+      // 도중에 나간 사람은 '생존' 이 아니다 (나가서 진 사람만 패자로 남긴다)
+      players: this.game.players.filter((p) => p.alive || p.peerId === this.loserPeerId).map((p) => ({
         peerId: p.peerId,
         nickname: p.nickname,
         survived: p.peerId !== this.loserPeerId,
@@ -293,10 +301,12 @@ class BombWordChainModule implements GameModule {
 
     for (const p of this.ctx.players) {
       if (p.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(
-        encodeEnd({ winner: this.winnerForPeer(p.peerId, p.role === 'spectator'), summary: { ...baseSummary, myPeerId: p.peerId } }),
-        { target: p.peerId },
-      );
+      const result: GameResult = {
+        winner: this.winnerForPeer(p.peerId, p.role === 'spectator'),
+        summary: { ...baseSummary, myPeerId: p.peerId },
+      };
+      this.results.set(p.peerId, result);
+      this.ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
     }
     this.scheduleEndGame({
       winner: this.winnerForPeer(this.myPeerId, false),
@@ -361,7 +371,7 @@ class BombWordChainModule implements GameModule {
     if (this.isHost) {
       this.handleOwnSubmit(word);
     } else {
-      this.ctx.sendToPeer(encodeSubmit(word));
+      this.ctx.sendToPeer(encodeSubmit(this.myPeerId, word));
       this.inputEl.value = '';
     }
   };

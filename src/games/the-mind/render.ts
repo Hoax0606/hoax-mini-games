@@ -27,7 +27,6 @@ export interface TmRenderState {
   news: NewsLine;
   myPeerId: string;
   isSpectator: boolean;
-  notice: string;
 }
 
 export interface TmCallbacks {
@@ -53,7 +52,6 @@ export class TheMindRenderer {
   private handEl: HTMLDivElement;
   private actionEl: HTMLDivElement;
   private newsEl: HTMLDivElement;
-  private noticeEl: HTMLDivElement;
 
   private headKey = '';
   private pileKey = '';
@@ -79,7 +77,6 @@ export class TheMindRenderer {
       <div class="tm-others" id="tm-others"></div>
       <div class="tm-pile" id="tm-pile"></div>
       <div class="tm-news" id="tm-news"></div>
-      <div class="tm-notice" id="tm-notice" hidden></div>
       <div class="tm-hand" id="tm-hand"></div>
       <div class="tm-action" id="tm-action"></div>
     `;
@@ -95,7 +92,6 @@ export class TheMindRenderer {
     this.handEl = q('tm-hand');
     this.actionEl = q('tm-action');
     this.newsEl = q('tm-news');
-    this.noticeEl = q('tm-notice');
   }
 
   destroy(): void {
@@ -133,9 +129,6 @@ export class TheMindRenderer {
 
     const newsKey = `${JSON.stringify(s.news.text)}|${s.news.bad}|${s.burned.join(',')}|${cleared}`;
     if (newsKey !== this.newsKey) { this.newsKey = newsKey; this.drawNews(s, cleared); }
-
-    this.noticeEl.textContent = s.notice;
-    this.noticeEl.hidden = !s.notice;
   }
 
   // ------------------------------------------------
@@ -339,6 +332,4 @@ const CSS = `
 .tm-btn-star:hover{background:var(--highlight-soft);}
 .tm-btn-star.is-on{background:var(--highlight);color:var(--highlight-ink);}
 
-.tm-notice{font-size:12.5px;font-weight:700;color:var(--danger);text-align:center;flex:0 0 auto;}
-.tm-notice[hidden]{display:none;}
 `;

@@ -2,11 +2,9 @@
  * 그림 퀴즈 — 게임 상태 + 점수 + 라운드 진행 (순수 로직)
  *
  * 게임 흐름:
- *   - 플레이어 전원이 한 번씩 출제자가 됨 (N명 = N라운드, 옵션으로 2바퀴 가능)
- *   - 각 라운드: 출제자가 후보 3개 중 단어 선택 → 60초 그리기 → 추측자들 채팅 정답
- *   - 점수:
- *     · 맞힌 사람: 빨리 맞힐수록 높게 (1등 100, 그 다음 -10씩, 최소 50)
- *     · 출제자: 맞힌 사람 수에 비례 (맞힌 사람 1명당 +30, 전원 못 맞히면 0)
+ *   - 플레이어가 돌아가며 출제자가 됨 (인원에 따라 여러 바퀴, 총 15라운드 상한)
+ *   - 각 라운드: 출제자가 후보 3개 중 택1(또는 직접입력) → 70초 그리기 → 정답 칸으로 추측
+ *   - 점수: 가장 먼저 맞힌 1명만 +1, 그 순간 라운드 종료. 출제자 점수는 없음
  *   - 모든 라운드 끝나면 누적 점수 최고 = 승
  *
  * 정답 판정:
@@ -103,13 +101,14 @@ export function createInitialGame(
 // 출제자 선정 / 라운드 진행
 // ============================================
 
-/** 아직 출제 안 한 플레이어 중 다음 출제자. 모두 출제했으면 hasDrawn 리셋(2바퀴). */
-export function pickNextDrawer(game: DrawQuizGame): PlayerMeta | null {
-  let candidates = game.players.filter((p) => !p.hasDrawn);
+/** 아직 출제 안 한 플레이어 중 다음 출제자 (나간 사람 제외). 모두 출제했으면 hasDrawn 리셋(2바퀴). */
+export function pickNextDrawer(game: DrawQuizGame, left: ReadonlySet<string>): PlayerMeta | null {
+  const present = game.players.filter((p) => !left.has(p.peerId));
+  let candidates = present.filter((p) => !p.hasDrawn);
   if (candidates.length === 0) {
     // 2바퀴 이상 — 전원 리셋
     for (const p of game.players) p.hasDrawn = false;
-    candidates = game.players.slice();
+    candidates = present;
   }
   return candidates[0] ?? null;
 }
@@ -163,10 +162,13 @@ export function scoreMap(game: DrawQuizGame): Record<string, number> {
 /**
  * 최종 우승자들 — 최고 점수인 사람 전원 (동점이면 공동 우승).
  * 아무도 점수를 못 냈으면(최고점 0) 빈 배열 = 무승부.
+ * 나간 사람은 빼고 센다. 한 명만 남았으면 점수와 상관없이 그 사람 승.
  */
-export function computeWinners(game: DrawQuizGame): PlayerMeta[] {
+export function computeWinners(game: DrawQuizGame, left: ReadonlySet<string>): PlayerMeta[] {
+  const present = game.players.filter((p) => !left.has(p.peerId));
+  if (present.length === 1) return present;
   let maxScore = 0;
-  for (const p of game.players) if (p.score > maxScore) maxScore = p.score;
+  for (const p of present) if (p.score > maxScore) maxScore = p.score;
   if (maxScore <= 0) return [];
-  return game.players.filter((p) => p.score === maxScore);
+  return present.filter((p) => p.score === maxScore);
 }

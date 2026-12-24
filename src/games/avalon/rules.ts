@@ -28,13 +28,6 @@ export interface AvPlayer {
   nickname: string;
 }
 
-/** 인게임 채팅 한 줄 (원정대 토론용) */
-export interface ChatLine {
-  peerId: string;
-  nickname: string;
-  text: string;
-}
-
 /** 원정대원이 내는 카드 / 원정 결과 */
 export type QuestCard = 'success' | 'fail';
 /** 찬반 투표 */
@@ -232,7 +225,6 @@ export function computeKnowledge(
   rng: () => number,
 ): Record<string, Knowledge> {
   const entries = Object.entries(roles) as [string, Role][];
-  const evilAll = entries.filter(([, r]) => teamOf(r) === 'evil').map(([p]) => p);
   // 악끼리 서로 보이는 목록 = 악 전체에서 오베론 제외
   const evilVisible = entries
     .filter(([, r]) => teamOf(r) === 'evil' && r !== 'oberon')
@@ -272,8 +264,6 @@ export function computeKnowledge(
         break;
     }
   }
-  // evilAll 은 위에서 안 쓰지만, 향후 확장(악 전용 정보) 대비 파생만 해둠 — 미사용 경고 방지
-  void evilAll;
   return result;
 }
 
@@ -321,7 +311,7 @@ export function countQuests(results: (QuestCard | null)[]): { success: number; f
 // ============================================
 
 /** 게임 종료 사유 */
-export type EndReason = 'quests' | 'reject5' | 'assassin';
+export type EndReason = 'quests' | 'reject5' | 'assassin' | 'left';
 
 /** result 페이즈 공개 결과 (전 역할·퀘스트트랙·암살결과 공개) */
 export interface RevealData {
@@ -346,6 +336,10 @@ export interface PublicState {
   phase: Phase;
   /** 좌석 순서 (호스트 먼저) */
   players: AvPlayer[];
+  /** 도중에 나간 사람. 리더·투표·원정대에서 빠진다 */
+  gone: string[];
+  /** 원정대 선발을 시작할 때마다 오르는 번호. 라운드·리더가 같아도 새 선발이면 투표를 다시 받는다 */
+  attempt: number;
   /** 현재 리더 인덱스 (players 기준) */
   leaderIdx: number;
   /** 현재 라운드 (0~4) */
@@ -370,8 +364,6 @@ export interface PublicState {
   readyCount: number;
   /** quest 페이즈: 카드 제출 완료 인원 (누가/무엇인지는 비밀) */
   submitCount: number;
-  /** 원정대 토론 채팅 로그 (최근 것만 유지) */
-  chatLog: ChatLine[];
   /** result 페이즈에서만 non-null */
   reveal: RevealData | null;
 }

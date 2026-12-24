@@ -3,7 +3,7 @@
  *
  * 아키텍처(사과게임 미러링):
  *   손님·주문 흐름은 각 가게 로컬 랜덤(seed 동기화 없음). 매출은 로컬 권위.
- *   게임 중 트래픽은 호스트 시계 broadcast(rs:clock)뿐. 종료 시 각자 최종 매출(rs:score) →
+ *   게임 중 트래픽은 호스트 시계(rs:clock)와 호스트에게만 가는 실시간 매출(rs:live). 종료 시 각자 최종 매출(rs:score) →
  *   호스트가 랭킹 집계(rs:end).
  *
  * 조작(2026-11-30 전면 교체):
@@ -23,7 +23,7 @@
  */
 
 import { t } from '../../core/i18n';
-import type { GameContext, GameMessage, GameModule } from '../types';
+import type { GameContext, GameMessage, GameModule, GameResult } from '../types';
 import { sound } from '../../core/sound';
 import { type ToppingId } from './defs';
 import {
@@ -94,6 +94,8 @@ class RamenShopGame implements GameModule {
   private lastClockAt = 0;
   /** 관전자 중계용 실시간 매출 — 호스트만 채운다 (peerId → 원) */
   private liveScores = new Map<string, number>();
+  /** 호스트: 사람별 결과. 끝나는 순간 끊겼던 사람이 다시 붙으면 이걸 보내준다 */
+  private results = new Map<string, GameResult>();
   /** 관전자일 때 받아두는 순위표 */
   private board: BoardRow[] = [];
   private lastLiveAt = 0;
@@ -163,10 +165,20 @@ class RamenShopGame implements GameModule {
       return;
     }
 
-    // 호스트가 받는 실시간 매출 (관전자 중계용). 플레이어에겐 절대 안 뿌린다.
+    // 호스트가 받는 실시간 매출. 플레이어에겐 절대 안 뿌린다.
     const live = decodeLive(msg);
     if (live) {
-      if (this.isHost) this.liveScores.set(live.peerId, live.score);
+      if (!this.isHost) return;
+      if (this.gameFinished) {
+        // 끊긴 사이 종료 신호를 놓친 사람 — 마감시키고, 집계가 끝났으면 결과도 준다
+        this.ctx.sendToPeer(encodeClock(0), { target: live.peerId });
+        this.sendResult(live.peerId);
+        return;
+      }
+      this.liveScores.set(live.peerId, live.score);
+      // 마감 순간 끊겨 있으면 최종 매출이 안 온다. 0원이 되지 않게 마지막 값을 들고 있는다
+      const rec = this.otherScores.get(live.peerId);
+      if (rec) rec.score = live.score;
       return;
     }
     // 관전자가 받는 순위표
@@ -186,6 +198,7 @@ class RamenShopGame implements GameModule {
       }
       // 목표액 모드: 남이 먼저 찍었으면 호스트가 전체에 종료를 알린다
       if (this.isHost && this.mode === 'goal' && scoreMsg.reachedMs !== null) this.declareGoalOver();
+      if (this.isHost) this.sendResult(scoreMsg.peerId);
       return;
     }
 
@@ -215,6 +228,23 @@ class RamenShopGame implements GameModule {
   /** 플레이어 이탈 — 매출 랭킹 집계에서 제외. 타이머 자동 종료라 stall 없음(유령 방지용). */
   onPeerLeft(peerId: string): void {
     this.otherScores.delete(peerId);
+  }
+
+  /** 다시 붙음 — 최종 매출이나 종료 신호가 사라졌을 수 있다. 호스트가 답으로 채워준다 */
+  onReconnected(): void {
+    if (this.isSpectator) return; // 순위표는 1초마다 다시 온다
+    if (this.gameFinished) this.ctx.sendToPeer(encodeScore(this.myPeerId, this.earnings, this.myReachedMs));
+    else this.sendLive();
+  }
+
+  private sendResult(peerId: string): void {
+    const result = this.results.get(peerId);
+    if (result) this.ctx.sendToPeer(encodeEnd(result), { target: peerId });
+  }
+
+  private sendLive(): void {
+    const host = this.ctx.players.find((p) => p.isHost);
+    if (host) this.ctx.sendToPeer(encodeLive(this.myPeerId, this.earnings), { target: host.peerId });
   }
 
   setPaused(paused: boolean): void {
@@ -348,17 +378,13 @@ class RamenShopGame implements GameModule {
     else this.endMyShop(); // 게스트는 자기 매출+달성시각을 바로 쏜다 → 호스트가 종료 선언
   }
 
-  /** 관전자에게만 실시간 순위를 중계 — 각자 제 가게만 보는 게임이라 볼 판이 없어서 */
+  /** 내 매출은 호스트에게만, 모은 순위는 관전자에게만 — 각자 제 가게만 보는 게임이라 볼 판이 없어서 */
   private relayLiveScores(now: number): void {
     if (this.gameFinished || this.paused || now - this.lastLiveAt <= 1000) return;
     this.lastLiveAt = now;
+    if (!this.isSpectator && !this.isHost) this.sendLive();
     const spectators = this.ctx.players.filter((p) => p.role === 'spectator');
-    if (spectators.length === 0) return;
-    if (!this.isSpectator && !this.isHost) {
-      const host = this.ctx.players.find((p) => p.isHost);
-      if (host) this.ctx.sendToPeer(encodeLive(this.myPeerId, this.earnings), { target: host.peerId });
-    }
-    if (this.isHost) {
+    if (this.isHost && spectators.length > 0) {
       this.liveScores.set(this.myPeerId, this.earnings);
       const rows: BoardRow[] = this.ctx.players
         .filter((p) => p.role !== 'spectator')
@@ -428,13 +454,11 @@ class RamenShopGame implements GameModule {
 
     for (const r of records) {
       if (r.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(
-        encodeEnd({
-          winner: winnerPeerId === null ? null : winnerPeerId === r.peerId ? 'me' : 'opponent',
-          summary: summaryFor(r.peerId, r.score),
-        }),
-        { target: r.peerId },
-      );
+      this.results.set(r.peerId, {
+        winner: winnerPeerId === null ? null : winnerPeerId === r.peerId ? 'me' : 'opponent',
+        summary: summaryFor(r.peerId, r.score),
+      });
+      this.sendResult(r.peerId);
     }
 
     this.ctx.endGame({

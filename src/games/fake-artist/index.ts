@@ -8,13 +8,13 @@
  * 그림은 공유 — 호스트가 authoritative 로 strokes 에 쌓고 fa:sync 로 전파(턴제라 스트로크당 sync 로 충분).
  */
 
-import { t } from '../../core/i18n';
+import { t, answerForms } from '../../core/i18n';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import { pickRound } from '../liar-game/words';
 import {
-  createInitialGame, resetForRound, currentDrawer, advanceDraw,
+  createInitialGame, resetForRound, currentDrawer, isDrawingDone, removePlayer,
   tallyVotes, scoreRound, finalRanking, colorFor, isDummy,
   DRAW_LAPS_DEFAULT,
   type FakeArtistGame, type StrokeData, type Role,
@@ -23,7 +23,7 @@ import {
   encodeHello, decodeHello, encodeSync, decodeSync,
   encodeRole, decodeRole, encodeStroke, decodeStroke,
   encodeVote, decodeVote, encodeGuess, decodeGuess,
-  encodeReveal, encodeEnd, decodeEnd,
+  encodeEnd, decodeEnd,
   type RolePayload,
 } from './netSync';
 import { FakeArtistRenderer, PEN_WIDTH, type FaRenderState } from './render';
@@ -33,6 +33,8 @@ const DRAW_TURN_MS = 30_000;
 const VOTE_TIMEOUT_MS = 30_000;
 const GUESS_TIMEOUT_MS = 30_000;
 const RESULT_DELAY_MS = 6_000;
+/** 이보다 적게 남으면 끝낸다 — 둘이면 서로만 찍을 수 있어서 투표가 안 된다 */
+const MIN_TO_CONTINUE = 3;
 const END_DELAY_MS = 1_500;
 const DUMMY_DELAY_MS = 1_100;
 const ACTION_RESEND_MS = 2_500;
@@ -60,6 +62,8 @@ class FakeArtistModule implements GameModule {
   private myVoteRound = -1;
   private myVoteTarget: string | null = null;
   private iGuessed = false;
+  private myGuess = '';
+  private hostPeerId = '';
   private lastHelloAt = 0;
   private lastActionResendAt = 0;
 
@@ -72,9 +76,7 @@ class FakeArtistModule implements GameModule {
   private usedWords = new Set<string>();
   private fakeBag: string[] = [];
   private resolved = false;
-  private revealVotes: Record<string, string> | null = null;
   private phaseDeadline = 0;
-  private roundAdvanceScheduled = false;
   private endScheduled = false;
 
   // 표시 타이머 (로컬)
@@ -94,6 +96,7 @@ class FakeArtistModule implements GameModule {
     this.myPeerId = ctx.myPlayerId;
     this.isHost = ctx.role === 'host';
     this.isSpectator = ctx.isSpectator === true;
+    this.hostPeerId = ctx.players.find((p) => p.isHost)?.peerId ?? '';
     this.laps = Math.max(1, Math.min(3, Number(ctx.roomOptions['laps'] ?? DRAW_LAPS_DEFAULT)));
 
     this.renderer = new FakeArtistRenderer(ctx.canvas, {
@@ -128,6 +131,8 @@ class FakeArtistModule implements GameModule {
     const sync = decodeSync(msg);
     if (sync) {
       if (!this.isHost) {
+        // 새 라운드 — 지난 라운드의 획·투표·추측 잠금을 푼다 (추측이 안 풀려 두 번째 가짜 화가가 못 맞히던 문제)
+        if (sync.round !== this.game.round) this.resetLocalRoundFlags();
         this.game = sync;
         if (this.myRoleRound !== sync.round) this.myRole = null; // stale → 재요청
         this.render();
@@ -162,6 +167,12 @@ class FakeArtistModule implements GameModule {
     sound.stopBgm();
   }
 
+  /** 타이머 기준 시각. 멈춰 있는 동안엔 멈춘 시각에 고정된다 —
+   *  정지 중에 새로 시작한 차례가 재개 보정을 한 번 더 받아 시간이 늘어나지 않게. */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
+  }
+
   setPaused(paused: boolean): void {
     if (paused === this.paused) return;
     this.paused = paused;
@@ -176,12 +187,23 @@ class FakeArtistModule implements GameModule {
 
   onPeerLeft(peerId: string): void {
     if (!this.isHost || this.destroyed || this.ended) return;
-    // 이탈자는 남겨두되, 진행이 그를 기다리면 타임아웃이 스킵. 활성 1명 이하면 종료.
-    const active = this.game.players.filter((p) => !isDummy(p.peerId) && p.peerId !== peerId);
-    if (active.length <= 1) { this.finishAsHost(); return; }
-    // 현재 그릴 차례/투표를 기다리는 중이면 즉시 정리
-    if (this.game.phase === 'draw' && currentDrawer(this.game) === peerId) this.skipDrawTurn();
-    else if (this.game.phase === 'vote') this.maybeTallyVotes();
+    if (!this.game.players.some((p) => p.peerId === peerId)) return;
+    const phase = this.game.phase;
+    const wasFake = peerId === this.fakePeerId;
+    // 이미 잡혀서 추측만 남은 가짜 화가가 나갔다 → 못 맞힌 걸로. 이름이 결과에 뜨도록 명단에서 빼기 전에
+    if (phase === 'guess' && wasFake) this.resolveRound(false, null);
+
+    const wasDrawing = phase === 'draw' && currentDrawer(this.game) === peerId;
+    removePlayer(this.game, peerId);
+    delete this.hostVotes[peerId];
+    this.fakeBag = this.fakeBag.filter((id) => id !== peerId);
+    if (this.game.players.length < MIN_TO_CONTINUE) { this.finishAsHost(); return; }
+
+    // 가짜 화가가 없으면 남은 사람끼리 그리고 투표할 게 없다 → 이번 라운드는 점수 없이 넘긴다
+    if (wasFake && (phase === 'draw' || phase === 'vote')) { this.resolveRound(null, null); return; }
+    if (wasDrawing) { this.startDrawTurnOrVote(); return; }
+    this.sync();
+    if (phase === 'vote') this.maybeTallyVotes();
   }
 
   // ============================================
@@ -209,9 +231,11 @@ class FakeArtistModule implements GameModule {
       let resent = true;
       if (g.phase === 'draw' && currentDrawer(g) === this.myPeerId
           && this.mySentDrawIndex === g.drawIndex && this.mySentStroke) {
-        this.ctx.sendToPeer(encodeStroke(this.myPeerId, this.mySentStroke));
+        this.ctx.sendToPeer(encodeStroke(this.myPeerId, this.mySentStroke), { target: this.hostPeerId });
       } else if (g.phase === 'vote' && this.iVoted && this.myVoteRound === g.round && this.myVoteTarget) {
-        this.ctx.sendToPeer(encodeVote(this.myPeerId, this.myVoteTarget));
+        this.ctx.sendToPeer(encodeVote(this.myPeerId, this.myVoteTarget), { target: this.hostPeerId });
+      } else if (g.phase === 'guess' && this.iGuessed) {
+        this.ctx.sendToPeer(encodeGuess(this.myPeerId, this.myGuess), { target: this.hostPeerId });
       } else {
         resent = false;
       }
@@ -224,9 +248,11 @@ class FakeArtistModule implements GameModule {
       const phaseKey = `${g.phase}:${g.round}:${g.drawIndex}`;
       if (phaseKey !== this.lastPhaseKey) {
         this.lastPhaseKey = phaseKey;
+        // 내 차례가 지났으면 획 잠금을 푼다 — 누가 나가면 번호가 당겨져 다음 내 차례와 겹칠 수 있다
+        if (g.phase !== 'draw' || currentDrawer(g) !== this.myPeerId) this.mySentDrawIndex = -1;
         const dur = g.phase === 'draw' ? DRAW_TURN_MS : g.phase === 'vote' ? VOTE_TIMEOUT_MS
           : g.phase === 'guess' ? GUESS_TIMEOUT_MS : 0;
-        this.displayDeadline = dur > 0 ? now + (g.remainMs ?? dur) : 0;
+        this.displayDeadline = dur > 0 ? (this.isHost ? this.phaseDeadline : this.clock() + (g.remainMs ?? dur)) : 0;
       }
       const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
       const remainMs = this.displayDeadline > 0 ? Math.max(0, this.displayDeadline - renderNow) : 0;
@@ -239,6 +265,10 @@ class FakeArtistModule implements GameModule {
       case 'draw': this.skipDrawTurn(); break;
       case 'vote': this.maybeTallyVotes(true); break;
       case 'guess': this.resolveRound(false, null); break;
+      case 'result':
+        if (this.game.round >= this.game.totalRounds) this.finishAsHost();
+        else { this.game.round += 1; this.startRoundAsHost(); }
+        break;
     }
   }
 
@@ -256,7 +286,6 @@ class FakeArtistModule implements GameModule {
       remainMs,
       iVoted: this.iVoted && this.myVoteRound === this.game.round,
       iGuessed: this.iGuessed,
-      revealVotes: this.revealVotes,
     };
     try { this.renderer.render(rs); } catch (err) { console.error('[fake-artist] render 실패', err); }
     this.updateCanvasCursor();
@@ -289,7 +318,7 @@ class FakeArtistModule implements GameModule {
   }
 
   private sync(): void {
-    if (this.isHost) this.ctx.sendToPeer(encodeSync(this.game));
+    if (this.isHost) this.ctx.sendToPeer(encodeSync(this.gameWithRemain()));
   }
 
   // ============================================
@@ -351,7 +380,7 @@ class FakeArtistModule implements GameModule {
       this.handleStroke(this.myPeerId, stroke); // 호스트 authoritative (push+advance+sync)
     } else {
       this.game.strokes.push(stroke);            // 낙관적 표시 (곧 sync 로 확정)
-      this.ctx.sendToPeer(encodeStroke(this.myPeerId, stroke));
+      this.ctx.sendToPeer(encodeStroke(this.myPeerId, stroke), { target: this.hostPeerId });
       this.render();
     }
   }
@@ -375,8 +404,6 @@ class FakeArtistModule implements GameModule {
 
     this.hostVotes = {};
     this.resolved = false;
-    this.revealVotes = null;
-    this.roundAdvanceScheduled = false;
     this.resetLocalRoundFlags();
 
     // 관전자는 신 시점 — 제시어와 가짜 화가를 알고 본다.
@@ -391,7 +418,7 @@ class FakeArtistModule implements GameModule {
       if (p.peerId === this.myPeerId) { this.myRole = this.roleFor(p.peerId); this.myRoleRound = this.game.round; }
       else if (!isDummy(p.peerId)) this.ctx.sendToPeer(encodeRole(this.roleFor(p.peerId)), { target: p.peerId });
     }
-    this.phaseDeadline = performance.now() + DRAW_TURN_MS;
+    this.phaseDeadline = this.clock() + DRAW_TURN_MS;
     this.sync();
     this.render();
     sound.play('pop');
@@ -404,6 +431,7 @@ class FakeArtistModule implements GameModule {
     this.iVoted = false;
     this.myVoteTarget = null;
     this.iGuessed = false;
+    this.myGuess = '';
   }
 
   private roleFor(peerId: string): RolePayload {
@@ -449,13 +477,18 @@ class FakeArtistModule implements GameModule {
   }
 
   private afterDrawTurn(): void {
-    const { done } = advanceDraw(this.game);
-    if (done) {
+    this.game.drawIndex += 1;
+    this.startDrawTurnOrVote();
+  }
+
+  /** drawIndex 가 가리키는 차례를 시작한다. 모든 바퀴가 끝났으면 투표로. */
+  private startDrawTurnOrVote(): void {
+    if (isDrawingDone(this.game)) {
       this.game.phase = 'vote';
       this.hostVotes = {};
-      this.phaseDeadline = performance.now() + VOTE_TIMEOUT_MS;
+      this.phaseDeadline = this.clock() + VOTE_TIMEOUT_MS;
     } else {
-      this.phaseDeadline = performance.now() + DRAW_TURN_MS;
+      this.phaseDeadline = this.clock() + DRAW_TURN_MS;
     }
     this.sync();
     this.render();
@@ -484,12 +517,15 @@ class FakeArtistModule implements GameModule {
         this.hostVotes[p.peerId] = pick(others);
       }
     }
-    const accused = tallyVotes(this.hostVotes);
+    // 나간 사람을 찍은 표는 무효 — 다시 찍을 수는 없지만 엉뚱한 지목이 되지는 않게
+    const accused = tallyVotes(Object.fromEntries(
+      Object.entries(this.hostVotes).filter(([, target]) => this.game.players.some((p) => p.peerId === target)),
+    ));
     this.game.accusedPeerId = accused;
     if (accused === this.fakePeerId) {
       // 마피아 잡힘 → 제시어 맞히기 기회
       this.game.phase = 'guess';
-      this.phaseDeadline = performance.now() + GUESS_TIMEOUT_MS;
+      this.phaseDeadline = this.clock() + GUESS_TIMEOUT_MS;
       this.sync();
       this.render();
       this.scheduleDummies();
@@ -500,11 +536,13 @@ class FakeArtistModule implements GameModule {
 
   private handleGuess(from: string, word: string): void {
     if (this.game.phase !== 'guess' || from !== this.fakePeerId) return;
-    const correct = norm(word) === norm(this.realWord);
+    // 일본어로 보는 사람은 일본어로 친다 — 두 언어 다 받는다
+    const correct = answerForms(this.realWord).some((a) => norm(a) === norm(word));
     this.resolveRound(correct, word);
   }
 
-  private resolveRound(fakeWon: boolean, guess: string | null): void {
+  /** @param fakeWon null = 무효 (가짜 화가가 나감) — 점수 없음 */
+  private resolveRound(fakeWon: boolean | null, guess: string | null): void {
     if (this.resolved) return;
     this.resolved = true;
     this.game.phase = 'result';
@@ -512,21 +550,11 @@ class FakeArtistModule implements GameModule {
     this.game.fakeWon = fakeWon;
     this.game.fakeGuess = guess;
     this.game.revealedWord = this.realWord;
-    scoreRound(this.game, this.fakePeerId, this.hostVotes, fakeWon);
-    this.revealVotes = { ...this.hostVotes };
-    this.phaseDeadline = 0;
+    if (fakeWon !== null) scoreRound(this.game, this.fakePeerId, this.hostVotes, fakeWon);
+    this.phaseDeadline = this.clock() + RESULT_DELAY_MS; // 결과 감상 후 다음 라운드 (onPhaseTimeout)
     this.sync();
-    this.ctx.sendToPeer(encodeReveal(this.revealVotes));
     this.render();
-    sound.play(fakeWon ? 'button_click' : 'goal');
-
-    if (this.roundAdvanceScheduled) return;
-    this.roundAdvanceScheduled = true;
-    window.setTimeout(() => {
-      if (this.destroyed || this.ended) return;
-      if (this.game.round >= this.game.totalRounds) this.finishAsHost();
-      else { this.game.round += 1; this.startRoundAsHost(); }
-    }, RESULT_DELAY_MS);
+    sound.play(fakeWon === false ? 'goal' : 'button_click');
   }
 
   private finishAsHost(): void {
@@ -576,15 +604,16 @@ class FakeArtistModule implements GameModule {
     this.myVoteRound = this.game.round;
     this.myVoteTarget = target;
     if (this.isHost) this.handleVote(this.myPeerId, target);
-    else this.ctx.sendToPeer(encodeVote(this.myPeerId, target));
+    else this.ctx.sendToPeer(encodeVote(this.myPeerId, target), { target: this.hostPeerId });
     this.render();
   }
 
   private doGuess(word: string): void {
     if (this.iGuessed) return;
     this.iGuessed = true;
+    this.myGuess = word;
     if (this.isHost) this.handleGuess(this.myPeerId, word);
-    else this.ctx.sendToPeer(encodeGuess(this.myPeerId, word));
+    else this.ctx.sendToPeer(encodeGuess(this.myPeerId, word), { target: this.hostPeerId });
     this.render();
   }
 
@@ -633,12 +662,20 @@ class FakeArtistModule implements GameModule {
   // ============================================
   // 헬퍼
   // ============================================
+  /** 시계 원점이 PC 마다 달라서 마감 시각 대신 남은 시간을 보낸다 */
+  private gameWithRemain(): FakeArtistGame {
+    return { ...this.game, remainMs: Math.max(0, this.phaseDeadline - this.clock()) };
+  }
+
   private sendStateTo(peerId: string): void {
-    this.ctx.sendToPeer(encodeSync({ ...this.game, remainMs: Math.max(0, this.phaseDeadline - performance.now()) }), { target: peerId });
+    this.ctx.sendToPeer(encodeSync(this.gameWithRemain()), { target: peerId });
     if (this.game.players.some((p) => p.peerId === peerId) && this.realWord) {
       this.ctx.sendToPeer(encodeRole(this.roleFor(peerId)), { target: peerId });
     }
-    if (this.revealVotes) this.ctx.sendToPeer(encodeReveal(this.revealVotes), { target: peerId });
+    if (this.ended) { // 끝나는 순간 끊겼다 붙은 사람은 fa:end 를 못 받았다
+      const spec = this.ctx.players.find((p) => p.peerId === peerId)?.role === 'spectator';
+      this.ctx.sendToPeer(encodeEnd(this.resultFor(finalRanking(this.game), peerId, spec)), { target: peerId });
+    }
   }
 }
 

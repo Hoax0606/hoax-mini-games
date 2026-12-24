@@ -21,7 +21,7 @@ const T_END = 'rx:end';
 const T_HELLO = 'rx:hello';
 const T_SYNC = 'rx:sync';
 
-// --- 도중에 들어온 관전자: 지금까지의 진행을 한 번에 받아간다 ---
+// --- 도중에 들어온 관전자·재연결한 사람: 지금까지의 진행을 한 번에 받아간다 ---
 
 export function encodeHello(peerId: string): GameMessage {
   return { type: T_HELLO, payload: { peerId } };

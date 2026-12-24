@@ -16,7 +16,7 @@
  */
 
 import { Peer, type DataConnection } from 'peerjs';
-import type { NetworkMessage, JoinRejectedMsg, RoomState } from '../games/types';
+import type { NetworkMessage, JoinRejectedMsg, RoomState, RoomPhase } from '../games/types';
 import { PEER_OPTIONS } from './netConfig';
 import { setRoomActive } from './backGuard';
 
@@ -177,6 +177,13 @@ export type JoinDecision =
   | { accept: true; roomState: RoomState; asSpectator?: boolean }
   | { accept: false; reason: JoinRejectedMsg['reason'] };
 
+/** 승격 전에 먼저 들어온 연결과 그동안 받아둔 메시지 */
+interface EarlyConn {
+  conn: DataConnection;
+  msgs: unknown[];
+  onData: (m: unknown) => void;
+}
+
 // ============================================
 // HostSession — 방을 여는 쪽
 // ============================================
@@ -232,7 +239,12 @@ export class HostSession {
    * 호스트가 그 게스트에게 join_accepted 로 재전송해 상태를 맞춘다(플레이어 목록은 그대로).
    * 방 로직(대기실/게임/결과)이 현재 RoomState 를 반환하도록 구현. 없으면 상태 재전송만 생략.
    */
-  onGuestReconnected: ((peerId: string) => RoomState | null | undefined) | null = null;
+  onGuestReconnected: ((peerId: string) => { roomState: RoomState; phase: RoomPhase }) | null = null;
+
+  /** 강퇴한 닉네임. 대기실→게임→결과로 화면이 바뀌어도 유지되게 세션이 들고 있는다 */
+  readonly bannedNicknames = new Set<string>();
+  /** 방장을 넘겨받은 방 — 코드로 찾아올 수 없어 공개목록·초대 링크를 쓰지 않는다 */
+  readonly migrated: boolean;
 
   // ----- Ping (연결 상태/지연 표시용) -----
   /** peerId → 편도 핑(ms). 측정 전이거나 응답 없는 경우 entry 없음 */
@@ -251,7 +263,8 @@ export class HostSession {
    */
   readonly myPeerId: string;
 
-  private constructor(peer: Peer, roomId: string, myPeerId: string) {
+  private constructor(peer: Peer, roomId: string, myPeerId: string, early: EarlyConn[] | null = null) {
+    this.migrated = early !== null;
     this.peer = peer;
     this.roomId = roomId;
     this.myPeerId = myPeerId;
@@ -274,6 +287,14 @@ export class HostSession {
     if (peer.disconnected) this.scheduleBrokerReconnect();
     // 2초마다 모든 게스트에게 ping 날림. HostSession 수명 내내 돌고 close() 에서 정리.
     this.pingIntervalId = window.setInterval(() => this.runPingSweep(), 2000);
+    // 승격 전에 먼저 붙어 있던 사람들 — 화면이 콜백을 단 뒤에 받아야 해서 한 박자 미룬다
+    if (early) window.setTimeout(() => {
+      for (const { conn, msgs, onData } of early) {
+        conn.off('data', onData);
+        this.handleIncoming(conn);
+        for (const m of msgs) conn.emit('data', m);
+      }
+    }, 0);
   }
 
   /** 읽기 전용 ping 맵 (gameScreen 이 참조) */
@@ -338,15 +359,12 @@ export class HostSession {
    * peer.id 는 그대로라 남은 게스트들이 이미 아는 그 peerId 로 재접속할 수 있다.
    * roomId 는 표시/디렉토리용(코드-라우팅은 안 되지만 기존 멤버 유지엔 문제없음).
    */
-  static adoptPeer(peer: Peer, roomId: string, myPeerId: string): HostSession {
-    return new HostSession(peer, roomId, myPeerId);
+  static adoptPeer(peer: Peer, roomId: string, myPeerId: string, early: EarlyConn[]): HostSession {
+    return new HostSession(peer, roomId, myPeerId, early);
   }
 
   private handleIncoming(conn: DataConnection): void {
     const fromPeerId = conn.peer;
-
-    // 이미 방에 있는(또는 유예 중인) peerId 가 다시 붙었다 = 재연결. 새 join 이 아니라 conn 교체.
-    const isReconnect = this.acceptedConns.has(fromPeerId) || this.pendingDisconnects.has(fromPeerId);
 
     // 주의: 예전엔 여기서 "acceptedConns >= maxAccepted" 즉시 room_full 거절 방어가 있었지만,
     // 관전자 수락을 지원하려면 방 로직(onJoinRequest)이 완전한 결정권을 가져야 해서 제거됨.
@@ -436,8 +454,11 @@ export class HostSession {
       console.warn('[host] conn error', err);
     });
 
-    // 재연결이면: 유예 취소 + conn 교체 + 현재 상태 재전송(플레이어 목록은 그대로 유지 → 매끄럽게 복구)
-    if (isReconnect) {
+    // 이미 방에 있는(또는 유예 중인) peerId 가 다시 붙었다 = 재연결. 새 join 이 아니라 conn 교체.
+    // ★ 반드시 **열린 뒤에** 한다 ★ 붙다가 실패한 conn 은 PeerJS 가 close 를 안 쏜다.
+    //   도착하자마자 유예를 끄고 갈아끼우면, 나간 사람을 지울 신호가 영영 안 와서 유령으로 남는다.
+    const takeOver = (): void => {
+      if (!this.acceptedConns.has(fromPeerId)) return; // 새 손님이거나 유예가 이미 끝남 → join_request 로 처리
       const timer = this.pendingDisconnects.get(fromPeerId);
       if (timer !== undefined) {
         window.clearTimeout(timer);
@@ -451,11 +472,12 @@ export class HostSession {
       if (old && old !== conn) {
         try { old.close(); } catch { /* 이미 닫힘 */ }
       }
-      // 현재 방 상태를 room_state 로 재전송해 대기실/결과 게스트의 상태를 맞춘다.
-      //   (게임 중 게스트는 room_state 를 안 보고 게임 모듈의 상태 재전송으로 복구된다)
-      const rs = this.onGuestReconnected?.(fromPeerId);
-      if (rs) safeSend(conn, { type: 'room_state', roomState: rs });
-    }
+      // 현재 방 상태 + 방장이 보고 있는 화면을 보내, 끊긴 사이 놓친 화면 전환을 따라잡게 한다.
+      const now = this.onGuestReconnected?.(fromPeerId);
+      if (now) safeSend(conn, { type: 'room_state', ...now });
+    };
+    if (conn.open) takeOver();
+    else conn.once('open', takeOver);
   }
 
   /** 모든 수락된 게스트에게 메시지 broadcast */
@@ -577,6 +599,9 @@ export class GuestSession {
   /** 재연결 시도 중 플래그(중복 방지) */
   private reconnecting = false;
 
+  /** 내가 방장이 되기도 전에 먼저 붙은 사람들. 안 받아두면 그쪽은 연결된 줄 알고 혼자 기다린다 */
+  private early: EarlyConn[] = [];
+
   onMessage: ((msg: NetworkMessage) => void) | null = null;
   /** 유예 재연결에도 끝내 실패 = 진짜 끊김 (호출부: "방장이 나갔어요") */
   onDisconnect: (() => void) | null = null;
@@ -602,6 +627,7 @@ export class GuestSession {
     this.conn = conn;
     this.hostPeerId = hostPeerId;
     registerPeer(peer); // 창 닫힘 시 자동 정리 대상 등록
+    peer.on('connection', this.keepEarly);
 
     this.attachConn(conn);
     peer.on('error', (err) => {
@@ -617,6 +643,13 @@ export class GuestSession {
       }
     }, 3000);
   }
+
+  private keepEarly = (conn: DataConnection): void => {
+    const msgs: unknown[] = [];
+    const onData = (m: unknown): void => { msgs.push(m); };
+    conn.on('data', onData);
+    this.early.push({ conn, msgs, onData });
+  };
 
   /** 현재 conn 에 핸들러 배선. 최초 연결/재연결 모두 이걸 통해 붙는다. */
   private attachConn(conn: DataConnection): void {
@@ -671,14 +704,16 @@ export class GuestSession {
       try {
         if (this.peer.destroyed) break; // 복구 불가 — 포기
         // 브로커(시그널링) 연결부터 살리고
-        await this.ensureBrokerConnected(6000);
+        // 한 번의 시도가 전체 제한을 넘기지 않게 한다 — 호스트 유예보다 늦게 붙으면 관전자로 밀린다
+        const left = (): number => Math.max(1000, Math.min(6000, deadline - performance.now()));
+        await this.ensureBrokerConnected(left());
         // 호스트에 새 데이터 연결
         const conn = this.peer.connect(this.hostPeerId, { reliable: true });
         // PeerJS 는 브로커와 끊긴 상태에서 connect 를 부르면 에러만 쏘고 undefined 를
         // 돌려준다. 그대로 들고 가면 한참 뒤 타임아웃 자리에서 엉뚱하게 터진다.
         // 여기서 이번 시도를 실패로 처리하면 아래 catch 가 받아서 다시 붙어본다.
         if (!conn) throw new Error('broker disconnected');
-        await waitForConnOpen(this.peer, conn, 6000);
+        await waitForConnOpen(this.peer, conn, left());
         // 성공 — 새 conn 배선. 호스트가 유예 중이면 join_accepted 로 상태를 돌려주고,
         // 호스트가 이미 날 지웠으면 join_request 재전송으로 새로 입장된다.
         this.attachConn(conn);
@@ -782,7 +817,8 @@ export class GuestSession {
     if (this.staleCheckId !== null) { window.clearInterval(this.staleCheckId); this.staleCheckId = null; }
     try { this.conn.off('data'); this.conn.off('close'); this.conn.off('error'); } catch { /* 죽은 conn */ }
     try { this.conn.close(); } catch { /* 이미 닫힘 */ }
-    return HostSession.adoptPeer(this.peer, roomId, this.myPeerId);
+    this.peer.off('connection', this.keepEarly);
+    return HostSession.adoptPeer(this.peer, roomId, this.myPeerId, this.early);
   }
 
   /**

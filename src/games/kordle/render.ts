@@ -21,6 +21,7 @@ export interface KdRenderState {
   pub: KdPublic;
   myPeerId: string;
   isSpectator: boolean;
+  paused: boolean;
   /** 내가 제출한 추측들 (로컬 보관) */
   myGuesses: string[];
   /** 입력 버퍼 — 기본 자모만 담긴다. 출제·추측이 같이 쓴다 */
@@ -153,7 +154,7 @@ export class KordleRenderer {
    */
   private canType(): boolean {
     const s = this.last;
-    if (!s || s.isSpectator) return false;
+    if (!s || s.isSpectator || s.paused) return false;
     const amSetter = s.pub.setterPeerId === s.myPeerId;
     if (s.pub.phase === 'setword') return amSetter;
     if (s.pub.phase !== 'guess') return false;
@@ -190,7 +191,7 @@ export class KordleRenderer {
     // 이걸 빼먹으면 출제자 화면이 첫 상태에서 얼어붙는다.
     const watching = amSetter || s.isSpectator;
     const gridKey = [
-      pub.jamoLen, pub.round, pub.phase, marks.length, s.jamo.join(''),
+      pub.jamoLen, pub.round, pub.phase, marks.length, s.jamo.join(''), s.myGuesses.join(','),
       amSetter ? '1' : '0', pub.answer ?? '',
       watching ? pub.players.map((p) => `${p.peerId}:${p.marks.length}:${p.solved}:${p.failed}`).join(',') : '',
     ].join('|');

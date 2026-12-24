@@ -11,7 +11,7 @@
  * 메시지:
  *   wc:hello     게스트/관전자 → 호스트 (peerId)
  *   wc:sync      호스트 → target (전체 WordChainGame)
- *   wc:submit    현재 턴 게스트 → 호스트 (단어)
+ *   wc:submit    현재 턴 게스트 → 호스트 (보낸 사람 + 단어)
  *   wc:accepted  호스트 → 전체 (단어 + 다음 currentTurn)
  *   wc:rejected  호스트 → 송신자 (사유 + 메시지)
  *   wc:timeout   호스트 → 전체 (탈락한 플레이어 인덱스)
@@ -43,11 +43,11 @@ export function decodeHello(msg: GameMessage): { peerId: string } | null {
 
 // --- sync ---
 
-export function encodeSync(game: WordChainGame): GameMessage {
+export function encodeSync(game: WordChainGame, now: number): GameMessage {
   // Set 은 JSON 직렬화 시 사라지므로 usedWords 는 배열로 변환해 전송 후 수신 측에서 복원
   const serializable = { ...game, usedWords: [...game.usedWords] };
   // 시계 원점(performance.now)이 PC 마다 달라서, 시각 대신 "흐른 시간"을 보내고 받는 쪽 시계로 되돌린다
-  const elapsedMs = performance.now() - game.turnStartedAt;
+  const elapsedMs = now - game.turnStartedAt;
   return { type: T_SYNC, payload: { ...serializable, elapsedMs } };
 }
 export function decodeSync(msg: GameMessage): WordChainGame | null {
@@ -59,14 +59,14 @@ export function decodeSync(msg: GameMessage): WordChainGame | null {
 
 // --- submit (게스트 → 호스트) ---
 
-export function encodeSubmit(word: string): GameMessage {
-  return { type: T_SUBMIT, payload: { word } };
+export function encodeSubmit(from: string, word: string): GameMessage {
+  return { type: T_SUBMIT, payload: { from, word } };
 }
-export function decodeSubmit(msg: GameMessage): { word: string } | null {
+export function decodeSubmit(msg: GameMessage): { from: string; word: string } | null {
   if (msg.type !== T_SUBMIT) return null;
-  const p = msg.payload as { word?: unknown } | null;
-  if (!p || typeof p.word !== 'string') return null;
-  return { word: p.word };
+  const p = msg.payload as { from?: unknown; word?: unknown } | null;
+  if (!p || typeof p.from !== 'string' || typeof p.word !== 'string') return null;
+  return { from: p.from, word: p.word };
 }
 
 // --- accepted (호스트 → 전체): 새 단어 + 다음 turn ---

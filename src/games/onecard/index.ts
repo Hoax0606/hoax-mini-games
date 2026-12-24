@@ -11,7 +11,7 @@ import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import {
-  buildDeck, shuffle, canPlay, isWild, isPlainNumber, advanceTurn, canCounter,
+  buildDeck, shuffle, canPlay, isWild, isPlainNumber, advanceTurn, finalOrder, canCounter,
   type Card, type Color, type CardKind,
 } from './rules';
 import {
@@ -53,8 +53,12 @@ class OneCardGame implements GameModule {
   private currentTurn = 0;
   private direction: 1 | -1 = 1;
   private finished: string[] = [];
-  /** 기권한 사람 peerId (턴에서 제외. 최종 순위는 남은 카드 수) */
+  /** 기권한 사람 peerId (기권한 순서대로. 턴에서 제외, 순위는 끝까지 버틴 사람 아래) */
   private out: string[] = [];
+  /** 연결이 끊겨 나간 사람 — 없는 사람이 이기지 않게 순위 맨 뒤로 보낸다 */
+  private left = new Set<string>();
+  /** 호스트: 끝난 판의 사람별 결과. 끝나는 순간 끊겨 있던 사람이 다시 붙으면 또 보내준다 */
+  private results = new Map<string, GameResult>();
   private phase: 'playing' | 'ended' = 'playing';
   private awaitingPostDraw = false;
   // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
@@ -64,8 +68,7 @@ class OneCardGame implements GameModule {
   private pendingKind: 'draw2' | 'wild4' | null = null;
   /** 호스트: 현재 턴 시작 시각(제한시간 판정) */
   private turnStartedAt = 0;
-  /** 표시용: 마지막으로 본 currentTurn + 그 로컬 시작 시각(각 클라 카운트다운) */
-  private dispTurn = -1;
+  /** 표시용: 이번 차례가 시작된 시각을 내 시계로 옮긴 것 (sync 마다 남은 시간으로 다시 맞춘다) */
   private dispTurnStart = 0;
 
   private rafId: number | null = null;
@@ -104,13 +107,12 @@ class OneCardGame implements GameModule {
     if (this.isHost) {
       const hello = decodeHello(msg);
       if (hello) {
-        this.ctx.sendToPeer(encodeSync({
-          ...this.buildPublic(),
-          turnRemainMs: Math.max(0, TURN_TIME_MS - (performance.now() - this.turnStartedAt)),
-        }), { target: hello.peerId });
-        this.sendHandsToSpectators(); // 다음 카드가 나올 때까지 기다리면 그동안 손패가 비어 보인다
+        this.ctx.sendToPeer(encodeSync(this.buildPublic()), { target: hello.peerId });
+        this.sendHandsToSpectators(hello.peerId); // 다음 카드가 나올 때까지 기다리면 그동안 손패가 비어 보인다
         const hand = this.hands.get(hello.peerId);
         if (hand) this.ctx.sendToPeer(encodeHand(hand), { target: hello.peerId });
+        const result = this.results.get(hello.peerId);
+        if (result) this.ctx.sendToPeer(encodeEnd(result), { target: hello.peerId });
         return;
       }
       const play = decodePlay(msg);
@@ -126,7 +128,7 @@ class OneCardGame implements GameModule {
 
     // 게스트
     const sync = decodeSync(msg);
-    if (sync) { this.pub = sync; return; }
+    if (sync) { this.applyPublic(sync); return; }
     const hand = decodeHand(msg);
     if (hand) { this.myHand = hand; return; }
     const specHands = decodeHands(msg);
@@ -146,12 +148,13 @@ class OneCardGame implements GameModule {
   }
 
   /**
-   * 게임 도중 누가 나감 (호스트에서만 호출). 기권과 동일하게 처리 —
+   * 게임 도중 누가 나감 (호스트에서만 호출). 진행은 기권과 동일하게 처리 —
    * 턴 순서에서 빼고(그 사람 차례였으면 넘김), 걸린 스택 무효, 종료 판정 후 sync.
-   * 남은 카드 수 기준 하위 순위. 다 나가고 1명만 남으면 checkEnd 가 게임 끝냄.
+   * 순위는 기권한 사람보다도 아래, 맨 뒤. 다 나가고 1명만 남으면 checkEnd 가 게임 끝냄.
    */
   onPeerLeft(peerId: string): void {
     if (!this.isHost || this.phase !== 'playing') return;
+    if (!this.finished.includes(peerId)) this.left.add(peerId); // 손을 다 비우고 나간 사람의 순위는 그대로
     if (this.doneSet().has(peerId)) return; // 이미 완료/기권/나감
     const wasCurrent = peerId === this.curPeer();
     this.out.push(peerId);
@@ -171,7 +174,9 @@ class OneCardGame implements GameModule {
     if (paused) this.pauseStart = performance.now();
     else if (this.pauseStart > 0) {
       // 정지 동안 흐른 만큼 턴 제한시각을 밀어 재개 즉시 타임아웃 안 나게
-      this.turnStartedAt += performance.now() - this.pauseStart;
+      const gap = performance.now() - this.pauseStart;
+      this.turnStartedAt += gap;
+      this.dispTurnStart += gap;
       this.pauseStart = 0;
     }
   }
@@ -196,8 +201,6 @@ class OneCardGame implements GameModule {
     if (!this.pub) return; // 아직 상태 못 받음
     // 정지 중엔 표시 시각을 pauseStart 로 얼려 타이머 표시가 안 흐르게(모달 뒤 타이머 진행 방지)
     const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
-    // 표시용 턴 카운트다운 — currentTurn 바뀌면 로컬 시계로 리셋(cross-clock 회피)
-    if (this.pub.currentTurn !== this.dispTurn) { this.dispTurn = this.pub.currentTurn; this.dispTurnStart = renderNow - (this.pub.turnMs - (this.pub.turnRemainMs ?? this.pub.turnMs)); }
     const turnRemainMs = this.pub.phase === 'playing' ? Math.max(0, this.pub.turnMs - (renderNow - this.dispTurnStart)) : 0;
     const rs: RenderState = {
       pub: this.pub,
@@ -317,10 +320,26 @@ class OneCardGame implements GameModule {
     this.lastAction = '';
   }
 
+  /** 제한시간을 처음부터 다시 잰다 */
+  private restartTurnClock(): void {
+    this.turnStartedAt = performance.now();
+    if (this.paused) this.pauseStart = this.turnStartedAt; // 멈춘 사이 시작한 턴은 지금부터 멈춘 것
+  }
+
+  /**
+   * 공개 상태 반영 + 남은 시간을 내 시계로 옮긴다(cross-clock 회피).
+   * 차례가 바뀔 때만 맞추면 2인전 건너뛰기처럼 같은 사람이 또 할 때 타이머가 안 돌아온다.
+   */
+  private applyPublic(pub: OneCardPublic): void {
+    this.pub = pub;
+    const now = this.paused ? this.pauseStart : performance.now();
+    this.dispTurnStart = now - (pub.turnMs - pub.turnRemainMs);
+  }
+
   /** 현재 턴 인덱스 설정 + 제한시간 리셋 */
   private setTurn(idx: number): void {
     this.currentTurn = idx;
-    this.turnStartedAt = performance.now();
+    this.restartTurnClock();
     this.awaitingPostDraw = false;
   }
 
@@ -388,7 +407,7 @@ class OneCardGame implements GameModule {
       this.pendingDraw = 0;
       this.pendingKind = null;
       this.awaitingPostDraw = true; // 턴 유지 — 카드 내거나 패스
-      this.turnStartedAt = performance.now(); // 타이머 리셋
+      this.restartTurnClock();
       this.broadcastAll();
       return;
     }
@@ -481,6 +500,7 @@ class OneCardGame implements GameModule {
       pendingDraw: this.pendingDraw,
       pendingKind: this.pendingKind,
       turnMs: TURN_TIME_MS,
+      turnRemainMs: Math.max(0, TURN_TIME_MS - ((this.paused ? this.pauseStart : performance.now()) - this.turnStartedAt)),
       lastAction: this.lastAction,
     };
   }
@@ -488,7 +508,7 @@ class OneCardGame implements GameModule {
   /** 호스트: 공개상태 broadcast + 각자 손패 target 전송. 종료면 결과 처리. */
   private broadcastAll(): void {
     const pub = this.buildPublic();
-    this.pub = pub;
+    this.applyPublic(pub);
     this.ctx.sendToPeer(encodeSync(pub));
     for (const pid of this.order) {
       const hand = this.hands.get(pid) ?? [];
@@ -500,9 +520,9 @@ class OneCardGame implements GameModule {
     if (this.phase === 'ended') this.finishAsHost();
   }
 
-  /** 관전자는 신 시점 — 전원 손패를 보낸다 */
-  private sendHandsToSpectators(): void {
-    const specs = this.ctx.players.filter((p) => p.role === 'spectator');
+  /** 관전자는 신 시점 — 전원 손패를 보낸다. only 를 주면 그 사람에게만 */
+  private sendHandsToSpectators(only?: string): void {
+    const specs = this.ctx.players.filter((p) => p.role === 'spectator' && (only === undefined || p.peerId === only));
     if (specs.length > 0) {
       const all = this.order.map((pid) => ({
         peerId: pid,
@@ -516,12 +536,7 @@ class OneCardGame implements GameModule {
 
   private finishAsHost(): void {
     if (this.endScheduled) return;
-    // 순위: (1) 손 비운 사람 = 비운 순서(상위), (2) 나머지(기권/최후 보유) = 남은 카드 적은 순.
-    const emptied = [...this.finished];
-    const rest = this.order
-      .filter((p) => !emptied.includes(p))
-      .sort((a, b) => (this.hands.get(a)?.length ?? 0) - (this.hands.get(b)?.length ?? 0));
-    const orderedPeers = [...emptied, ...rest];
+    const orderedPeers = finalOrder(this.order, this.finished, this.out, this.left, (p) => this.hands.get(p)?.length ?? 0);
     const total = orderedPeers.length;
     const rankings = orderedPeers.map((peerId, i) => ({
       peerId, nickname: this.nick(peerId), rank: i + 1,
@@ -538,10 +553,9 @@ class OneCardGame implements GameModule {
 
     for (const p of this.ctx.players) {
       if (p.peerId === this.myPeerId) continue;
-      this.ctx.sendToPeer(
-        encodeEnd({ winner: p.role === 'spectator' ? 'opponent' : winnerFor(p.peerId), summary: summaryFor(p.peerId) }),
-        { target: p.peerId },
-      );
+      const result: GameResult = { winner: p.role === 'spectator' ? 'opponent' : winnerFor(p.peerId), summary: summaryFor(p.peerId) };
+      this.results.set(p.peerId, result);
+      this.ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
     }
     sound.play('goal');
     this.scheduleEnd({ winner: winnerFor(this.myPeerId), summary: summaryFor(this.myPeerId) });

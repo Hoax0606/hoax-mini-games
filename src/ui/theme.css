@@ -585,7 +585,6 @@ input {
 .screen-title svg,
 .card-title svg { flex-shrink: 0; }
 
-.screen-subtitle,
 .card-subtitle {
   font-size: 14px;
   color: var(--text-muted);
@@ -1181,77 +1180,6 @@ input {
 }
 .game-leave-btn:hover { background: var(--teal-100); }
 .game-leave-btn:active { transform: scale(0.96); }
-/* 플레이어 칩들 */
-.game-players {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-.game-players::-webkit-scrollbar { display: none; }
-.game-player-chip {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.55);
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-main);
-  white-space: nowrap;
-}
-.game-player-chip.is-host { background: var(--teal-50); }
-.game-chip-dot {
-  width: 8px; height: 8px; border-radius: 50%;
-  /* 8px 점이라 연노랑은 배경에 묻힌다. 램프에서 제일 진한 칠(yellow-400) 사용. */
-  background: var(--yellow-400); flex-shrink: 0;
-}
-.game-player-chip.is-host .game-chip-dot { background: var(--teal-400); }
-.game-chip-me {
-  font-size: 10px; font-weight: 800; color: var(--text-inverse);
-  background: var(--teal-400); padding: 1px 6px; border-radius: var(--radius-full);
-}
-
-.back-btn-inline {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--bg-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: var(--text-main);
-  transition: background 0.15s, transform 0.15s;
-}
-.back-btn-inline:hover {
-  background: var(--accent-soft);
-  transform: scale(1.05);
-}
-
-.game-header-player {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.game-header-player-host  { justify-content: flex-start; }
-.game-header-player-guest { justify-content: flex-end; }
-
-.game-player-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-main);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* 에어하키 스코어보드 — 하키 테이블과 메뉴바 사이(캔버스 위), 프로스티드 알약. 호스트 민트/게스트 노랑. */
 .ah-scoreboard {
@@ -1299,18 +1227,6 @@ input {
 .game-score-sep { color: rgba(58, 74, 71, 0.3); font-size: 16px; }
 .game-score-sep  { color: var(--text-muted); font-size: 24px; }
 
-/* 관전 중 배지 — 점수판 대체 */
-.game-score-spectator {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--yellow-500);
-  background: var(--yellow-100);
-  border: 1px solid var(--yellow-300);
-  border-radius: 999px;
-  padding: 6px 14px;
-  letter-spacing: 0.5px;
-}
-
 /* 우측 = 핑 + 설정, 한 줄 가로 정렬 (세로로 쌓이던 것 수정) */
 .game-room-info {
   display: flex;
@@ -1346,25 +1262,6 @@ input {
   font-weight: 800;
   color: var(--yellow-500);
 }
-
-/* Ping 배지 — 헤더 우측에 작고 조용히 */
-.ping-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: var(--radius-full);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.2px;
-  transition: background 0.3s, color 0.3s;
-}
-.ping-badge.ping-pending { background: var(--bg-subtle); color: var(--text-muted); }
-.ping-badge.ping-good    { background: var(--mint-100);   color: var(--mint-500); }
-.ping-badge.ping-ok      { background: var(--yellow-100); color: var(--yellow-500); }
-.ping-badge.ping-slow    { background: var(--warn-soft);   color: var(--warn); }
-.ping-badge.ping-dead    { background: var(--danger-soft); color: var(--danger); }
 
 /* participant-badge-lavender 는 제거했다 — .participant-guest .participant-badge 와
    완전히 중복이었고, 노랑으로 바꾼 마당에 이름이 거짓말이 된다. */
@@ -1561,43 +1458,12 @@ input {
    대기실 (waitingRoom)
    ============================================ */
 
-/* 방 코드 강조 박스 */
-.room-code-box {
-  background: var(--bg-subtle);
-  border: 2px dashed var(--border);
-  border-radius: var(--radius-md);
-  padding: 20px 24px;
-  margin-bottom: 20px;
-  text-align: center;
-}
-
-.room-code-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  letter-spacing: 2.5px;
-  margin-bottom: 10px;
-  font-weight: 700;
-}
-
-.room-code-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 10px;
-}
-
 .room-code {
   font-family: var(--font-mono);
   font-size: 34px;
   font-weight: 700;
   letter-spacing: 5px;
   color: var(--accent-hover);
-}
-
-.room-code-hint {
-  font-size: 12px;
-  color: var(--text-muted);
 }
 
 /* 작은 버튼 */
@@ -1753,12 +1619,6 @@ input {
   padding: 10px 14px;
   background: var(--teal-50);
   border-radius: var(--radius-sm);
-}
-
-.room-info-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 /* 토스트 (복사됨 알림 등) */
@@ -3161,16 +3021,7 @@ input {
 .dq-choose-divider::before, .dq-choose-divider::after {
   content: ""; flex: 1; height: 1px; background: var(--lavender-200, #e2d4f2);
 }
-.dq-choose-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-muted);
-  margin-top: 4px;
-}
+
 /* 직접입력 — 출제 단어 입력 폼 */
 .dq-customword-form {
   display: flex;
@@ -3424,7 +3275,7 @@ input {
 .sd-cover-box { text-align: center; padding: 0 20px; }
 .sd-cover-who { color: var(--text-muted); font-weight: 700; font-size: 16px; }
 .sd-cover-ttl { color: var(--teal-500); font-weight: 900; font-size: 34px; margin-top: 6px; }
-.sd-cover-hint { color: var(--text-muted); font-weight: 500; font-size: 13px; margin-top: 10px; }
+
 .sd-cut-img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .sd-cut-top { position: absolute; left: 0; right: 0; top: 12px; text-align: center; color: var(--text-muted); font-size: 13px; font-weight: 700; }
 .sd-cut-badge {
@@ -3507,49 +3358,6 @@ input {
    ============================================
    호스트가 결과 카드 위에 띄움. 게임 카드 그리드 + 선택한 게임의 옵션 폼. */
 
-.change-game-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(54, 36, 56, 0.55);
-  backdrop-filter: blur(6px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* reaction-bar-floating(500) / spectator-overlay(150) 보다 위에 와야 클릭 가능 */
-  z-index: 600;
-  padding: 24px;
-  overflow-y: auto;
-  /* 모달 스크롤이 끝에 닿아도 뒤 페이지로 번지지 않게 (스크롤 체이닝 차단) */
-  overscroll-behavior: contain;
-}
-
-.change-game-card-wrap {
-  background: var(--yellow-100);
-  border: 1.5px solid var(--teal-200);
-  border-radius: 22px;
-  padding: 28px 28px 22px;
-  width: 100%;
-  max-width: 720px;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
-}
-
-.change-game-title {
-  font-size: 22px;
-  font-weight: 900;
-  color: var(--text-main);
-  text-align: center;
-  margin-bottom: 4px;
-}
-
-.change-game-subtitle {
-  font-size: 13px;
-  color: var(--text-muted);
-  text-align: center;
-  margin-bottom: 18px;
-}
-
 .change-game-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -3599,7 +3407,7 @@ input {
   display: flex; align-items: center; gap: 8px;
 }
 .waiting-count { color: var(--accent); font-weight: 800; }
-.waiting-section-hint { font-size: 11px; font-weight: 500; color: var(--text-muted); }
+
 /* 게임 타일: 우측 영역을 꽉 채움. 지금 게임 수(≈15)는 스크롤 없이 들어감 */
 .waiting-grid {
   /* 최소 3열 보장. auto-fill 은 "열 개수 하한"을 직접 못 쓰니, 트랙 최소폭을
@@ -3829,15 +3637,6 @@ input {
   color: var(--text-muted);
   text-align: center;
   padding: 8px 0;
-}
-
-.change-game-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-}
-.change-game-actions .btn {
-  min-width: 110px;
 }
 
 /* ============================================

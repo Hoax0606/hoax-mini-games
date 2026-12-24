@@ -157,7 +157,7 @@ export class BombRenderer {
       const p = game.players[i]!;
       const y = top + i * (rowH + gap);
       const holdsBomb = game.phase === 'aiming' && p.index === game.currentTurn;
-      const isLoser = game.phase === 'ended' && p.peerId === state.loserPeerId;
+      const isOut = !p.alive || (game.phase === 'ended' && p.peerId === state.loserPeerId);
       const isMe = p.peerId === state.myPeerId;
 
       // 행 배경 (프로스티드) — 폭탄 홀더 = 핑크 채움
@@ -166,13 +166,13 @@ export class BombRenderer {
       ctx.shadowBlur = holdsBomb ? 10 : 5;
       ctx.shadowOffsetY = holdsBomb ? 4 : 2;
       this.roundRect(PLX, y, PLW, rowH, rowH / 2.4);
-      ctx.fillStyle = holdsBomb ? COLORS.accent : isLoser ? COLORS.cardDeadFill : COLORS.cardFill;
+      ctx.fillStyle = holdsBomb ? COLORS.accent : isOut ? COLORS.cardDeadFill : COLORS.cardFill;
       ctx.fill();
       ctx.restore();
       if (!holdsBomb) {
         this.roundRect(PLX, y, PLW, rowH, rowH / 2.4);
-        ctx.strokeStyle = isLoser ? 'rgba(42, 148, 136, 0.5)' : COLORS.cardLine;
-        ctx.lineWidth = isLoser ? 1.4 : 1;
+        ctx.strokeStyle = isOut ? 'rgba(42, 148, 136, 0.5)' : COLORS.cardLine;
+        ctx.lineWidth = isOut ? 1.4 : 1;
         ctx.stroke();
       }
 
@@ -184,14 +184,14 @@ export class BombRenderer {
       }
 
       // 닉네임 (전체 표시)
-      ctx.fillStyle = holdsBomb ? '#fff' : isLoser ? COLORS.textMuted : COLORS.textMain;
+      ctx.fillStyle = holdsBomb ? '#fff' : isOut ? COLORS.textMuted : COLORS.textMain;
       ctx.font = `800 ${fs}px ${FONT}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(p.nickname + (isMe ? ' (나)' : ''), tx, y + rowH / 2);
 
-      // 폭발 패자 = 가로줄
-      if (isLoser) {
+      // 폭발 패자 / 나간 사람 = 가로줄
+      if (isOut) {
         ctx.strokeStyle = COLORS.accent;
         ctx.lineWidth = 1.3;
         ctx.beginPath();
@@ -409,7 +409,7 @@ export class BombRenderer {
     ctx.fillStyle = iLost ? COLORS.accent : '#fff';
     const title = iLost
       ? '펑! 내가 폭탄을 들고 있었다'
-      : `${loser?.nickname ?? '?'} 폭발 · 나는 살았다`;
+      : `${loser?.nickname ?? '?'} 폭발${state.isSpectator ? '' : ' · 나는 살았다'}`;
     ctx.fillText(title, CANVAS_W / 2, CANVAS_H / 2 + 28);
   }
 

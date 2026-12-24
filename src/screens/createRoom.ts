@@ -4,6 +4,7 @@ import { GLOBAL_MAX_PLAYERS } from '../games/registry';
 import { HostSession, type PeerConnectError } from '../core/peer';
 import { createWaitingRoomAsHostScreen } from './waitingRoom';
 import { icon } from '../ui/icons';
+import { clearChatHistory } from '../ui/chat';
 import { t } from '../core/i18n';
 
 /**
@@ -114,6 +115,7 @@ export function createCreateRoomScreen(): Screen {
           host.maxAccepted = Math.max(1, GLOBAL_MAX_PLAYERS - 1);
 
           pendingHost = null;
+          clearChatHistory();
           router.replace(() =>
             createWaitingRoomAsHostScreen({
               host,

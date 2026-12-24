@@ -297,6 +297,7 @@ export class PerudoRenderer {
   private rollSpins = 0;
   private tick: number;
   private ro!: ResizeObserver;
+  private paused = false;
 
   constructor(canvas: HTMLCanvasElement, private cb: PerudoCallbacks) {
     if (!document.getElementById('pd-style')) {
@@ -356,6 +357,9 @@ export class PerudoRenderer {
     // 칸 글자도 같이 줄인다 — 해골칸은 아이콘과 개수를 한 칸에 담아야 한다
     this.boardEl.style.setProperty('--pd-fs', `${Math.max(9, Math.round(scale * 0.32))}px`);
   }
+
+  /** 멈춘 동안 남은 시간 표시를 얼린다 */
+  setPaused(p: boolean): void { this.paused = p; }
 
   setMyPeerId(id: string): void { this.myPeerId = id; }
 
@@ -611,7 +615,7 @@ export class PerudoRenderer {
 
   private renderTimer(): void {
     const s = this.state;
-    if (!s) return;
+    if (!s || this.paused) return;
     const left = Math.max(0, Math.ceil((s.turnEndsAt - Date.now()) / 1000));
     this.root.querySelectorAll<HTMLElement>('.pd-cup').forEach((el) => {
       const on = el.dataset.peer === s.turnPeerId && this.reveal === null;

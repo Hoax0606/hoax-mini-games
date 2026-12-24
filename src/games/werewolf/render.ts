@@ -287,7 +287,6 @@ export class WerewolfRenderer {
   private root: HTMLDivElement;
   private cb: WwCallbacks;
 
-  private topEl!: HTMLDivElement;
   private phaseEl!: HTMLSpanElement;
   private timerEl!: HTMLSpanElement;
   private stepsEl!: HTMLDivElement;
@@ -442,7 +441,7 @@ export class WerewolfRenderer {
   private renderSteps(rs: WwRenderState): void {
     const s = rs.state;
     if (s.phase !== 'night') { this.stepsEl.innerHTML = ''; return; }
-    const steps = nightStepsForSetup(setupFor(s.players.length));
+    const steps = nightStepsForSetup(s.setup);
     this.stepsEl.innerHTML = steps.map((r, i) => {
       const cls = i + 1 < s.nightStep ? 'done' : (i + 1 === s.nightStep ? 'now' : '');
       return `<span class="st ${cls}" title="${t(ROLE_META[r].name)}">${ROLE_SVG[r]}</span>`;
@@ -454,7 +453,7 @@ export class WerewolfRenderer {
     this.playersEl.innerHTML = s.players.map((p) => {
       const me = p.peerId === rs.myPeerId;
       return `<div class="ww-prow ${me ? 'me' : ''}"><span class="dot"></span>` +
-        `<span class="nm">${esc(p.nickname)}${me ? t(' (나)') : ''}</span></div>`;
+        `<span class="nm">${esc(p.nickname)}${me ? t(' (나)') : ''}${s.gone.includes(p.peerId) ? ` (${t('나감')})` : ''}</span></div>`;
     }).join('');
   }
 
@@ -492,7 +491,7 @@ export class WerewolfRenderer {
     switch (m.kind) {
       case 'wolves':
         if (m.solo) return t('늑대는 나 혼자였어요. 가운데 카드를 하나 엿봤죠.');
-        return t('동료 늑대: <b>{0}</b>', m.peerIds.map(nick).join(', '));
+        return t('동료 늑대: <b>{0}</b>', m.peerIds.map(nick).map(esc).join(', '));
       case 'peeked':
         return t('가운데 {0}번 카드는 {1}', m.center + 1, rn(m.role));
       case 'seerPlayer':
@@ -504,9 +503,9 @@ export class WerewolfRenderer {
       case 'insomniac':
         return t('밤이 끝난 지금 내 카드는 {0}', rn(m.role));
       case 'minionWolves':
-        return m.peerIds.length ? t('늑대: <b>{0}</b>', m.peerIds.map(nick).join(', ')) : t('플레이어 중엔 늑대가 없어요 (가운데에만).');
+        return m.peerIds.length ? t('늑대: <b>{0}</b>', m.peerIds.map(nick).map(esc).join(', ')) : t('플레이어 중엔 늑대가 없어요 (가운데에만).');
       case 'masons':
-        return m.solo ? t('나 혼자 메이슨이에요.') : t('동료 메이슨: <b>{0}</b>', m.peerIds.map(nick).join(', '));
+        return m.solo ? t('나 혼자 메이슨이에요.') : t('동료 메이슨: <b>{0}</b>', m.peerIds.map(nick).map(esc).join(', '));
       case 'doppelCopied':
         return t('{0}의 직업을 복사 → 이제 나는 {1}', esc(nick(m.target)), rn(m.role));
     }
@@ -541,8 +540,8 @@ export class WerewolfRenderer {
   private computeStageKey(rs: WwRenderState): string {
     const s = rs.state;
     switch (s.phase) {
-      case 'setup': return `setup:${rs.isHost}:${s.setup.join(',')}`;
-      case 'deal': return `deal:${rs.myOrigRole ?? 'none'}:${rs.confirmedDeal}:${s.readyCount}/${s.players.length}`;
+      case 'setup': return `setup:${rs.isHost}:${s.setup.join(',')}:${s.players.length}`;
+      case 'deal': return `deal:${rs.myOrigRole ?? 'none'}:${rs.confirmedDeal}:${s.readyCount}/${s.players.length - s.gone.length}`;
       case 'night': {
         const mine = s.nightRole === rs.myOrigRole;
         // 늑대 혼자-엿보기 결과(peeked)가 오면 재빌드되도록 memo 개수/마지막종류 포함
@@ -606,7 +605,7 @@ export class WerewolfRenderer {
     if (rs.confirmedDeal) {
       this.stageEl.innerHTML = `<div class="ww-wait"><div class="ww-moon">🌙</div>` +
         `<div class="big">${t('다른 사람들을 기다려요')}</div>` +
-        `<div>${t('{0} / {1} 명이 카드를 확인했어요', s.readyCount, s.players.length)}</div></div>`;
+        `<div>${t('{0} / {1} 명이 카드를 확인했어요', s.readyCount, s.players.length - s.gone.length)}</div></div>`;
       return;
     }
     const r = rs.myOrigRole;
@@ -876,7 +875,7 @@ export class WerewolfRenderer {
   private updateSkip(rs: WwRenderState): void {
     const btn = this.stageEl.querySelector<HTMLButtonElement>('#ww-skip');
     if (!btn) return;
-    const total = rs.state.players.length;
+    const total = rs.state.players.length - rs.state.gone.length;
     const n = rs.state.skipCount;
     btn.textContent = rs.mySkip
       ? t('기다릴게요 ({0}/{1})', n, total)
@@ -959,7 +958,7 @@ export class WerewolfRenderer {
       `<div class="ww-rc"><div class="who">${t('가운데 {0}', i + 1)}</div><div class="ic">${ROLE_SVG[r]}</div><div class="fin">${t(ROLE_META[r].name)}</div></div>`
     ).join('');
 
-    const executedTxt = rv.executed.length === 0 ? t('아무도 처형되지 않았어요') : t('{0} 처형됨', rv.executed.map(nick).join(', '));
+    const executedTxt = rv.executed.length === 0 ? t('아무도 처형되지 않았어요') : t('{0} 처형됨', rv.executed.map(nick).map(esc).join(', '));
     const bannerTxt =
       win === 'village' ? t('🛡️ 시민 팀 승리') :
       win === 'wolf' ? t('🐺 늑대 팀 승리') :

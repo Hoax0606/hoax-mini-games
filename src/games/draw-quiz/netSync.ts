@@ -4,8 +4,8 @@
  * 동기화 전략 — **호스트 authoritative 라운드 진행 + 그림 스트로크 broadcast**:
  *   - 호스트가 라운드 상태(누가 출제자/제시어/타이머/점수) 단독 관리
  *   - 출제자는 그리는 stroke 를 dq:stroke 로 broadcast → 모두 같은 그림 렌더
- *   - 추측은 기존 플랫폼 채팅(chat) 으로 — 단, 게임 모듈이 가로채 정답 판정.
- *     (정답이면 채팅에 단어 노출 안 하려고 dq:guess 별도 메시지로 처리)
+ *   - 추측은 채팅이 아니라 정답 칸 → dq:guess. 제시어·추측은 **호스트에게만** 보낸다
+ *     (target 없이 보내면 호스트가 전원에게 릴레이해서 정답이 새어나간다)
  *
  * 메시지:
  *   dq:hello       게스트/관전자 → 호스트. 합류 동기화 요청
@@ -55,6 +55,8 @@ export interface SyncPayload {
   game: DrawQuizGame;
   /** 현재 라운드에서 지금까지 그려진 모든 stroke (합류자 화면 복원용) */
   strokes: StrokeData[];
+  /** 단어 고르는 중인 출제자에게만 담는 후보 단어들 */
+  candidates?: string[];
 }
 export function encodeSync(p: SyncPayload): GameMessage {
   // usedWords 는 Set 이라 PeerJS 가 직렬화하다 예외를 던진다 — 그 바람에 sync 가 통째로 안 나가서
@@ -68,7 +70,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
   const p = msg.payload as (Partial<SyncPayload> & { elapsedMs?: number }) | null;
   if (!p || !p.game || !Array.isArray(p.strokes)) return null;
   const turnStartedAt = performance.now() - (p.elapsedMs ?? 0);
-  return { game: { ...p.game, usedWords: new Set(), turnStartedAt }, strokes: p.strokes };
+  return { game: { ...p.game, usedWords: new Set(), turnStartedAt }, strokes: p.strokes, candidates: p.candidates };
 }
 
 // --- round_start (호스트 → 전체): 새 라운드 ---

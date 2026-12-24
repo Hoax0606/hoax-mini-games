@@ -54,6 +54,8 @@ export function createPopUpPirate(): GameModule {
   let turnEndsAt = 0;
   let turnTimer: number | null = null;
   let over = false;
+  /** 정지 중이면 이 차례에 남은 시간(ms). 아니면 null */
+  let pausedLeft: number | null = null;
 
   // ── 양쪽 다 쓰는 화면 상태 ──
   let view: PublicState | null = null;
@@ -98,16 +100,18 @@ export function createPopUpPirate(): GameModule {
     if (turnTimer !== null) { window.clearTimeout(turnTimer); turnTimer = null; }
   };
 
-  const armTurnTimer = (): void => {
+  const armTurnTimer = (ms = TURN_MS): void => {
     clearTurnTimer();
-    turnEndsAt = Date.now() + TURN_MS;
+    turnEndsAt = Date.now() + ms;
+    // 정지 중에 차례가 넘어가면(누가 나갔다) 재개할 때 걸 시간만 적어둔다
+    if (pausedLeft !== null) { pausedLeft = ms; return; }
     turnTimer = window.setTimeout(() => {
       if (destroyed || over) return;
       // 남은 빈 칸 중 **균등 무작위**. 당첨을 피하지도 노리지도 않는다
       const auto = pickSlot(emptySlots(filled), Math.random);
       if (auto === null) return;   // 통이 꽉 찼다 — 마지막 칸이 당첨이라 이미 끝났어야 한다
       applyStab(turnPeerId, auto);
-    }, TURN_MS);
+    }, ms);
   };
 
   const advanceTurn = (): boolean => {
@@ -270,12 +274,27 @@ export function createPopUpPirate(): GameModule {
     if (!s || s.gone) return;
     s.gone = true;
 
-    if (livingIds().size === 0) { finish(null); return; }
+    // 혼자 남으면 결국 자기가 터뜨릴 수밖에 없다 → 나간 사람을 꼴찌로 치고 여기서 끝낸다
+    if (livingIds().size <= 1) { finish(peerId); broadcast(); return; }
     if (turnPeerId === peerId) {
       clearTurnTimer();
       if (!advanceTurn()) { finish(null); return; }
     }
     broadcast();
+  };
+
+  /** 정지 화면이 구멍을 가리므로 차례 시간도 멈춘다 — 안 멈추면 못 누르는 새 아무 데나 꽂힌다 */
+  const setPaused = (paused: boolean): void => {
+    if (!isHost || over) return;
+    if (paused) {
+      clearTurnTimer();
+      pausedLeft = Math.max(0, turnEndsAt - Date.now());
+    } else if (pausedLeft !== null) {
+      const left = pausedLeft;
+      pausedLeft = null;
+      armTurnTimer(left);
+      broadcast();   // 남은 시간이 뒤로 밀렸으니 다시 알린다
+    }
   };
 
   const destroy = (): void => {
@@ -286,5 +305,5 @@ export function createPopUpPirate(): GameModule {
     renderer = null;
   };
 
-  return { start, onPeerMessage, onPeerLeft, destroy };
+  return { start, onPeerMessage, onPeerLeft, setPaused, destroy };
 }

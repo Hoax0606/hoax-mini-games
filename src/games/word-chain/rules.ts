@@ -276,7 +276,7 @@ export function getNextTurn(game: WordChainGame): PlayerIndex {
   return game.currentTurn;
 }
 
-/** 플레이어를 탈락 처리하고 다음 턴으로 넘어감. 한 명만 살아남으면 phase='ended' + winnerPeerId. */
+/** 플레이어를 탈락 처리한다. 그 사람 차례였으면 다음 턴으로 넘어감. 한 명만 살아남으면 phase='ended' + winnerPeerId. */
 export function eliminatePlayer(
   game: WordChainGame,
   victimIndex: PlayerIndex,
@@ -295,8 +295,10 @@ export function eliminatePlayer(
     return { ended: true };
   }
 
-  // 다음 턴 진행
-  game.currentTurn = getNextTurn(game);
-  game.turnStartedAt = now;
+  // 차례였던 사람이 빠졌을 때만 넘긴다 — 남의 이탈로 치고 있던 사람 차례가 날아가면 안 된다
+  if (game.currentTurn === victimIndex) {
+    game.currentTurn = getNextTurn(game);
+    game.turnStartedAt = now;
+  }
   return { ended: false };
 }

@@ -30,7 +30,7 @@ describe('도중에 들어온 관전자 sync', () => {
   it('끝말잇기: 직렬화할 수 있고, 쓴 단어와 흐른 시간이 유지된다', () => {
     const game = { usedWords: new Set(['사과']), turnStartedAt: 90_000 } as WordChainGame;
     clock(100_000);
-    const msg = wordChain.encodeSync(game);
+    const msg = wordChain.encodeSync(game, 100_000);
     expect(hasSetOrMap(msg.payload)).toBe(false);
     clock(500);
     const got = wordChain.decodeSync(msg);

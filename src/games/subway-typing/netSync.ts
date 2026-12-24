@@ -25,7 +25,7 @@ export interface StartPayload {
   lineName: string;
   /** 'down' = 배열 정방향, 'up' = 역방향 */
   dir: 'down' | 'up';
-  /** 호스트가 출발 신호를 보낸 시각 기준 카운트다운 ms */
+  /** 호스트가 출발 신호를 보낸 시각 기준 카운트다운 ms. 이미 출발했으면 음수(흐른 시간) */
   countdownMs: number;
 }
 

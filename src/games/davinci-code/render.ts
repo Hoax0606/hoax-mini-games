@@ -112,6 +112,7 @@ export class DvRenderer {
   private cb: DvCallbacks;
   private root: HTMLDivElement;
   private styleEl: HTMLStyleElement;
+  private pausedAt: number | null = null;
   private tickTimer: number | undefined;
   private last: SyncPayload | null = null;
   private myId = '';
@@ -145,6 +146,8 @@ export class DvRenderer {
     if (this.pad && s.turnPeerId !== myId) this.closePad(); // 내 차례가 끝나면 패드도 닫는다
     this.paint();
   }
+
+  setPaused(p: boolean): void { this.pausedAt = p ? Date.now() : null; }
 
   destroy(): void {
     if (this.tickTimer !== undefined) window.clearInterval(this.tickTimer);
@@ -334,8 +337,9 @@ export class DvRenderer {
     const el = this.root.querySelector<HTMLElement>('#dv-timer');
     const s = this.last;
     if (!el || !s) return;
-    if (s.turnLimit <= 0 || s.phase === 'done') { el.textContent = ''; return; }
-    const left = Math.max(0, s.turnLimit - Math.floor((Date.now() - s.turnStartedAt) / 1000));
+    if (s.turnLimit <= 0 || s.phase === 'done' || s.turnStartedAt === 0) { el.textContent = ''; return; }
+    // 멈춘 동안엔 멈춘 시각에 얼린다
+    const left = Math.max(0, s.turnLimit - Math.floor(((this.pausedAt ?? Date.now()) - s.turnStartedAt) / 1000));
     el.textContent = t('{0}초', left);
     el.classList.toggle('urgent', left <= 5);
   }

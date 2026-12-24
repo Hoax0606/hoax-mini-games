@@ -54,6 +54,8 @@ class CodenamesModule implements GameModule {
   private guessesLeft = 0;
   private left = { red: 0, blue: 0 };
   private deadline = 0;
+  /** 정지한 시각(Date.now 기준). 0 이면 안 멈춤 */
+  private pausedAt = 0;
   // 받는 쪽 언어로 풀도록 키와 값만 담는다 (core/i18n 의 Phrase 주석 참고)
   private news: Phrase = '';
   private winner: Team | null = null;
@@ -99,6 +101,23 @@ class CodenamesModule implements GameModule {
     sound.stopBgm();
   }
 
+  /**
+   * 정지(메뉴·보스키)한 동안엔 제한 시간도 멈춘다. 안 그러면 멈춰 둔 사이에 차례가 날아간다.
+   * 풀리면 멈춘 만큼 마감을 미루고, 호스트가 남은 시간을 다시 알려 모두의 숫자를 맞춘다.
+   */
+  setPaused(paused: boolean): void {
+    if (paused === this.pausedAt > 0) return;
+    if (paused) { this.pausedAt = Date.now(); return; }
+    if (this.deadline > 0) this.deadline += Date.now() - this.pausedAt;
+    this.pausedAt = 0;
+    if (this.isHost && !this.ended) this.broadcast();
+  }
+
+  /** 제한 시간용 시계 — 멈춘 동안엔 안 간다 */
+  private clock(): number {
+    return this.pausedAt || Date.now();
+  }
+
   private loop = (): void => {
     if (this.destroyed) return;
     const now = performance.now();
@@ -107,7 +126,7 @@ class CodenamesModule implements GameModule {
       this.lastHelloAt = now;
     }
     // 시간이 다 되면 그 턴은 그냥 넘긴다 (한 사람이 고민하다 판이 멈추지 않게)
-    if (this.isHost && !this.ended && this.deadline > 0 && Date.now() >= this.deadline) {
+    if (this.isHost && !this.ended && this.deadline > 0 && this.clock() >= this.deadline) {
       this.news = ['{0} 팀 시간이 다 됐어요', [TEAM_LABEL[this.turnTeam]]];
       this.endTurn();
     }
@@ -115,7 +134,8 @@ class CodenamesModule implements GameModule {
     this.renderer?.render({
       players: this.players, cards: this.cards, turnTeam: this.turnTeam, phase: this.phase,
       hint: this.hint, guessesLeft: this.guessesLeft, left: this.left,
-      deadline: this.deadline, news: this.news, winner: this.winner,
+      deadline: this.deadline > 0 ? this.deadline + Date.now() - this.clock() : 0,
+      news: this.news, winner: this.winner,
       myPeerId: this.myPeerId, isSpectator: this.isSpectator,
     });
     this.rafId = requestAnimationFrame(this.loop);
@@ -159,7 +179,7 @@ class CodenamesModule implements GameModule {
   }
 
   private armTurn(): void {
-    this.deadline = this.turnLimitSec > 0 ? Date.now() + this.turnLimitSec * 1000 : 0;
+    this.deadline = this.turnLimitSec > 0 ? this.clock() + this.turnLimitSec * 1000 : 0;
   }
 
   // ============================================
@@ -299,7 +319,7 @@ class CodenamesModule implements GameModule {
       hint: this.hint,
       guessesLeft: this.guessesLeft,
       left: { red: remaining(this.board, 'red'), blue: remaining(this.board, 'blue') },
-      deadline: this.deadline,
+      remainMs: this.deadline > 0 ? Math.max(1, this.deadline - this.clock()) : 0,
       news: this.news,
       winner: this.winner,
     };
@@ -362,7 +382,7 @@ class CodenamesModule implements GameModule {
     this.hint = s.hint;
     this.guessesLeft = s.guessesLeft;
     this.left = s.left;
-    this.deadline = s.deadline;
+    this.deadline = s.remainMs > 0 ? this.clock() + s.remainMs : 0;
     this.news = s.news;
     this.winner = s.winner;
     this.syncedOnce = true;
@@ -373,7 +393,8 @@ class CodenamesModule implements GameModule {
 
     if (this.isHost) {
       const hello = decodeHello(msg);
-      if (hello) { this.broadcast(); return; }
+      // 물어본 사람에게만 답한다 — 재연결할 때도 온다
+      if (hello) { this.ctx.sendToPeer(encodeSync(this.syncFor(hello.peerId)), { target: hello.peerId }); return; }
       const h = decodeHint(msg);
       if (h) { this.handleHint(h.from, h.word, h.count); return; }
       const g = decodeGuess(msg);
@@ -404,13 +425,15 @@ class CodenamesModule implements GameModule {
       const heir = this.seats.find((s) => s.team === seat.team && !this.gone.has(s.peerId));
       if (heir) {
         heir.spymaster = true;
+        // 이어받은 사람에게도 생각할 시간을 온전히 준다
+        if (this.phase === 'hint' && seat.team === this.turnTeam) this.armTurn();
         this.news = ['{0} 님이 나가서 {1} 님이 스파이마스터를 맡아요', seat.nickname, heir.nickname];
       }
     }
-    // 한 팀이 통째로 비면 더 진행할 수 없다 — 남은 팀 승리
+    // 힌트 줄 사람과 찍을 사람이 다 있어야 한다 — 혼자 남은 팀은 영영 못 찍으니 상대 팀 승리
     for (const team of ['red', 'blue'] as Team[]) {
       const alive = this.seats.filter((s) => s.team === team && !this.gone.has(s.peerId));
-      if (alive.length === 0) { this.finish(otherTeam(team)); return; }
+      if (alive.length < 2) { this.finish(otherTeam(team)); return; }
     }
     this.broadcast();
   }

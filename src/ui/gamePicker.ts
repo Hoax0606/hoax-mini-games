@@ -21,25 +21,6 @@ import { langChipHTML } from './langChip';
  *
  * 인원 판정은 이 한 곳에 모아둠 — 대기실/결과화면이 같은 규칙을 공유한다.
  */
-export interface GamePickerOptions {
-  /** 현재 방 인원 — 이 수에 맞는 게임만 선택 가능 */
-  playerCount: number;
-  /** 지금 선택돼 있는 게임 id (강조 표시용). 없으면 '' */
-  currentGameId: string;
-  title?: string;
-  subtitle?: string;
-  /** 확정 버튼 라벨 (기본 "선택") */
-  confirmLabel?: string;
-  /** currentGameId 카드에 붙일 꼬리표 (예: "방금 한 게임"). 없으면 "지금 선택됨" */
-  currentSuffix?: string;
-  /**
-   * 최소 인원 미달도 막을지. 기본 true(결과화면=바로 시작이라 인원 다 있어야 함).
-   * 대기실에선 false — 시작 전이라 인원이 아직 모자라도 게임을 미리 골라둘 수 있게(min 은 시작 버튼에서 강제).
-   * 어느 쪽이든 최대 인원 초과는 항상 막는다.
-   */
-  enforceMin?: boolean;
-  onConfirm: (gameId: string, options: Record<string, string>) => void;
-}
 
 // ============================================
 // 인원수 필터 (게임 목록 / 게임 선택 공용)
@@ -277,33 +258,6 @@ export function buildGameOptionsHTML(gameId: string, current?: Record<string, st
     g.meta.roomOptions.map((opt) =>
       renderOption(opt, current?.[opt.key], g.meta.roomOptions, current ?? {})).join('')
   }`;
-}
-
-function buildOverlayHTML(o: GamePickerOptions, filter: PlayerFilter): string {
-  const cards = buildGameTilesHTML(o.playerCount, o.currentGameId, {
-    enforceMin: o.enforceMin,
-    filter,
-  });
-
-  return `
-    <div class="change-game-overlay" id="change-game-overlay">
-      <div class="change-game-card-wrap">
-        <div class="change-game-title">${escapeHtml(o.title ?? t('게임 선택'))}</div>
-        <div class="change-game-subtitle">${escapeHtml(o.subtitle ?? t('현재 방 멤버 {0}명', o.playerCount))}</div>
-
-        <div class="pf-wrap" id="change-game-filter">${buildPlayerFilterHTML(filter, o.playerCount)}</div>
-
-        <div class="change-game-grid" id="change-game-grid">${cards}</div>
-
-        <div class="change-game-options" id="change-game-options"></div>
-
-        <div class="change-game-actions">
-          <button class="btn btn-ghost" id="change-game-cancel-btn">${t('취소')}</button>
-          <button class="btn btn-primary" id="change-game-start-btn" disabled>${escapeHtml(o.confirmLabel ?? t('선택'))}</button>
-        </div>
-      </div>
-    </div>
-  `;
 }
 
 /**

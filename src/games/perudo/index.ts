@@ -10,6 +10,7 @@
 
 import type { GameModule, GameContext, GameMessage, GameResult } from '../types';
 import { t } from '../../core/i18n';
+import { randomStartIndex } from '../_shared/turnOrder';
 import {
   START_DICE, TURN_MS, TIMEOUT_OPENING_BID,
   canRaise, minQuantityFor, resolveCall, nextStarter,
@@ -51,11 +52,20 @@ export function createPerudo(): GameModule {
   let bidderPeerId: string | null = null;
   let round = 0;
   let turnEndsAt = 0;
+  /** 지금 도는 타이머 하나 — 턴 제한 아니면 공개 연출. 둘이 겹칠 일은 없다 */
   let turnTimer: number | null = null;
+  let timerFn: (() => void) | null = null;
+  let timerEndsAt = 0;
+  let paused = false;
+  let pausedAt = 0;
   /** 공개 연출 중엔 입력을 막는다 */
   let revealing = false;
   /** 탈락한 순서. 늦게 탈락할수록 상위라 순위를 매길 때 뒤집어 쓴다 */
   let bustOrder: { peerId: string; nickname: string }[] = [];
+  /** 연결이 끊겨 나간 사람. 공개 연출 중에 나가면 연출이 끝난 뒤에 뺀다 */
+  const left = new Set<string>();
+  /** 끝난 판의 사람별 결과. 끝나는 순간 끊겨 있던 사람이 다시 붙으면 또 보내준다. null 이면 진행 중 */
+  let results: Map<string, GameResult> | null = null;
 
   // ── 양쪽 다 쓰는 화면 상태 ──
   let view: PublicState | null = null;
@@ -132,19 +142,27 @@ export function createPerudo(): GameModule {
 
   const clearTurnTimer = (): void => {
     if (turnTimer !== null) { window.clearTimeout(turnTimer); turnTimer = null; }
+    timerFn = null;
+  };
+
+  const armTimer = (ms: number, fn: () => void): void => {
+    clearTurnTimer();
+    timerFn = fn;
+    timerEndsAt = Date.now() + ms;
+    // 멈춘 사이 시작된 타이머는 재개할 때(setPaused) 돌기 시작한다
+    if (paused) { pausedAt = Date.now(); return; }
+    turnTimer = window.setTimeout(() => { clearTurnTimer(); fn(); }, ms);
   };
 
   const armTurnTimer = (): void => {
-    clearTurnTimer();
     turnEndsAt = Date.now() + TURN_MS;
-    turnTimer = window.setTimeout(() => {
+    armTimer(TURN_MS, () => {
       // 시간 초과 — 판이 멈추지 않는 게 제일 중요하다.
       // 앞 베팅이 있으면 자동 아냐!(판이 즉시 끝남), 첫 베팅자면 고정 베팅.
       // 고정값을 쓰는 이유: 손에서 고르면 그것만으로 정보가 샌다.
-      if (destroyed) return;
       if (bid === null) applyBid(turnPeerId, TIMEOUT_OPENING_BID, true);
       else applyCall(turnPeerId, 'dudo');
-    }, TURN_MS);
+    });
   };
 
   const advanceTurn = (): void => {
@@ -162,7 +180,7 @@ export function createPerudo(): GameModule {
     const ordered = [
       ...(winner ? [{ peerId: winner.peerId, nickname: winner.nickname }] : []),
       ...bustOrder.slice().reverse(),
-    ];
+    ].sort((a, b) => Number(left.has(a.peerId)) - Number(left.has(b.peerId))); // 없는 사람이 이기지 않게
     const rankings = ordered.map((r, i) => ({ peerId: r.peerId, nickname: r.nickname, rank: i + 1 }));
     const total = rankings.length;
 
@@ -178,9 +196,12 @@ export function createPerudo(): GameModule {
       },
     });
 
+    results = new Map();
     for (const p of ctx.players) {
       if (p.peerId === ctx.myPlayerId) continue;
-      ctx.sendToPeer(encodeEnd(resultFor(p.peerId)), { target: p.peerId });
+      const result = resultFor(p.peerId);
+      results.set(p.peerId, result);
+      ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
     }
     window.setTimeout(() => {
       if (destroyed) return;
@@ -194,7 +215,7 @@ export function createPerudo(): GameModule {
    *   안 건다. 그래서 거부 문구를 띄우는 대신 타이머를 다시 걸어 되살린다.
    */
   const applyBid = (fromPeerId: string, next: Bid, auto = false): void => {
-    if (revealing || fromPeerId !== turnPeerId) return;
+    if (results || revealing || fromPeerId !== turnPeerId) return;
     if (!canRaise(bid, next)) {
       if (auto) { armTurnTimer(); broadcast(); return; }
       // 왜 안 되는지는 **누른 다음에만** 알려준다. 미리 띄우면 수를 제안하는 꼴이 된다.
@@ -214,7 +235,7 @@ export function createPerudo(): GameModule {
   };
 
   const applyCall = (fromPeerId: string, action: CallAction): void => {
-    if (revealing || fromPeerId !== turnPeerId || bid === null || bidderPeerId === null) return;
+    if (results || revealing || fromPeerId !== turnPeerId || bid === null || bidderPeerId === null) return;
     clearTurnTimer();
     revealing = true;
 
@@ -248,14 +269,22 @@ export function createPerudo(): GameModule {
     ctx.sendToPeer(encodeReveal(payload));
     playReveal(payload);
 
-    window.setTimeout(() => {
-      if (destroyed) return;
-      finishReveal(r.loserPeerId, r.gainerPeerId);
-    }, REVEAL_MS);
+    armTimer(REVEAL_MS, () => finishReveal(r.loserPeerId, r.gainerPeerId));
+  };
+
+  /** 나간 사람의 주사위를 더미로 보내고 탈락시킨다. 이미 탈락했으면 아무 일도 없다 */
+  const eliminate = (peerId: string): boolean => {
+    const s = seatOf(peerId);
+    if (!s || s.dice.length === 0) return false;
+    pool += s.dice.length;
+    s.dice = [];                              // 탈락 처리 — order 에는 남겨둔다
+    bustOrder.push({ peerId: s.peerId, nickname: s.nickname });
+    return true;
   };
 
   const finishReveal = (loserPeerId: string | null, gainerPeerId: string | null): void => {
     revealing = false;
+    left.forEach(eliminate); // 연출 중에 나간 사람
     const living = alive();
 
     if (living.length <= 1) { finish(living[0] ?? null); return; }
@@ -313,7 +342,7 @@ export function createPerudo(): GameModule {
     round = 1;
     bid = null;
     bidderPeerId = null;
-    turnPeerId = order[0] ?? ctx.myPlayerId;
+    turnPeerId = order[randomStartIndex(order.length)] ?? ctx.myPlayerId; // 선은 매판 무작위
     armTurnTimer();
     broadcast();
   };
@@ -329,6 +358,9 @@ export function createPerudo(): GameModule {
         // 옆에서 말해주면 게임이 끝나므로 관전자도 공개 전까진 못 본다.
         const s = seatOf(hello.from);
         if (s) ctx.sendToPeer(encodeDice(s.dice), { target: hello.from });
+        if (reveal) ctx.sendToPeer(encodeReveal(reveal), { target: hello.from });
+        const result = results?.get(hello.from);
+        if (result) ctx.sendToPeer(encodeEnd(result), { target: hello.from });
         return;
       }
       const b = decodeBid(msg);
@@ -353,18 +385,34 @@ export function createPerudo(): GameModule {
 
   /** 나간 사람은 탈락시키고 판은 계속 굴린다 (이게 없으면 누가 나갈 때 게임이 통째로 끝난다) */
   const onPeerLeft = (peerId: string): void => {
-    if (!isHost || destroyed || revealing) return;
-    const s = seatOf(peerId);
-    if (!s || s.dice.length === 0) return;   // 이미 탈락한 사람
-    pool += s.dice.length;
-    s.dice = [];                              // 탈락 처리 — order 에는 남겨둔다
-    bustOrder.push({ peerId: s.peerId, nickname: s.nickname });
+    if (!isHost || destroyed || results) return;
+    left.add(peerId);
+    if (revealing) return;                    // finishReveal 이 이어서 처리한다
+    if (!eliminate(peerId)) return;
 
     const living = alive();
     if (living.length <= 1) { finish(living[0] ?? null); return; }
 
     if (turnPeerId === peerId) { clearTurnTimer(); advanceTurn(); }
     broadcast();
+  };
+
+  /** 턴 제한과 공개 연출을 같이 멈춘다. 남은 시간은 그대로 이어진다 */
+  const setPaused = (p: boolean): void => {
+    paused = p;
+    renderer?.setPaused(p);
+    if (!isHost) return;
+    if (p) {
+      pausedAt = Date.now();
+      if (turnTimer !== null) { window.clearTimeout(turnTimer); turnTimer = null; }
+      return;
+    }
+    if (!timerFn) return;
+    const gap = Date.now() - pausedAt;
+    armTimer(Math.max(0, timerEndsAt - pausedAt), timerFn);
+    if (revealing) return;
+    turnEndsAt += gap;
+    broadcast(); // 밀린 마감 시각을 전원에게 맞춘다
   };
 
   const destroy = (): void => {
@@ -374,5 +422,5 @@ export function createPerudo(): GameModule {
     unmountUI();
   };
 
-  return { start, onPeerMessage, onPeerLeft, destroy };
+  return { start, onPeerMessage, onPeerLeft, setPaused, destroy };
 }

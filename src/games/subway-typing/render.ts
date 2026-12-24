@@ -19,7 +19,7 @@
 
 import { t } from '../../core/i18n';
 import type { Standing } from './netSync';
-import { isOnTrack, kpm } from './rules';
+import { isOnTrack, kpm, matchedLength } from './rules';
 import { icon } from '../../ui/icons';
 import { escapeHtml } from '../../ui/escape';
 
@@ -47,6 +47,7 @@ export interface SbRenderState {
   myPeerId: string;
   isSpectator: boolean;
   finished: boolean;
+  paused: boolean;
 }
 
 export interface SbCallbacks {
@@ -130,7 +131,7 @@ export class SubwayRenderer {
         <div class="sb-inputbox" id="sb-inputbox">
           <span class="sb-typed" id="sb-typed"></span>
           <input class="sb-sink" id="sb-input" type="text" autocomplete="off"
-                 autocapitalize="off" spellcheck="false" aria-label="역 이름 입력" />
+                 autocapitalize="off" spellcheck="false" aria-label="${t('역 이름 입력')}" />
         </div>
         <div class="sb-overlay" id="sb-overlay" hidden></div>
       </div>
@@ -162,6 +163,8 @@ export class SubwayRenderer {
 
     // 입력창 전체 값에서 '지나온 역들' 몫을 떼어낸 나머지가 지금 치고 있는 역 이름이다
     this.input.addEventListener('input', () => {
+      // 지나온 역 글자까지 지웠으면 경계도 당긴다. 안 그러면 다음에 치는 글자가 그만큼 먹힌다
+      this.consumed = Math.min(this.consumed, this.input.value.length);
       this.cb.onType(this.input.value.slice(this.consumed));
     });
 
@@ -224,7 +227,7 @@ export class SubwayRenderer {
   render(s: SbRenderState): void {
     const total = s.course.length;
     const cur = s.course[s.index] ?? '';
-    const running = s.countdownMs <= 0 && !s.finished && !s.isSpectator;
+    const running = s.countdownMs <= 0 && !s.finished && !s.isSpectator && !s.paused;
 
     this.lineEl.textContent = `${s.lineName} ${s.dest}`;
     this.progEl.textContent = `${s.index} / ${total}`;
@@ -275,8 +278,9 @@ export class SubwayRenderer {
     } else {
       // 현재 역 — 친 만큼 앞부분을 칠하고, 남은 글자는 밑줄로 글자 수를 보여준다
       const ok = isOnTrack(s.typed, cur);
-      const hit = ok ? cur.slice(0, s.typed.length) : '';
-      const rest = ok ? cur.slice(s.typed.length) : cur;
+      const hitLen = ok ? matchedLength(s.typed, cur) : 0;
+      const hit = cur.slice(0, hitLen);
+      const rest = cur.slice(hitLen);
       this.curEl.innerHTML = s.finished
         ? `<span class="sb-fin2">${L.fin}</span>`
         : `<span class="sb-hit">${escapeHtml(hit)}</span>` +

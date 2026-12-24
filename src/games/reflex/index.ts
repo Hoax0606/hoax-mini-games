@@ -4,7 +4,7 @@
  * 규칙:
  *   - 각 플레이어가 5라운드 독립 실행
  *   - 라운드: 클릭 → 빨강 1.5~5초 대기 → 초록 → 클릭 시점(ms) 기록
- *   - 빨강 상태에서 클릭 시 실격(foul) → 다음 라운드
+ *   - 빨강 상태에서 클릭 시 실격(foul) → 그 라운드는 1000ms 로 치고 다음 라운드
  *   - 평균 반응속도(ms) 낮은 순 → 승자
  *
  * 네트워크:
@@ -23,6 +23,7 @@ import {
   type OpponentState,
   type ReflexPhase,
 } from './render';
+import { averageMs } from './rules';
 import {
   encodeRoundDone, decodeRoundDone,
   encodePlayerDone, decodePlayerDone,
@@ -69,6 +70,8 @@ class ReflexGame implements GameModule {
   private waitTimerId: number | null = null;
   /** 호스트 전원완료 안전장치 타이머 */
   private finishWatchdog: number | null = null;
+  /** 안전장치가 터질 시각 / 정지 중엔 남은 시간을 여기서 뺀다 */
+  private finishDeadline = 0;
   /** result/foul 후 다음 라운드로 진행하는 setTimeout id (paused 시 clear) */
   private pendingAdvanceTimer: number | null = null;
 
@@ -110,17 +113,17 @@ class ReflexGame implements GameModule {
       this.finals = new Map();
       this.expectedPlayerCount = ctx.players.filter(p => p.role === 'player').length;
       // 안전장치 — 제한시간 내 전원 미완료 시 미완료자 실격 처리하고 강제 마감
-      this.finishWatchdog = window.setTimeout(() => this.forceFinishAsHost(), MAX_GAME_MS);
+      this.armFinishWatchdog(MAX_GAME_MS);
     }
 
     this.renderer = new ReflexRenderer({ canvas: ctx.canvas });
     ctx.canvas.style.cursor = 'pointer';
 
     if (!this.isSpectator) {
-      ctx.canvas.addEventListener('click', this.onCanvasClick);
-    } else {
-      this.ctx.sendToPeer(encodeHello(this.myPeerId));
+      // click 은 손을 뗄 때 온다. 빨강에 누르고 초록에 떼면 실격이 아니라 신기록이 돼버린다
+      ctx.canvas.addEventListener('pointerdown', this.onPress);
     }
+    if (!this.isHost) this.ctx.sendToPeer(encodeHello(this.myPeerId));
 
     sound.startBgm('reflex');
 
@@ -149,6 +152,8 @@ class ReflexGame implements GameModule {
     const sync = decodeSync(msg);
     if (sync) {
       for (const p of sync) if (this.opponents.has(p.peerId)) this.opponents.set(p.peerId, p);
+      // 끊긴 사이 나간 사람은 호스트 목록에 없다 → 카드를 치운다
+      for (const id of [...this.opponents.keys()]) if (!sync.some((p) => p.peerId === id)) this.opponents.delete(id);
       return;
     }
 
@@ -217,7 +222,7 @@ class ReflexGame implements GameModule {
     if (this.waitTimerId !== null) { window.clearTimeout(this.waitTimerId); this.waitTimerId = null; }
     if (this.pendingAdvanceTimer !== null) { window.clearTimeout(this.pendingAdvanceTimer); this.pendingAdvanceTimer = null; }
     if (this.finishWatchdog !== null) { window.clearTimeout(this.finishWatchdog); this.finishWatchdog = null; }
-    this.ctx?.canvas.removeEventListener('click', this.onCanvasClick);
+    this.ctx?.canvas.removeEventListener('pointerdown', this.onPress);
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
     this.renderer?.destroy();
     sound.stopBgm();
@@ -243,11 +248,17 @@ class ReflexGame implements GameModule {
         window.clearTimeout(this.pendingAdvanceTimer);
         this.pendingAdvanceTimer = null;
       }
+      if (this.finishWatchdog !== null) {
+        window.clearTimeout(this.finishWatchdog);
+        this.finishWatchdog = null;
+      }
       return;
     }
 
     // resume
     const pausedDuration = this.pauseStart > 0 ? performance.now() - this.pauseStart : 0;
+    // 안전장치도 같이 멈췄다 잇는다 — 안 그러면 오래 멈춘 판이 정지 화면 뒤에서 강제로 끝난다
+    if (this.isHost && !this.gameFinished) this.armFinishWatchdog(this.finishDeadline - this.pauseStart);
     this.pauseStart = 0;
     switch (this.phase.kind) {
       case 'waiting':
@@ -264,6 +275,20 @@ class ReflexGame implements GameModule {
         break;
       // idle, done — 재시작할 timer 없음
     }
+  }
+
+  private armFinishWatchdog(ms: number): void {
+    this.finishDeadline = performance.now() + ms;
+    this.finishWatchdog = window.setTimeout(() => this.forceFinishAsHost(), ms);
+  }
+
+  /** 재연결 — 남들 진행을 다시 받고, 끊긴 사이 사라졌을 내 진행·완료를 다시 알린다.
+   *  완료가 사라진 채면 호스트가 다 끝낸 사람을 기다리다 실격시킨다. 중복은 호스트가 거른다. */
+  onReconnected(): void {
+    this.ctx.sendToPeer(encodeHello(this.myPeerId));
+    if (this.isSpectator) return;
+    this.broadcastMyProgress();
+    if (this.phase.kind === 'done') this.sendPlayerDone();
   }
 
   // ============================================
@@ -287,9 +312,7 @@ class ReflexGame implements GameModule {
   };
 
   private computeMyAvg(): number {
-    if (this.roundResults.length === 0) return 0;
-    const sum = this.roundResults.reduce((a, b) => a + b, 0);
-    return sum / this.roundResults.length;
+    return averageMs(this.roundResults, this.foulCount);
   }
 
   // ============================================
@@ -311,7 +334,8 @@ class ReflexGame implements GameModule {
     }, waitMs);
   }
 
-  private onCanvasClick = (): void => {
+  private onPress = (e: PointerEvent): void => {
+    if (!e.isPrimary || e.button !== 0) return;
     if (this.gameFinished || this.isSpectator || this.paused) return;
 
     switch (this.phase.kind) {
@@ -378,9 +402,20 @@ class ReflexGame implements GameModule {
     this.ctx.sendToPeer(encodePhase({ peerId: this.myPeerId, kind, ms }));
   }
 
+  /** 최종 평균. 전부 실격이면 -1 */
+  private finalAvg(): number {
+    return this.roundResults.length > 0 ? this.computeMyAvg() : -1;
+  }
+
+  private sendPlayerDone(): void {
+    this.ctx.sendToPeer(encodePlayerDone({
+      peerId: this.myPeerId, finalAvgMs: this.finalAvg(), foulCount: this.foulCount,
+    }));
+  }
+
   /** 내 5라운드 전부 완료 처리 */
   private finishMyRounds(): void {
-    const finalAvgMs = this.roundResults.length > 0 ? this.computeMyAvg() : -1;
+    const finalAvgMs = this.finalAvg();
     this.phase = {
       kind: 'done',
       finalAvgMs: finalAvgMs > 0 ? finalAvgMs : 0,
@@ -388,12 +423,7 @@ class ReflexGame implements GameModule {
     };
     // 최종 진행 상황 broadcast + player_done 송신
     this.broadcastMyProgress();
-    const donePayload = {
-      peerId: this.myPeerId,
-      finalAvgMs,
-      foulCount: this.foulCount,
-    };
-    this.ctx.sendToPeer(encodePlayerDone(donePayload));
+    this.sendPlayerDone();
 
     // 호스트는 자기 완료도 집계 (자기한텐 메시지 안 오므로 직접 집어넣음)
     if (this.isHost && this.finals) {

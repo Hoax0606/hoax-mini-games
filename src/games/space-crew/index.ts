@@ -13,7 +13,6 @@
  * 게임 안에서 다음 미션으로 넘어간다. 진행도는 호스트 브라우저에 저장한다.
  */
 
-import { t } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
 import {
@@ -76,6 +75,7 @@ export function createSpaceCrew(): GameModule {
   /** brief/over 단계에서 "다음" 을 누른 사람들 — 전원이 눌러야 넘어간다 */
   let readySet = new Set<string>();
   let clearedCount = 0;
+  let ended = false;
   let holdTimer: number | undefined;
 
   // ---- 게스트 전용 ----
@@ -97,8 +97,8 @@ export function createSpaceCrew(): GameModule {
       .map((p) => ({ peerId: p.peerId, nickname: p.nickname }));
   }
 
-  /** 미션 하나를 처음부터 차린다 (재도전도 같은 길) */
-  function setupMission(): void {
+  /** 미션 하나를 처음부터 차린다 (재도전도 같은 길). why 는 브리핑에 같이 띄울 소식 */
+  function setupMission(why: Phrase = ''): void {
     spec = missionFor(mission);
     const deck = shuffle(buildDeck());
     const counts = dealCounts(seats.length);
@@ -134,7 +134,7 @@ export function createSpaceCrew(): GameModule {
     pickCount = 0;
 
     phase = 'brief';
-    news = ['미션 {0}', mission];
+    news = why;
     broadcast();
   }
 
@@ -219,6 +219,8 @@ export function createSpaceCrew(): GameModule {
     if (outcome.completed.length > 0) sound.play('button_click');
 
     news = ['{0} 님이 가져갔어요', nickOf(winner)];
+    // 카드를 걷기 전까진 아무 차례도 아니다. 비워두지 않으면 마지막 사람이 한 장 더 낼 수 있다
+    turnPeerId = '';
     broadcast();
 
     // 카드를 바로 걷으면 뭐가 나왔는지 볼 틈이 없다
@@ -265,7 +267,7 @@ export function createSpaceCrew(): GameModule {
   }
 
   function onNext(from: string, go: boolean): void {
-    if (phase !== 'brief' && phase !== 'over') return;
+    if (ended || (phase !== 'brief' && phase !== 'over')) return;
     if (!go) { endCampaign(); return; }                 // 그만하기는 누구나
 
     readySet.add(from);
@@ -276,6 +278,7 @@ export function createSpaceCrew(): GameModule {
   }
 
   function endCampaign(): void {
+    ended = true;
     if (holdTimer !== undefined) window.clearTimeout(holdTimer);
     phase = 'over';
     broadcast();
@@ -413,14 +416,20 @@ export function createSpaceCrew(): GameModule {
      * 남은 인원으로 같은 미션을 다시 차린다.
      */
     onPeerLeft(peerId: string) {
-      if (!isHost() || destroyed) return;
+      if (!isHost() || destroyed || ended) return;
       const i = seats.findIndex((s) => s.peerId === peerId);
       if (i < 0) return;
       seats.splice(i, 1);
       if (seats.length < 3) { endCampaign(); return; }
       if (holdTimer !== undefined) window.clearTimeout(holdTimer);
-      news = '한 명이 나가서 미션을 다시 시작해요';
-      setupMission();
+      // 이미 끝난 미션이면 다시 차릴 것 없이 남은 사람 준비만 기다린다
+      if (phase === 'over') {
+        readySet.delete(peerId);
+        if (readySet.size >= seats.length) setupMission();
+        else broadcast();
+        return;
+      }
+      setupMission('한 명이 나가서 미션을 다시 시작해요');
     },
 
     destroy() {

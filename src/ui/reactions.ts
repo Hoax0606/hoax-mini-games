@@ -123,12 +123,15 @@ export function makeReactionBarDraggable(floating: HTMLElement): void {
     dragging = false;
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
     if (moved) {
       floating.classList.remove('is-dragging');
       savePos(floating);
       // 이 드래그의 마무리 클릭이 토글로 새지 않게 한 번만 차단 (capture 단계)
       const block = (ev: Event): void => { ev.stopPropagation(); ev.preventDefault(); };
       floating.addEventListener('click', block, { capture: true, once: true });
+      // 터치 드래그는 click 이 안 따라온다 — 남겨두면 다음에 진짜로 누른 게 먹힌다
+      window.setTimeout(() => floating.removeEventListener('click', block, true), 0);
     }
   };
   floating.addEventListener('pointerdown', (e: PointerEvent) => {
@@ -144,6 +147,7 @@ export function makeReactionBarDraggable(floating: HTMLElement): void {
     floating.style.bottom = 'auto';
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp); // 폰에서 시스템이 제스처를 가로채면 up 이 안 온다
   });
 }
 

@@ -87,7 +87,7 @@ export function prefetchRoomDirectory(): void {
     (window as unknown as { requestIdleCallback: (cb: () => void, o?: object) => void })
       .requestIdleCallback(go, { timeout: 3000 });
   } else {
-    window.setTimeout(go, 1500);
+    setTimeout(go, 1500);
   }
 }
 
@@ -110,9 +110,28 @@ export interface PublicRoomEntry {
  * 새 공개방 등록. 호스트의 탭이 닫히면 자동 제거되도록 onDisconnect 도 같이 등록한다.
  */
 export async function publishRoom(entry: PublicRoomEntry): Promise<void> {
+  mine.set(entry.roomId, entry);
   const fb = await loadDb();
   if (!fb) return;
-  const r = fb.m.ref(fb.db, `publicRooms/${entry.roomId}`);
+  await register(fb, entry.roomId);
+  if (watching) return;
+  watching = true;
+  // 잠깐만 끊겨도 서버가 onDisconnect 로 항목을 지우고, 다시 붙어도 안 되살린다.
+  // 방은 멀쩡한데 목록에서만 사라지니, 다시 붙을 때마다 내 방을 새로 올린다.
+  fb.m.onValue(fb.m.ref(fb.db, '.info/connected'), (snap) => {
+    if (snap.val() !== true) return;
+    for (const id of mine.keys()) register(fb, id).catch(() => {});
+  });
+}
+
+/** 내가 올려둔 방 (roomId → 최신 값) */
+const mine = new Map<string, PublicRoomEntry>();
+let watching = false;
+
+async function register(fb: { db: Database; m: Rtdb }, roomId: string): Promise<void> {
+  const entry = mine.get(roomId);
+  if (!entry) return;
+  const r = fb.m.ref(fb.db, `publicRooms/${roomId}`);
   await fb.m.set(r, entry);
   // 비정상 종료(브라우저 닫기, 새로고침, 네트워크 끊김) 대비 자동 제거
   fb.m.onDisconnect(r).remove().catch(() => {});
@@ -123,12 +142,16 @@ export async function updatePublicRoom(
   roomId: string,
   partial: Partial<PublicRoomEntry>,
 ): Promise<void> {
+  const entry = mine.get(roomId);
+  if (!entry) return; // 목록에 안 올린 방(방장을 넘겨받은 방) — 반쪽짜리 항목을 만들지 않는다
+  mine.set(roomId, { ...entry, ...partial });
   const fb = await loadDb();
   if (!fb) return;
   await fb.m.update(fb.m.ref(fb.db, `publicRooms/${roomId}`), partial);
 }
 
 export async function unpublishRoom(roomId: string): Promise<void> {
+  mine.delete(roomId);
   const fb = await loadDb();
   if (!fb) return;
   await fb.m.remove(fb.m.ref(fb.db, `publicRooms/${roomId}`));

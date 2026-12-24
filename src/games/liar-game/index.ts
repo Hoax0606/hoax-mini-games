@@ -14,7 +14,7 @@ import { sound } from '../../core/sound';
 import { focusSoon } from '../../ui/focus';
 import {
   createInitialGame, resetForRound, currentHinter, advanceHinter,
-  validateHint, tallyVotes, scoreRound, finalRanking,
+  validateHint, isCorrectGuess, tallyVotes, scoreRound, finalRanking,
   HINT_MAXLEN,
   type LiarGame,
 } from './rules';
@@ -26,7 +26,6 @@ import {
   encodeHint, decodeHint,
   encodeVote, decodeVote,
   encodeGuess, decodeGuess,
-  encodeReveal, decodeReveal,
   encodeRejected, decodeRejected,
   encodeEnd, decodeEnd,
   type RolePayload,
@@ -50,7 +49,6 @@ class LiarGameModule implements GameModule {
   private mode: 'normal' | 'fool' = 'normal';
 
   private myRole: RolePayload | null = null;
-  private revealVotes: Record<string, string> | null = null;
   /** 게스트: 마지막 hello 전송 시각. role/sync 받을 때까지 주기적 재전송 */
   private lastHelloAt = 0;
   /** 게스트: 현재 myRole 이 발급된 라운드. sync 라운드와 어긋나면 stale */
@@ -66,8 +64,9 @@ class LiarGameModule implements GameModule {
   /** 호스트: 이번 게임에서 이미 쓴 제시어 (반복 방지) */
   private usedKeywords = new Set<string>();
   private resolved = false; // 이번 라운드 판정 완료 여부
-  /** 이번 라운드 내 투표 완료 여부 (게스트/호스트 공통 — 버튼 재활성 방지) */
-  private votedThisRound = false;
+  /** 내가 투표한 라운드와 대상. 라운드로 기억해야 끊긴 사이 라운드가 넘어가도 새로 투표할 수 있다 */
+  private votedRound = 0;
+  private myVote = '';
 
   // 페이즈 타임아웃 (호스트) — 이 시각 지나면 자동 진행
   private phaseDeadline = 0;
@@ -128,7 +127,7 @@ class LiarGameModule implements GameModule {
       if (this.isHost) {
         // 합류자에게 현재 공개 상태 전송. 역할/제시어는 "플레이어"에게만
         // (관전자에게 보내면 제시어가 새므로 금지).
-        this.ctx.sendToPeer(encodeSync({ ...this.game, remainMs: Math.max(0, this.phaseDeadline - performance.now()) }), { target: hello.peerId });
+        this.ctx.sendToPeer(encodeSync({ ...this.game, remainMs: Math.max(0, this.phaseDeadline - this.clock()) }), { target: hello.peerId });
         if (this.game.players.some((p) => p.peerId === hello.peerId)) {
           this.sendRoleTo(hello.peerId);
         }
@@ -156,14 +155,6 @@ class LiarGameModule implements GameModule {
         this.myRole = role;
         this.myRoleRound = role.round;
         this.refreshUI();
-      }
-      return;
-    }
-
-    const reveal = decodeReveal(msg);
-    if (reveal) {
-      if (!this.isHost) {
-        this.revealVotes = reveal.votes;
       }
       return;
     }
@@ -210,10 +201,28 @@ class LiarGameModule implements GameModule {
     else if (this.pauseStart > 0) {
       // 정지 동안 흐른 시간만큼 데드라인 미룸 (호스트 판정용 + 게스트 표시용 둘 다)
       const delta = performance.now() - this.pauseStart;
-      this.phaseDeadline += delta;
+      if (this.phaseDeadline > 0) this.phaseDeadline += delta;
       if (this.displayDeadline > 0) this.displayDeadline += delta;
       this.pauseStart = 0;
     }
+  }
+
+  /** 다시 붙으면 상태를 새로 받고, 끊긴 사이 사라졌을 수 있는 내 표도 다시 보낸다 */
+  onReconnected(): void {
+    this.ctx.sendToPeer(encodeHello(this.myPeerId));
+    if (this.game.phase === 'vote' && this.votedRound === this.game.round) {
+      this.toHost(encodeVote(this.myPeerId, this.myVote));
+    }
+  }
+
+  /** 호스트에게만 보낸다. 대상 없이 보내면 호스트가 다른 게스트에게도 중계해서 비밀이 새어 나간다 */
+  private toHost(msg: GameMessage): void {
+    this.ctx.sendToPeer(msg, { target: this.ctx.players.find((p) => p.isHost)?.peerId });
+  }
+
+  /** 제한 시간용 시계 — 정지 중엔 멈춘 시각. 그 사이 새로 건 타이머가 재개할 때 두 번 밀리지 않게 */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
   }
 
   // ============================================
@@ -253,7 +262,7 @@ class LiarGameModule implements GameModule {
     if (phaseKey !== this.lastPhaseKey) {
       this.lastPhaseKey = phaseKey;
       const dur = this.phaseDurationMs(this.game.phase);
-      this.displayDeadline = dur > 0 ? now + (this.game.remainMs ?? dur) : 0;
+      this.displayDeadline = dur > 0 ? this.clock() + (this.game.remainMs ?? dur) : 0;
     }
     // 정지 중엔 표시 시각을 pauseStart 로 얼려 타이머 표시가 안 흐르게(모달 뒤 타이머 진행 방지)
     const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
@@ -265,7 +274,6 @@ class LiarGameModule implements GameModule {
       myPeerId: this.myPeerId,
       isSpectator: this.isSpectator,
       myRole: this.myRole,
-      revealVotes: this.revealVotes,
       remainMs,
       now: renderNow,
     };
@@ -297,10 +305,15 @@ class LiarGameModule implements GameModule {
   // 호스트: 라운드 진행
   // ============================================
 
+  /** 아직 남아 있는 플레이어 */
+  private presentIds(): string[] {
+    return this.game.players.map((p) => p.peerId).filter((id) => !this.game.gone.includes(id));
+  }
+
   /** 가방에서 이번 라운드 라이어 하나 뽑기 (비면 셔플해 재충전 — 공평 보장) */
   private nextLiar(): string {
     if (this.liarBag.length === 0) {
-      const ids = this.game.players.map((p) => p.peerId);
+      const ids = this.presentIds();
       // Fisher-Yates 셔플
       for (let i = ids.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -308,7 +321,9 @@ class LiarGameModule implements GameModule {
       }
       this.liarBag = ids;
     }
-    return this.liarBag.shift()!;
+    const id = this.liarBag.shift()!;
+    // 뽑아둔 뒤에 나간 사람이면 다시 뽑는다
+    return this.game.gone.includes(id) ? this.nextLiar() : id;
   }
 
   /** 페이즈별 제한시간(ms) — 타이머 표시/게스트 로컬 카운트다운에 사용 */
@@ -328,11 +343,10 @@ class LiarGameModule implements GameModule {
     this.fakeKeyword = picked.fakeKeyword;
     this.hostVotes = {};
     this.resolved = false;
-    this.revealVotes = null;
 
     // 시작 순서 로테이션 — 라운드마다 시작 플레이어를 한 칸씩 밀어 시계방향으로 돌게.
     // 출발점은 게임당 한 번 무작위로 뽑는다 — 안 그러면 1라운드 선이 항상 방장이다.
-    const base = players.map((p) => p.peerId);
+    const base = this.presentIds();
     if (this.firstSpeakerBase < 0) this.firstSpeakerBase = randomStartIndex(base.length);
     const startIdx = (this.firstSpeakerBase + this.game.round - 1) % base.length;
     const order = [...base.slice(startIdx), ...base.slice(0, startIdx)];
@@ -384,7 +398,7 @@ class LiarGameModule implements GameModule {
   private handleHint(fromPeerId: string, text: string): void {
     if (this.game.phase !== 'hint') return;
     if (fromPeerId !== currentHinter(this.game)) return; // 차례 아님
-    const check = validateHint(text, this.realKeyword);
+    const check = validateHint(text, this.roleFor(fromPeerId).word);
     if (!check.ok) {
       if (fromPeerId === this.myPeerId) { this.showMessage(`❌ ${tp(check.message)}`); this.setHintEnabled(true); }
       else this.ctx.sendToPeer(encodeRejected(check.message), { target: fromPeerId });
@@ -396,6 +410,12 @@ class LiarGameModule implements GameModule {
   private acceptHint(peerId: string, text: string): void {
     const nickname = this.game.players.find((p) => p.peerId === peerId)?.nickname ?? '?';
     this.game.hints.push({ peerId, nickname, text });
+    this.nextHinter();
+    sound.play('button_click');
+  }
+
+  /** 다음 설명 차례로. 다 돌았으면 투표 */
+  private nextHinter(): void {
     const { done } = advanceHinter(this.game);
     if (done) {
       this.game.phase = 'vote';
@@ -405,23 +425,27 @@ class LiarGameModule implements GameModule {
     }
     this.ctx.sendToPeer(encodeSync(this.game));
     this.refreshUI();
-    sound.play('button_click');
   }
 
   private handleVote(fromPeerId: string, target: string): void {
     if (this.game.phase !== 'vote') return;
     if (fromPeerId === target) return; // 자기 자신 투표 금지
-    if (!this.game.players.some((p) => p.peerId === fromPeerId)) return; // 플레이어만
+    if (!this.presentIds().includes(fromPeerId)) return; // 플레이어만
     this.hostVotes[fromPeerId] = target;
-    // 전원 투표 완료 시 즉시 집계. (부분 투표 중엔 공개상태 변화 없어 broadcast 안 함)
-    if (Object.keys(this.hostVotes).length >= this.game.players.length) {
-      this.tallyAndJudge();
-    }
+    this.maybeTally();
+  }
+
+  /** 전원 투표 완료 시 즉시 집계. (부분 투표 중엔 공개상태 변화 없어 broadcast 안 함) */
+  private maybeTally(): void {
+    if (this.presentIds().every((id) => id in this.hostVotes)) this.tallyAndJudge();
   }
 
   private tallyAndJudge(): void {
     if (this.game.phase !== 'vote') return;
-    const accused = tallyVotes(this.hostVotes);
+    // 나간 사람에게 던진 표는 버린다 (라이어가 나가면 라운드가 바로 끝나니, 남은 건 시민에게 던진 표다)
+    const accused = tallyVotes(Object.fromEntries(
+      Object.entries(this.hostVotes).filter(([, target]) => !this.game.gone.includes(target)),
+    ));
     this.game.accusedPeerId = accused;
     if (accused && accused === this.liarPeerId) {
       // 라이어 지목 성공 → 라이어에게 추측 기회
@@ -438,8 +462,7 @@ class LiarGameModule implements GameModule {
   private handleGuess(fromPeerId: string, word: string): void {
     if (this.game.phase !== 'guess') return;
     if (fromPeerId !== this.liarPeerId) return; // 라이어만 추측
-    const correct = word.trim().replace(/\s/g, '') === this.realKeyword.replace(/\s/g, '');
-    this.resolveRound(correct, word.trim());
+    this.resolveRound(isCorrectGuess(word, this.realKeyword), word.trim());
   }
 
   /** 라운드 판정 확정 + 점수 + 결과 broadcast */
@@ -453,9 +476,7 @@ class LiarGameModule implements GameModule {
     this.game.revealedWord = this.realKeyword; // 정답 공개 (라이어 승패 무관)
     this.game.phase = 'result';
     scoreRound(this.game, this.liarPeerId, this.hostVotes, liarWon);
-    this.revealVotes = { ...this.hostVotes };
     this.ctx.sendToPeer(encodeSync(this.game));
-    this.ctx.sendToPeer(encodeReveal(this.hostVotes));
     this.refreshUI();
     sound.play(liarWon ? 'button_click' : 'pop');
 
@@ -463,31 +484,35 @@ class LiarGameModule implements GameModule {
     this.roundAdvanceScheduled = true;
     window.setTimeout(() => {
       this.roundAdvanceScheduled = false;
-      if (this.destroyed) return;
+      if (this.destroyed || this.gameFinished) return;
       if (this.game.round >= this.game.totalRounds) this.finishAsHost();
       else { this.game.round += 1; this.startRoundAsHost(); }
     }, RESULT_DELAY_MS);
   }
 
   private startPhaseTimer(ms: number): void {
-    this.phaseDeadline = performance.now() + ms;
+    this.phaseDeadline = this.clock() + ms;
   }
 
   // ============================================
   // 종료
   // ============================================
 
-  /** 나간 플레이어 추적 (활성 인원 계산용) */
-  private leftPeers = new Set<string>();
-
-  /** 플레이어 이탈 — 호스트 처리.
-   *  활성 인원이 1명 이하가 되면 현재 점수로 최종 집계(사실상 남은 사람 승).
-   *  2명 이상이면 계속 — 나간 사람의 힌트/투표 차례는 각 phase 타임아웃이 자동으로 넘긴다. */
+  /** 플레이어 이탈 — 호스트 처리. 그 사람을 기다리던 자리는 곧바로 넘긴다 */
   onPeerLeft(peerId: string): void {
     if (!this.isHost || this.gameFinished) return;
-    this.leftPeers.add(peerId);
-    const active = this.ctx.players.filter((p) => p.role === 'player' && !this.leftPeers.has(p.peerId));
-    if (active.length <= 1) this.finishAsHost();
+    if (!this.presentIds().includes(peerId)) return; // 관전자
+    const wasHinter = this.game.phase === 'hint' && currentHinter(this.game) === peerId;
+    this.game.gone.push(peerId);
+    // 둘만 남으면 서로를 찍어 늘 동점이라 게임이 안 된다
+    if (this.presentIds().length < 3) { this.finishAsHost(); return; }
+
+    delete this.hostVotes[peerId];
+    if (peerId === this.liarPeerId && !this.resolved) { this.resolveRound(false, null); return; }
+    if (wasHinter) { this.nextHinter(); return; }
+    this.ctx.sendToPeer(encodeSync(this.game)); // 투표 버튼에서 빼도록
+    this.refreshUI();
+    if (this.game.phase === 'vote') this.maybeTally();
   }
 
   private finishAsHost(): void {
@@ -495,7 +520,7 @@ class LiarGameModule implements GameModule {
     this.gameFinished = true;
     this.game.phase = 'ended';
     const ranking = finalRanking(this.game);
-    const totalPlayers = this.game.players.length;
+    const totalPlayers = ranking.length;
     const rankings = ranking.map((r) => ({ peerId: r.peerId, nickname: r.nickname, score: r.score, rank: r.rank }));
     const summaryFor = (peerId: string): Record<string, unknown> => ({
       gameId: 'liar-game',
@@ -583,16 +608,17 @@ class LiarGameModule implements GameModule {
 
   private submitHint(text: string): void {
     if (this.isHost) this.handleHint(this.myPeerId, text);
-    else this.ctx.sendToPeer(encodeHint(this.myPeerId, text));
+    else this.toHost(encodeHint(this.myPeerId, text));
   }
   private submitVote(target: string): void {
-    this.votedThisRound = true;
+    this.votedRound = this.game.round;
+    this.myVote = target;
     if (this.isHost) this.handleVote(this.myPeerId, target);
-    else this.ctx.sendToPeer(encodeVote(this.myPeerId, target));
+    else this.toHost(encodeVote(this.myPeerId, target));
   }
   private submitGuess(word: string): void {
     if (this.isHost) this.handleGuess(this.myPeerId, word);
-    else this.ctx.sendToPeer(encodeGuess(this.myPeerId, word));
+    else this.toHost(encodeGuess(this.myPeerId, word));
   }
 
   private showMessage(text: string): void {
@@ -620,8 +646,6 @@ class LiarGameModule implements GameModule {
 
     if (this.isSpectator) { this.showMessage(t('관전 중')); return; }
 
-    if (g.phase === 'hint') this.votedThisRound = false; // 새 라운드 힌트 단계 = 투표 초기화
-
     if (g.phase === 'hint') {
       if (currentHinter(g) === this.myPeerId) {
         hintForm.style.display = '';
@@ -632,7 +656,9 @@ class LiarGameModule implements GameModule {
       }
     } else if (g.phase === 'vote') {
       voteBox.style.display = '';
-      this.buildVoteButtons(voteBox, this.votedThisRound);
+      const voted = this.votedRound === g.round;
+      this.buildVoteButtons(voteBox, voted);
+      if (voted) this.showMessage(t('투표 완료! 결과를 기다려요'));
     } else if (g.phase === 'guess') {
       if (g.accusedPeerId === this.myPeerId) {
         // 내가 지목당한 라이어 — 추측 입력
@@ -650,11 +676,12 @@ class LiarGameModule implements GameModule {
     const row = document.createElement('div');
     row.className = 'lg-vote-row';
     for (const p of g.players) {
-      if (p.peerId === this.myPeerId) continue; // 자기 자신 제외
+      if (p.peerId === this.myPeerId || g.gone.includes(p.peerId)) continue; // 자기 자신·나간 사람 제외
       const b = document.createElement('button');
       b.className = 'lg-vote-btn';
       b.textContent = p.nickname;
       b.disabled = disabled;
+      if (disabled && p.peerId === this.myVote) b.classList.add('voted');
       b.addEventListener('click', () => {
         // 한 번 누르면 전체 비활성 (변경 불가 — 단순화)
         box.querySelectorAll<HTMLButtonElement>('.lg-vote-btn').forEach((x) => { x.disabled = true; });

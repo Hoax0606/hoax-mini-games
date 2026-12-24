@@ -7,7 +7,7 @@
  *   revealedLiarPeerId/liarWon/liarGuess 는 라운드 결과 공개(reveal) 이후에만 채워짐.
  */
 
-import { t } from '../../core/i18n';
+import { t, answerForms } from '../../core/i18n';
 import type { Phrase } from '../../core/i18n';
 
 export type Phase = 'hint' | 'vote' | 'guess' | 'result' | 'ended';
@@ -52,6 +52,8 @@ export interface LiarGame {
   revealedWord: string | null;
   scores: Record<string, number>;
   players: PlayerMeta[];
+  /** 도중에 나간 사람. 차례·투표·라이어·순위에서 빠진다 */
+  gone: string[];
 }
 
 export const TOTAL_ROUNDS = 5;
@@ -97,6 +99,7 @@ export function createInitialGame(players: PlayerMeta[]): LiarGame {
     revealedWord: null,
     scores,
     players: players.slice(),
+    gone: [],
   };
 }
 
@@ -124,27 +127,33 @@ export function currentHinter(game: LiarGame): string | undefined {
   return game.order[game.hintIndex];
 }
 
-/** 다음 차례로. 2바퀴 다 돌면 { done: true } → 호출부가 투표 페이즈로 전환. */
+/** 다음 차례로 (나간 사람은 건너뛴다). 2바퀴 다 돌면 { done: true } → 호출부가 투표 페이즈로 전환. */
 export function advanceHinter(game: LiarGame): { done: boolean } {
-  game.hintIndex += 1;
-  if (game.hintIndex >= game.order.length) {
-    game.hintIndex = 0;
-    game.hintPass += 1;
-  }
+  do {
+    game.hintIndex += 1;
+    if (game.hintIndex >= game.order.length) {
+      game.hintIndex = 0;
+      game.hintPass += 1;
+    }
+  } while (game.hintPass <= game.totalPasses && game.gone.includes(currentHinter(game)!));
   return { done: game.hintPass > game.totalPasses };
 }
 
 // message 는 전선을 타니 받는 쪽 언어로 풀도록 Phrase 로 둔다 (core/i18n 참고)
 export type HintCheck = { ok: true } | { ok: false; message: Phrase };
 
-/** 힌트 검증 (호스트). 빈칸/길이/진짜 제시어 직접언급 금지. */
-export function validateHint(text: string, realKeyword: string): HintCheck {
+/**
+ * 힌트 검증 (호스트). 빈칸/길이/제시어 직접언급 금지.
+ * @param word **말한 사람이 받은** 제시어. 라이어는 빈 문자열 — 진짜 제시어로 검사하면
+ *             퇴짜 맞은 것만으로 라이어가 정답을 알아버린다.
+ */
+export function validateHint(text: string, word: string): HintCheck {
   const hint = text.trim();
   if (!hint) return { ok: false, message: '설명을 입력해주세요' };
   if (hint.length > HINT_MAXLEN) return { ok: false, message: ['{0}자 이하로 입력해주세요', HINT_MAXLEN] };
   // 제시어를 그대로 포함하면 게임이 무의미 → 거절 (공백 제거 후 비교)
   const norm = hint.replace(/\s/g, '');
-  if (realKeyword && norm.includes(realKeyword)) {
+  if (word && answerForms(word).some((w) => norm.includes(w.replace(/\s/g, '')))) {
     return { ok: false, message: '제시어를 직접 말하면 안 돼요' };
   }
   return { ok: true };
@@ -153,6 +162,12 @@ export function validateHint(text: string, realKeyword: string): HintCheck {
 // ============================================
 // 투표 집계 / 점수
 // ============================================
+
+/** 추측이 맞았나. 화면엔 보는 사람 언어로 뜨니 한국어·일본어 표기를 둘 다 받는다 */
+export function isCorrectGuess(guess: string, keyword: string): boolean {
+  const norm = (s: string): string => s.replace(/\s/g, '');
+  return answerForms(keyword).some((w) => norm(w) === norm(guess));
+}
 
 /**
  * 투표 집계 → 지목자. 단독 최다득표면 그 사람, 동점/무효면 null (라이어 승 처리).
@@ -195,9 +210,10 @@ export function scoreRound(
   }
 }
 
-/** 최종 순위 (누적 점수 내림차순, 동점 공동) */
+/** 최종 순위 (누적 점수 내림차순, 동점 공동). 도중에 나간 사람은 뺀다 */
 export function finalRanking(game: LiarGame): Array<{ peerId: string; nickname: string; score: number; rank: number }> {
   const rows = game.players
+    .filter((p) => !game.gone.includes(p.peerId))
     .map((p) => ({ peerId: p.peerId, nickname: p.nickname, score: game.scores[p.peerId] ?? 0 }))
     .sort((a, b) => b.score - a.score);
   let rank = 0;

@@ -51,8 +51,8 @@ export interface SyncPayload {
   found: { treasure: number; futile: number; kraken: number };
   /** 찾아야 할 보물 총 개수 (= 시작 인원수) */
   totalTreasure: number;
-  /** 턴 마감 시각(Date.now 기준). 0 이면 무제한 */
-  deadline: number;
+  /** 남은 시간(ms). 0 이면 무제한. 마감 '시각' 을 보내면 시계가 틀어진 기기에서 숫자가 어긋난다 */
+  remainMs: number;
   news: Phrase;
   winner: Role | null;
 }
@@ -86,7 +86,7 @@ export function decodeSync(msg: GameMessage): SyncPayload | null {
       kraken: num(p.found?.kraken, 0),
     },
     totalTreasure: num(p.totalTreasure, 0),
-    deadline: num(p.deadline, 0),
+    remainMs: num(p.remainMs, 0),
     news: isPhrase(p.news) ? p.news : '',
     winner: p.winner === 'crew' || p.winner === 'pirate' ? p.winner : null,
   };

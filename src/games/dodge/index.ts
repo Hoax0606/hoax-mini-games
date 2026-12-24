@@ -8,7 +8,6 @@
  *   - 죽으면(닿으면) 생존시간 확정. 호스트가 생존현황 집계 → 마지막 생존자 승, 순위=생존시간.
  */
 
-import { t } from '../../core/i18n';
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import {
@@ -180,6 +179,14 @@ class DodgeGameModule implements GameModule {
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
     this.renderer?.destroy();
     sound.stopBgm();
+  }
+
+  /** 플레이어 이탈 — 순위에서 뺀다. 남은 사람이 다 죽었으면 다음 프레임의 종료 판정이 끝낸다.
+   *  안 빼면 영영 안 죽는 사람으로 남아 1등이 된다. 게스트는 호스트 순위표로 따라온다. */
+  onPeerLeft(peerId: string): void {
+    if (!this.isHost || this.gameEnded) return;
+    this.standings.delete(peerId);
+    this.ctx.sendToPeer(encodeStandings([...this.standings.values()]));
   }
 
   setPaused(paused: boolean): void {
@@ -383,13 +390,21 @@ class DodgeGameModule implements GameModule {
     }
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
   }
   private detachInput(): void {
     this.unmountPad?.();
     this.unmountPad = null;
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
   }
+
+  private onBlur = (): void => {
+    // 창을 벗어나면 keyup 이 안 온다 → 한쪽으로 계속 달리지 않게 놓은 걸로 친다
+    this.leftHeld = false;
+    this.rightHeld = false;
+  };
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (this.isSpectator) return;

@@ -8,16 +8,8 @@
  *   - 규칙 (점수/턴/종료): rules.ts (순수 상태 머신). 착지 직후 applyDartHit 호출.
  *   - 렌더: render.ts. 매 프레임 state 스냅샷 받아 그림.
  *
- * 현재 범위:
- *   - 로컬 (혼자 플레이, 또는 같은 기기에서 턴 돌려가며) 완전 동작
- *   - 룸 옵션 mode / x01Variant 반영
- *   - 모든 모드 점수/종료 판정
- *   - 게임 종료 → overlay 노출 후 ctx.endGame
- *
- * 아직 없음:
- *   - 네트워크 동기화 (다른 기기 플레이어의 투척을 보거나 턴 넘기는 메시지) → Phase C.
- *     멀티플레이어에서도 "내 턴" 판정은 로컬 state 기반이라 기본은 동작하지만
- *     각 기기가 독립적으로 state 를 진화시키기 때문에 동기화 안 됨. 단판 로컬 테스트 전제.
+ *   - 네트워크: 투척만 주고받아 각자 같은 궤적을 재생하고(netSync.ts), 차례 넘김은 호스트가
+ *     정해 전체 상태로 뿌린다. 한 발을 놓친 사람도 차례가 바뀔 때마다 다시 맞춰진다.
  */
 
 import type { GameContext, GameMessage, GameModule, GameResult } from '../types';
@@ -37,6 +29,7 @@ import {
   createGameState,
   applyDartHit,
   advanceTurn,
+  removePlayer,
   toPlayerDisplays,
   modeLabel,
   gameOverSubtitle,
@@ -126,6 +119,10 @@ class DartsGameModule implements GameModule {
 
   /** 일시정지 — flight 진행 / 마우스 입력 / 턴 advance 모두 정지 */
   private paused = false;
+  /** 게스트: 호스트에게 상태를 달라고 해둔 상태. 답이 오면 판이 통째로 바뀌므로 그 전엔 못 던진다 */
+  private awaitingSync = false;
+  /** 호스트: 최종 결과를 보냈나 (다시 붙은 사람에게 재전송용) */
+  private endSent = false;
 
   // ============================================
   // GameModule 인터페이스
@@ -177,9 +174,7 @@ class DartsGameModule implements GameModule {
 
     // 게임 중 합류한 관전자/게스트라면 호스트에게 현재 state 요청.
     // 호스트는 자기 한정 — 메시지 안 보냄.
-    if (!this.isHost) {
-      this.ctx.sendToPeer(encodeHello(this.myPeerId));
-    }
+    if (!this.isHost) this.requestSync();
 
     this.rafId = requestAnimationFrame(this.loop);
   }
@@ -191,10 +186,12 @@ class DartsGameModule implements GameModule {
     const hello = decodeHello(msg);
     if (hello) {
       if (this.isHost) {
-        this.ctx.sendToPeer(
-          encodeSync({ game: this.game, stuckDarts: this.stuckDarts }),
-          { target: hello.peerId },
-        );
+        this.landFlight(); // 날아가던 다트까지 담아 보낸다 — 이 사람은 그 투척을 못 받았을 수 있다
+        this.sendSync(hello.peerId);
+        // 끝나는 순간 끊겼다 붙은 사람은 dart:end 를 못 받았다
+        if (this.endSent) {
+          this.ctx.sendToPeer(encodeEnd(this.buildResultFor(hello.peerId)), { target: hello.peerId });
+        }
       }
       return;
     }
@@ -205,7 +202,10 @@ class DartsGameModule implements GameModule {
       if (!this.isHost) {
         this.game = sync.game;
         this.stuckDarts = sync.stuckDarts;
-        // 중간 합류 sync: 이미 꽂힌 다트라 팝/폭발점수 없이 정착 상태로 표시
+        this.awaitingSync = false;
+        this.flight = null; // 받은 상태에 이미 반영됐다. 두면 한 번 더 꽂힌다
+        this.flyingDart = null;
+        // sync: 이미 꽂힌 다트라 팝/폭발점수 없이 정착 상태로 표시
         this.lastLandedAt = 0;
         this.scorePop = null;
       }
@@ -217,11 +217,11 @@ class DartsGameModule implements GameModule {
     if (t) {
       // 내 msg 가 릴레이로 돌아온 경우 드랍
       if (t.peerId === this.myPeerId) return;
-      // 이미 날아가는 다트 있으면 드랍 (정상 게임 흐름에선 발생 X)
-      if (this.flight || this.flyingDart) return;
-      // 현재 차례 플레이어만 던질 수 있음 — 방어 체크
+      // 앞 다트가 아직 날아가는 중이면(렉으로 몰려 옴) 바로 꽂고 받는다. 버리면 점수가 서로 달라진다
+      this.landFlight();
+      // 현재 차례 플레이어만, 턴이 안 끝났을 때만 던질 수 있음 — 방어 체크
       const cur = this.game.players[this.game.currentIdx];
-      if (!cur || cur.peerId !== t.peerId) return;
+      if (!cur || cur.peerId !== t.peerId || this.isTurnOver()) return;
       this.startFlight(t.fromX, t.fromY, t.vx, t.vy, /* fromRemote */ true);
       return;
     }
@@ -232,6 +232,42 @@ class DartsGameModule implements GameModule {
       this.ctx.endGame(e);
       return;
     }
+  }
+
+  /** 끊긴 사이의 투척과 차례를 놓쳤다 → 호스트 상태로 통째로 맞춘다 */
+  onReconnected(): void {
+    this.requestSync();
+  }
+
+  /**
+   * 플레이어 이탈. 모두가 각자 순서에서 뺀다 — 남의 차례 도중이면 날아가는 다트를 건드리지 않으려고.
+   * 나간 사람 차례였으면(또는 한 명만 남으면) 호스트가 바뀐 판을 한 번 더 뿌린다.
+   */
+  onPeerLeft(peerId: string): void {
+    if (this.destroyed || !removePlayer(this.game, peerId)) return;
+    this.flight = null;
+    this.flyingDart = null;
+    this.clearBoard();
+    if (!this.isHost) return;
+    if (this.turnAdvanceTimerId !== null) {
+      window.clearTimeout(this.turnAdvanceTimerId); // 이미 넘겼다. 두면 두 번 넘어간다
+      this.turnAdvanceTimerId = null;
+    }
+    this.sendSync();
+    if (this.game.finished) this.scheduleEndGame();
+  }
+
+  private requestSync(): void {
+    this.awaitingSync = true;
+    this.ctx.sendToPeer(encodeHello(this.myPeerId));
+  }
+
+  /** 호스트: 전체 상태 전송 (target 생략 = 전원) */
+  private sendSync(target?: string): void {
+    this.ctx.sendToPeer(
+      encodeSync({ game: this.game, stuckDarts: this.stuckDarts }),
+      target ? { target } : undefined,
+    );
   }
 
   destroy(): void {
@@ -328,13 +364,7 @@ class DartsGameModule implements GameModule {
   private onMouseDown = (e: MouseEvent): void => {
     if (this.destroyed || this.isSpectator || this.game.finished || this.paused) return;
     if (this.flight || this.tracking) return;
-    // 턴 넘김 대기 중(버스트/3다트 결과 감상)엔 던지기 금지 —
-    //   안 그러면 버스트로 이미 끝난 턴에 추가 다트가 점수에 반영되고(승리 강탈)
-    //   advanceTurn 타이머가 중복 예약돼 턴이 두 번 넘어감.
-    if (this.turnAdvanceTimerId !== null) return;
-    if (!this.isMyTurnNow()) return;
-    const cur = this.game.players[this.game.currentIdx];
-    if (!cur || cur.throwsThisTurn.length >= 3) return;
+    if (!this.canThrow()) return;
 
     const { lx, ly, nearPickup } = this.mouseToLogical(e);
     // 픽업 다트 근처에서만 집어들 수 있도록 — 과녁 위에서 무심코 눌러도 반응 X
@@ -373,6 +403,7 @@ class DartsGameModule implements GameModule {
     this.samples = [];
     this.heldDart = null;
     if (!release) return;
+    if (!this.canThrow()) return; // 쥐고 있는 사이 다시 맞춰져 내 차례가 아닐 수 있다
 
     const rawSpeed = Math.hypot(release.vx, release.vy);
     if (rawSpeed < MIN_FLICK_SPEED) return;
@@ -425,9 +456,19 @@ class DartsGameModule implements GameModule {
     return { lx: x, ly: y, nearPickup };
   }
 
-  private isMyTurnNow(): boolean {
+  /** 이번 턴이 끝나 다음 차례를 기다리는 중인가 (버스트/3다트 결과 감상) */
+  private isTurnOver(): boolean {
     const cur = this.game.players[this.game.currentIdx];
-    return !!cur && cur.peerId === this.myPeerId;
+    return this.game.finished || !cur || cur.bustThisTurn || cur.throwsThisTurn.length >= 3;
+  }
+
+  /**
+   * 턴 넘김 대기 중엔 던지기 금지 — 안 그러면 버스트로 이미 끝난 턴에 추가 다트가
+   * 점수에 반영되고(승리 강탈) 턴이 두 번 넘어감.
+   */
+  private canThrow(): boolean {
+    return !this.awaitingSync && !this.isTurnOver()
+      && this.game.players[this.game.currentIdx]!.peerId === this.myPeerId;
   }
 
   // ============================================
@@ -524,22 +565,28 @@ class DartsGameModule implements GameModule {
       return;
     }
 
-    if (result.turnEnded) {
+    // 차례 넘김은 호스트만 — 게스트가 각자 시계로 넘기면 다음 사람 투척과 순서가 엇갈린다
+    if (result.turnEnded && this.isHost) {
       // 다음 턴 대기 (3다트 결과 감상) → advanceTurn
       if (this.turnAdvanceTimerId !== null) window.clearTimeout(this.turnAdvanceTimerId);
       this.turnAdvanceTimerId = window.setTimeout(() => {
         this.turnAdvanceTimerId = null;
         advanceTurn(this.game);
         // 새 턴이 돌아오면 꽂힌 다트 리셋 (각 턴마다 과녁 초기화)
-        this.stuckDarts = [];
-        this.lastLandedAt = 0;
-        this.scorePop = null;
+        this.clearBoard();
+        this.sendSync();
         // advanceTurn 이 maxRounds 초과 감지로 finished 세팅했을 수도 있음
         if (this.game.finished) {
           this.scheduleEndGame();
         }
       }, TURN_END_DELAY_MS);
     }
+  }
+
+  private clearBoard(): void {
+    this.stuckDarts = [];
+    this.lastLandedAt = 0;
+    this.scorePop = null;
   }
 
   private scheduleEndGame(): void {
@@ -559,6 +606,7 @@ class DartsGameModule implements GameModule {
    * ctx.endGame 호출은 호스트의 authoritative msg 로만 트리거 (플랫폼 전제 준수).
    */
   private hostBroadcastEnd(): void {
+    this.endSent = true;
     for (const p of this.ctx.players) {
       if (p.peerId === this.myPeerId) continue;
       const result = this.buildResultFor(p.peerId);

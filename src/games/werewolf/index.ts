@@ -39,8 +39,6 @@ const DUMMY_PREFIX = '__ww_dummy_';
 const DEAL_TIMEOUT_MS = 40_000;
 const NIGHT_STEP_MS = 30_000;
 const VOTE_MS = 40_000;
-const RESULT_SHOW_MS = 9_000;
-const END_DELAY_MS = 1_500;
 const DUMMY_DELAY_MS = 900;
 /** 카드가 가운데에만 있는 밤 스텝의 대기 시간(정보 은폐용, 랜덤) */
 const MASK_MIN_MS = 2_500;
@@ -66,6 +64,9 @@ class WerewolfModule implements GameModule {
   private mySkip = false;
   private actedNight = false;
   private voted = false;
+  // ── 끊긴 사이 사라졌을 수 있는 내 입력 (다시 붙으면 재전송) ──
+  private lastAct: { step: number; action: NightAction } | null = null;
+  private myVote = '';
   private lastHelloAt = 0;
   /** 호스트만 씀 — 채팅 줄에 붙일 다음 일련번호 */
   private chatSeq = 0;
@@ -84,7 +85,6 @@ class WerewolfModule implements GameModule {
   private pendingPlayers: { peerId: string; nickname: string }[] = [];
   private stepChosen = new Set<string>(); // 이번 스텝에서 정보 선택을 이미 한 actor
   private stepDone = new Set<string>();    // 이번 스텝에서 완료한 actor
-  private dgCopy: Record<string, Role> = {}; // 도플갱어 peerId → 복사한 직업
   private hostVotes: Record<string, string> = {};
   private phaseDeadline = 0;
   private stepAdvancing = false;
@@ -100,7 +100,6 @@ class WerewolfModule implements GameModule {
   private dummyTimer: number | null = null;
   private destroyed = false;
   private ended = false;
-  private endScheduled = false;
   /** 결과 화면에서 "다음"을 누르면 이 결과로 결과 화면 이동 (타이머 자동 이동 대신) */
   private pendingResult: GameResult | null = null;
   private paused = false;
@@ -185,17 +184,26 @@ class WerewolfModule implements GameModule {
 
     const info = decodeNightInfo(msg);
     if (info) {
-      if (!this.isHost) { this.memos.push(info.info); this.render(); }
+      // 다시 붙으면 호스트가 본 것을 전부 다시 보낸다 — 이미 있는 건 넘긴다
+      const dup = this.memos.some((m) => JSON.stringify(m) === JSON.stringify(info.info));
+      if (!this.isHost && !dup) { this.memos.push(info.info); this.render(); }
       return;
     }
 
     const end = decodeEnd(msg);
-    if (end) { if (!this.isHost) { this.pendingResult = end; this.render(); } return; }
+    if (end) {
+      if (this.isHost) return;
+      this.pendingResult = end;
+      // 결과 공개 없이 끝난 판(사람이 너무 많이 나감)은 '다음' 버튼이 없으니 바로 넘어간다
+      if (this.state.phase === 'result') this.render();
+      else this.doResultNext();
+      return;
+    }
 
     // 호스트만 처리하는 클라 요청
     if (this.isHost) {
       const ready = decodeReady(msg);
-      if (ready) { this.handleReady(ready.from); return; }
+      if (ready) { this.handleReady(ready.from, ready.skip); return; }
       const act = decodeAct(msg);
       if (act) { this.handleAct(act.from, act.action); return; }
       const chat = decodeChat(msg);
@@ -220,18 +228,47 @@ class WerewolfModule implements GameModule {
     if (paused) this.pauseStart = performance.now();
     else if (this.pauseStart > 0) {
       const delta = performance.now() - this.pauseStart;
-      this.phaseDeadline += delta;
+      if (this.phaseDeadline > 0) this.phaseDeadline += delta;
       if (this.displayDeadline > 0) this.displayDeadline += delta;
       this.pauseStart = 0;
     }
   }
 
+  /** 다시 붙으면 상태를 새로 받고, 끊긴 사이 사라졌을 수 있는 내 입력도 다시 보낸다 */
+  onReconnected(): void {
+    this.ctx.sendToPeer(encodeHello(this.myPeerId));
+    const s = this.state;
+    if (s.phase === 'deal' && this.confirmedDeal) this.ctx.sendToPeer(encodeReady(this.myPeerId));
+    else if (s.phase === 'night' && this.lastAct?.step === s.nightStep) this.toHost(encodeAct(this.myPeerId, this.lastAct.action));
+    else if (s.phase === 'day') this.ctx.sendToPeer(encodeReady(this.myPeerId, this.mySkip));
+    else if (s.phase === 'vote' && this.voted) this.toHost(encodeVote(this.myPeerId, this.myVote));
+  }
+
   onPeerLeft(peerId: string): void {
     if (!this.isHost || this.destroyed || this.ended) return;
-    // 이탈자는 그냥 남겨둠(카드는 그대로). 단, 진행이 그 사람 행동을 기다리고 있으면 스킵.
-    if (this.state.phase === 'night') { this.stepDone.add(peerId); this.maybeAdvanceStep(); }
-    else if (this.state.phase === 'vote') { this.maybeResolveVote(); }
-    else if (this.state.phase === 'deal') { this.readySet.add(peerId); this.maybeStartNight(); }
+    if (!this.present().includes(peerId)) return; // 관전자
+
+    if (this.state.phase === 'setup') {
+      // 아직 카드를 안 나눴으니 자리째 뺀다. 카드 수는 방장이 새 인원에 맞춰 다시 고른다
+      this.pendingPlayers = this.pendingPlayers.filter((p) => p.peerId !== peerId);
+      this.state.players = this.pendingPlayers;
+    } else {
+      // 이탈자 자리는 남겨둠(카드는 그대로). 단, 아무도 그 사람을 기다리지 않는다.
+      this.state.gone.push(peerId);
+    }
+    if (this.present().length < MIN_PLAYERS) { this.finishTooFew(); return; }
+
+    this.readySet.delete(peerId);
+    this.skipSet.delete(peerId);
+    delete this.hostVotes[peerId];
+    this.state.readyCount = this.readySet.size;
+    if (this.state.phase === 'day') { this.afterSkipChange(); return; }
+    this.sync();
+    this.render();
+    // 카드가 가운데에만 있는 척 기다리는 스텝은 그대로 둔다 (끝나는 시각으로 정보가 샌다)
+    if (this.state.phase === 'night' && this.actorsOf(this.state.nightRole!).includes(peerId)) this.maybeAdvanceStep();
+    this.maybeStartNight();
+    this.maybeResolveVote();
   }
 
   // ============================================
@@ -259,7 +296,7 @@ class WerewolfModule implements GameModule {
     if (phaseKey !== this.lastPhaseKey) {
       this.lastPhaseKey = phaseKey;
       const dur = this.state?.phase === 'day' ? this.dayMs : this.state?.phase === 'vote' ? VOTE_MS : 0;
-      this.displayDeadline = dur > 0 ? now + (this.state?.remainMs ?? dur) : 0;
+      this.displayDeadline = dur > 0 ? this.clock() + (this.state?.remainMs ?? dur) : 0;
     }
     const renderNow = this.paused && this.pauseStart > 0 ? this.pauseStart : now;
     const remainMs = this.displayDeadline > 0 ? Math.max(0, this.displayDeadline - renderNow) : 0;
@@ -310,8 +347,8 @@ class WerewolfModule implements GameModule {
     // 낮에선 같은 버튼이 '바로 투표' 토글이다 — 한 번만 누르게 막으면 취소를 못 한다
     if (this.state.phase === 'day') {
       this.mySkip = !this.mySkip;
-      if (this.isHost) this.handleReady(this.myPeerId);
-      else this.ctx.sendToPeer(encodeReady(this.myPeerId));
+      if (this.isHost) this.handleReady(this.myPeerId, this.mySkip);
+      else this.ctx.sendToPeer(encodeReady(this.myPeerId, this.mySkip));
       this.render();
       return;
     }
@@ -324,8 +361,9 @@ class WerewolfModule implements GameModule {
 
   private doNightAct(a: NightAction): void {
     if (isTerminalAction(a)) this.actedNight = true;
+    this.lastAct = { step: this.state.nightStep, action: a };
     if (this.isHost) this.handleAct(this.myPeerId, a);
-    else this.ctx.sendToPeer(encodeAct(this.myPeerId, a));
+    else this.toHost(encodeAct(this.myPeerId, a));
     this.render();
   }
 
@@ -338,8 +376,9 @@ class WerewolfModule implements GameModule {
   private doVote(target: string): void {
     if (this.voted) return;
     this.voted = true;
+    this.myVote = target;
     if (this.isHost) this.handleVote(this.myPeerId, target);
-    else this.ctx.sendToPeer(encodeVote(this.myPeerId, target));
+    else this.toHost(encodeVote(this.myPeerId, target));
     this.render();
   }
 
@@ -351,7 +390,7 @@ class WerewolfModule implements GameModule {
   private startSetupAsHost(players: { peerId: string; nickname: string }[]): void {
     this.setupDeck = [...setupFor(players.length)];
     this.state = {
-      phase: 'setup', players, setup: [...this.setupDeck], readyCount: 0, skipCount: 0,
+      phase: 'setup', players, gone: [], setup: [...this.setupDeck], readyCount: 0, skipCount: 0,
       nightRole: null, nightStep: 0, nightTotal: 0, chatLog: [], reveal: null,
     };
     this.sync();
@@ -389,6 +428,7 @@ class WerewolfModule implements GameModule {
     this.state = {
       phase: 'deal',
       players,
+      gone: [],
       setup: deck,
       readyCount: 0,
       skipCount: 0,
@@ -410,11 +450,11 @@ class WerewolfModule implements GameModule {
     this.ctx.publishSpectatorInfo(players.map((p) => ({
       label: p.nickname,
       value: ROLE_META[this.deal.origRole[p.peerId]!].name,
-      hot: this.deal.origRole[p.peerId] === 'werewolf',
+      hot: this.deal.origRole[p.peerId] === 'wolf',
     })));
 
     this.state.readyCount = this.readySet.size;
-    this.phaseDeadline = performance.now() + DEAL_TIMEOUT_MS;
+    this.phaseDeadline = this.clock() + DEAL_TIMEOUT_MS;
     this.sync();
     this.render();
     sound.play('pop');
@@ -423,24 +463,29 @@ class WerewolfModule implements GameModule {
     this.maybeStartNight();
   }
 
-  private handleReady(from: string): void {
-    // 낮 토론에선 같은 메시지를 '바로 투표' 토글로 쓴다.
+  private handleReady(from: string, skip?: boolean): void {
+    // 낮 토론에선 같은 메시지를 '바로 투표' 켬/끔으로 쓴다.
     // 할 말 다 했는데 타이머만 보고 있는 게 제일 지루해서.
-    if (this.state.phase === 'day') { this.toggleSkip(from); return; }
-    if (this.state.phase !== 'deal') return;
+    if (skip !== undefined) { this.setSkip(from, skip); return; }
+    if (this.state.phase !== 'deal' || this.readySet.has(from)) return;
     this.readySet.add(from);
     this.state.readyCount = this.readySet.size;
     this.sync();
     this.maybeStartNight();
   }
 
-  /** 바로 투표 토글. 전원이 누르면 곧바로 투표 단계로 */
-  private toggleSkip(from: string): void {
-    if (!this.state.players.some((p) => p.peerId === from)) return;
-    if (this.skipSet.has(from)) this.skipSet.delete(from);
-    else this.skipSet.add(from);
+  /** 바로 투표 켬/끔. 전원이 누르면 곧바로 투표 단계로 */
+  private setSkip(from: string, skip: boolean): void {
+    if (this.state.phase !== 'day' || !this.present().includes(from)) return;
+    if (this.skipSet.has(from) === skip) return;
+    if (skip) this.skipSet.add(from);
+    else this.skipSet.delete(from);
+    this.afterSkipChange();
+  }
+
+  private afterSkipChange(): void {
     this.state.skipCount = this.skipSet.size;
-    if (this.state.players.every((p) => this.skipSet.has(p.peerId))) {
+    if (this.present().every((id) => this.skipSet.has(id))) {
       this.startVote();
       return;
     }
@@ -450,7 +495,7 @@ class WerewolfModule implements GameModule {
 
   private maybeStartNight(): void {
     if (this.state.phase !== 'deal') return;
-    const allReady = this.state.players.every((p) => this.readySet.has(p.peerId));
+    const allReady = this.present().every((id) => this.readySet.has(id));
     if (allReady) this.startNight();
   }
 
@@ -464,7 +509,6 @@ class WerewolfModule implements GameModule {
     this.stepIdx = 0;
     this.hostNightLog = [];
     this.hostSwapLog = [];
-    this.dgCopy = {};
     this.sync();
     this.beginStep();
   }
@@ -480,12 +524,12 @@ class WerewolfModule implements GameModule {
     this.state.nightStep = this.stepIdx + 1;
 
     const actors = this.actorsOf(role);
-    if (actors.length === 0) {
-      // 카드가 가운데에만 있음 — 잠깐 대기 후 다음 (정보 은폐)
+    if (actors.every((a) => this.state.gone.includes(a))) {
+      // 카드가 가운데에만 있거나 나간 사람 것 — 잠깐 대기 후 다음 (정보 은폐)
       this.sync();
       this.render();
       const mask = MASK_MIN_MS + Math.random() * (MASK_MAX_MS - MASK_MIN_MS);
-      this.phaseDeadline = performance.now() + mask;
+      this.phaseDeadline = this.clock() + mask;
       return;
     }
 
@@ -513,7 +557,7 @@ class WerewolfModule implements GameModule {
       for (const m of actors) this.sendMemo(m, { kind: 'masons', peerIds: actors.filter((x) => x !== m), solo });
     }
 
-    this.phaseDeadline = performance.now() + NIGHT_STEP_MS;
+    this.phaseDeadline = this.clock() + NIGHT_STEP_MS;
     this.sync();
     this.render();
     this.scheduleDummies();
@@ -537,7 +581,6 @@ class WerewolfModule implements GameModule {
         const target = action.target;
         if (target === from || !this.deal.origRole[target]) return;
         const copied = this.deal.origRole[target]!; // 도플갱어가 맨 처음이라 target 의 최초 역할 = 현재 역할
-        this.dgCopy[from] = copied;
         this.deal.curCard[from] = copied; // 복사 즉시 그 직업이 됨 (승패도 이 카드 기준)
         this.hostSwapLog.push(t('도플갱어가 {0}의 직업({1})을 복사했어요.', this.nickOf(target), t(ROLE_META[copied].name)));
         this.sendMemo(from, { kind: 'doppelCopied', target, role: copied });
@@ -563,6 +606,8 @@ class WerewolfModule implements GameModule {
       case 'wolfPeek': {
         // 혼자 늑대만 유효 — 가운데 1장 엿보기 (완료 아님, 확인 대기)
         if (this.actorsOf('wolf').length !== 1) return;
+        if (this.stepChosen.has(from)) return; // 답이 오기 전에 두 장을 누르면 둘 다 보인다
+        this.stepChosen.add(from);
         const c = clampCenter(action.center);
         this.sendMemo(from, { kind: 'peeked', center: c, role: this.deal.center[c]! });
         this.hostNightLog.push(t('혼자인 늑대가 가운데 카드를 확인했어요.'));
@@ -636,7 +681,7 @@ class WerewolfModule implements GameModule {
   private maybeAdvanceStep(): void {
     if (this.state.phase !== 'night' || this.stepAdvancing) return;
     const actors = this.actorsOf(this.state.nightRole!);
-    if (actors.every((a) => this.stepDone.has(a))) this.advanceStep();
+    if (actors.every((a) => this.stepDone.has(a) || this.state.gone.includes(a))) this.advanceStep();
   }
 
   /** 시간초과 — 미완료 actor 를 강제 완료하고 진행 */
@@ -665,7 +710,7 @@ class WerewolfModule implements GameModule {
     this.skipSet = new Set(this.state.players.filter((p) => isDummy(p.peerId)).map((p) => p.peerId));
     this.state.skipCount = this.skipSet.size;
     this.mySkip = false;
-    this.phaseDeadline = performance.now() + this.dayMs;
+    this.phaseDeadline = this.clock() + this.dayMs;
     this.sync();
     this.render();
     sound.play('pop');
@@ -687,7 +732,7 @@ class WerewolfModule implements GameModule {
   private startVote(): void {
     this.state.phase = 'vote';
     this.hostVotes = {};
-    this.phaseDeadline = performance.now() + VOTE_MS;
+    this.phaseDeadline = this.clock() + VOTE_MS;
     this.sync();
     this.render();
     this.scheduleDummies();
@@ -695,7 +740,7 @@ class WerewolfModule implements GameModule {
 
   private handleVote(from: string, target: string): void {
     if (this.state.phase !== 'vote') return;
-    if (!this.state.players.some((p) => p.peerId === from)) return;
+    if (!this.present().includes(from)) return;
     if (!this.state.players.some((p) => p.peerId === target)) return;
     this.hostVotes[from] = target;
     this.maybeResolveVote();
@@ -703,7 +748,7 @@ class WerewolfModule implements GameModule {
 
   private maybeResolveVote(): void {
     if (this.state.phase !== 'vote') return;
-    const allVoted = this.state.players.every((p) => p.peerId in this.hostVotes);
+    const allVoted = this.present().every((id) => id in this.hostVotes);
     if (allVoted) this.resolveVote();
   }
 
@@ -727,7 +772,7 @@ class WerewolfModule implements GameModule {
       votes: { ...this.hostVotes },
       executed,
       winningTeam,
-      winners,
+      winners: winners.filter((id) => !this.state.gone.includes(id)), // 나간 사람은 이기지 못한다
       nightLog: [...this.hostNightLog, ...hunterLog],
       swapLog: [...this.hostSwapLog],
     };
@@ -781,13 +826,15 @@ class WerewolfModule implements GameModule {
     };
   }
 
-  private scheduleEnd(result: GameResult, delay = RESULT_SHOW_MS): void {
-    if (this.endScheduled) return;
-    this.endScheduled = true;
-    window.setTimeout(() => {
-      if (this.destroyed) return;
-      this.ctx.endGame(result);
-    }, this.isHost ? delay : END_DELAY_MS);
+  /** 사람이 너무 많이 나가 판이 성립 안 할 때 — 승패 없이 바로 결과 화면으로 */
+  private finishTooFew(): void {
+    this.ended = true;
+    this.phaseDeadline = 0;
+    const result: GameResult = { winner: null, summary: { gameId: 'werewolf', winningTeam: 'none' } };
+    for (const p of this.ctx.players) {
+      if (p.peerId !== this.myPeerId) this.ctx.sendToPeer(encodeEnd(result), { target: p.peerId });
+    }
+    this.ctx.endGame(result);
   }
 
   // ============================================
@@ -871,13 +918,32 @@ class WerewolfModule implements GameModule {
 
   /** 합류/재요청한 peer 에게 현재 상태 + 역할 + 밤 메모 재전송 */
   private sendStateTo(peerId: string): void {
-    this.ctx.sendToPeer(encodeSync({ ...this.state, remainMs: Math.max(0, this.phaseDeadline - performance.now()) }), { target: peerId });
+    this.ctx.sendToPeer(encodeSync({ ...this.state, remainMs: Math.max(0, this.phaseDeadline - this.clock()) }), { target: peerId });
     if (this.deal && this.deal.origRole[peerId]) {
       this.ctx.sendToPeer(encodeRole(this.deal.origRole[peerId]!), { target: peerId });
     }
     for (const m of this.hostMemos[peerId] ?? []) {
       this.ctx.sendToPeer(encodeNightInfo(m), { target: peerId });
     }
+    if (this.state.reveal) {
+      const spectator = !this.state.players.some((p) => p.peerId === peerId);
+      this.ctx.sendToPeer(encodeEnd(this.resultFor(this.state.reveal, peerId, spectator)), { target: peerId });
+    }
+  }
+
+  /** 아직 남아 있는 사람들 */
+  private present(): string[] {
+    return this.state.players.map((p) => p.peerId).filter((id) => !this.state.gone.includes(id));
+  }
+
+  /** 호스트에게만 보낸다. 대상 없이 보내면 호스트가 다른 게스트에게도 중계해서 비밀이 새어 나간다 */
+  private toHost(msg: GameMessage): void {
+    this.ctx.sendToPeer(msg, { target: this.ctx.players.find((p) => p.isHost)?.peerId });
+  }
+
+  /** 제한 시간용 시계 — 정지 중엔 멈춘 시각. 그 사이 새로 건 타이머가 재개할 때 두 번 밀리지 않게 */
+  private clock(): number {
+    return this.paused && this.pauseStart > 0 ? this.pauseStart : performance.now();
   }
 
   private myNick(): string {
@@ -901,7 +967,7 @@ function orderPlayersHostFirst(players: Player[]): Player[] {
 }
 
 function emptyState(): PublicState {
-  return { phase: 'deal', players: [], setup: [], readyCount: 0, skipCount: 0, nightRole: null, nightStep: 0, nightTotal: 0, chatLog: [], reveal: null };
+  return { phase: 'deal', players: [], gone: [], setup: [], readyCount: 0, skipCount: 0, nightRole: null, nightStep: 0, nightTotal: 0, chatLog: [], reveal: null };
 }
 
 function isDummy(peerId: string): boolean {

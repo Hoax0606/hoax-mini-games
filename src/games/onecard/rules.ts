@@ -110,3 +110,17 @@ export function advanceTurn(
   }
   return i;
 }
+
+/**
+ * 최종 순위. 손 비운 순서 → 끝까지 버틴 사람(카드 적은 순) → 기권(늦게 한 사람이 위) → 나간 사람.
+ * 기권은 카드가 몇 장이든 버틴 사람보다 아래다 — 안 그러면 앞설 때 기권하는 게 이득이 된다.
+ */
+export function finalOrder(
+  order: string[], finished: string[], out: string[], left: Set<string>, handCount: (peerId: string) => number,
+): string[] {
+  const tier = (p: string): number => (left.has(p) ? 2 : out.includes(p) ? 1 : 0);
+  const rest = order
+    .filter((p) => !finished.includes(p))
+    .sort((a, b) => tier(a) - tier(b) || out.indexOf(b) - out.indexOf(a) || handCount(a) - handCount(b));
+  return [...finished, ...rest];
+}
