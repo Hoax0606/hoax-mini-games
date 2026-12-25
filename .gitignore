@@ -24,8 +24,13 @@ dist-ssr
 *.sw?
 .superpowers/
 
-# Claude Code 개인 로컬 설정 (권한 등) — 공유 불필요
-.claude/settings.local.json
+# Claude Code — 룰·스킬·공용 설정만 공유하고 나머지(개인 설정, 잠금 파일 등)는 뺀다.
+# 첫 줄은 PC 전역 gitignore 가 .claude/ 를 통째로 무시해도 여기선 올라가게 하려는 것
+!.claude/
+.claude/*
+!.claude/rules/
+!.claude/skills/
+!.claude/settings.json
 
 # oh-my-claudecode 작업 산출물 (로컬 전용)
 .omc/
