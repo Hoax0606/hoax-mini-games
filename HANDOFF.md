@@ -1,9 +1,311 @@
 # Hoax Minigames — 진행 상황 & 다음 작업 인계
 
-다른 머신(집)에서 이 프로젝트를 이어서 작업할 때 읽는 문서.
-**Claude Code 첫 프롬프트로 "HANDOFF.md 정독하고 이어서 진행해줘" 라고 시작하면 됨.**
+다른 머신에서 이어서 작업할 때 읽는 문서. **"현재 상태" 만 읽으면 시작할 수 있다.** 나머지는 필요할 때 찾아본다.
+작업 규칙은 `CLAUDE.md` 와 `.claude/rules/` 에 있다. 여기 적힌 내용이 코드와 다르면 코드가 맞다.
 
-마지막 업데이트: **2026-11-27 (O)** (게임 29개 · 변경 로그 · 29개 도움말)
+마지막 업데이트: **2026-12-26 (P)**
+
+---
+
+## 📌 현재 상태
+
+게임 **31개** (목록 · 인원은 `src/games/registry.ts`), 한국어 + 일본어, PC + 폰.
+배포: https://hoax0606.github.io/hoax-mini-games/
+
+| 기능 | 상태 |
+|---|---|
+| 누가 나가도 계속 | ✅ 31개 게임 전부 |
+| 재연결 | ✅ 게스트 9초 / 호스트 12초 안이면 이어서 진행 |
+| 방장 이양 | ✅ 하던 판은 접고 새 방장 대기실로. 판을 이어서 하는 건 안 만들었다 |
+| 관전 | ✅ 8명까지, 도중 입장 가능 |
+| 폰 | ✅ 크롬 폰 에뮬레이션까지 확인 |
+
+### 다음 작업
+
+정해진 것은 없다. 후보:
+
+- **알까기 재설계** — 판 네 변에 배치하는 방식이라 5인 이상이 안 되고, 먼저 치는 쪽이 유리하다. 다른 형식으로 갈아엎기로 했다 (Henry)
+- **똥 피하기 공격 아이템** — ⭐ 을 먹으면 아무 상대에게 똥폭탄
+- 게임 속 캔버스 HUD 아이콘 — 그 게임을 고칠 때 같이
+- 그림 엔진 공용화 (그림 퀴즈 · 스토리텔링 · 가짜 화가가 각자 복사본을 갖고 있다)
+
+### 아직 확인 못 한 것
+
+- **실제 폰, 실제 인터넷 연결.** 12-24 의 이탈 · 재연결 · 폰 작업은 한 PC 의 브라우저 여러 개로만 확인했다
+- 12-24 마지막 버그 6개(`1e1f911`)는 모의 실행까지만. 가짜 화가 종료 문구는 코드로만 확인했다
+- 옛 세션 기록에 "미검증" 으로 남은 브루마블 · 꼬들 · 가짜 화가 항목은 해보니 아직까진 문제없다고 한다 (Henry, 2026-12-26). 제보가 오면 그때 본다
+
+### Henry 가 덮은 것 (먼저 꺼내지 말 것)
+
+- 라이어게임이 안 켜지던 건 · 대기실이 멈추던 건 · 루미큐브 첫 등록이 거부되던 건. "또 나오면 말해줄게"
+- 자잘한 UI 3개(모달 스크롤락 / N인 헤더 2명 표시 / 다트 랭크 여백)는 안 하기로 했다
+
+---
+
+## 🚀 빠른 시작 (다른 머신에서)
+
+```bash
+git clone https://github.com/Hoax0606/hoax-mini-games.git
+cd hoax-mini-games
+npm install
+npm run dev       # http://localhost:5173/hoax-mini-games/
+```
+
+- 여러 명 테스트는 창을 여러 개 띄운다. 로컬 서버로 하는 법은 `.claude/rules/network.md` 의 "확인하는 법"
+- Cursor Simple Browser 는 P2P 가 불안정하다. 실제 브라우저를 쓴다
+- 배포 직후 옛 화면이 보이면 강력 새로고침
+
+---
+
+## 🧱 구조
+
+- 폴더: `src/core` 연결·소리·저장 / `src/screens` 화면 / `src/ui` 공용 부품 / `src/games/<id>` 게임 / `src/data` 변경 로그·번역
+- 메시지: 플랫폼은 `src/games/types.ts` 의 `NetworkMessage`, 게임은 각 `netSync.ts`. 규칙은 `.claude/rules/network.md`
+- 새 게임: `/new-game`. 게임별 설계 문서는 `docs/superpowers/`
+
+### 역할 (GameContext.role + isSpectator)
+- `role: 'host'` — 방장. 승리 판정자.
+- `role: 'guest'` + `isSpectator: false` — 일반 플레이어.
+- `role: 'guest'` + `isSpectator: true` — 관전자. 입력/브로드캐스트 없음, 렌더만.
+
+### 핵심 설계 원칙
+
+1. **에어하키** = 호스트 authoritative 물리, 30Hz state broadcast.
+2. **배틀 테트리스** = 로컬 시뮬레이션, 10Hz 스냅샷. 호스트는 승리 판정만.
+3. **사과 게임** = 독립 보드(같은 seed로 동일 배치) + 게임 중 상대 점수 비공개. 타이머 만료 시점에만 점수 공유, 호스트 1초 grace period 후 랭킹 집계.
+4. **오목** = 호스트 authoritative. 게스트는 `go:request_move` 로 의사 전달 → 호스트 검증 후 `go:move` broadcast. 각 턴 30초, 타임아웃은 호스트가 판정.
+5. **반응속도** = 각자 독립 5라운드. 라운드 종료 시점에만 broadcast. 호스트가 전원 완료 감지 → per-peer `rx:end`.
+6. **다트** = rules.ts 순수 상태머신 + 플릭 투척 물리. 각 클라이언트가 결정론적 시뮬레이션 — 투척자가 `dart:throw`(초기 속도) broadcast 하면 수신 측이 같은 파라미터로 물리 재생해 착지점·점수 수렴. 호스트가 `dart:end`로 per-peer 결과. 관전자 중간 합류는 `dart:hello`/`dart:sync` 핸드셰이크로 처리.
+7. **게임 모듈 확장성**: `src/games/<id>/` + `GameModule` + registry. 결과 화면만 `resultScreen.ts` 에 게임별로 붙인다. 전체 순서는 `/new-game`.
+8. **관전자 결과 화면 이동**: 플레이어는 게임 내부 end 메시지, 관전자는 플랫폼 `game_end` broadcast.
+
+---
+
+## 🎵 BGM (bgm.ts)
+
+각 게임이 자기 BGM 재생 — chiptune 스타일 짧은 루프(8마디), 멜로디+베이스 2트랙.
+- `sound.startBgm(id)` — 쓸 수 있는 id 는 `bgm.ts` 의 `BgmId`. 전용 곡이 없는 게임은 대부분 `'apple-game'` 을 같이 쓴다
+- `sound.stopBgm()` — 게임 모듈 destroy 에서 호출
+- `storage.bgmEnabled=false` 면 no-op
+- BGM 은 SFX 보다 작게 (마스터 게인 × 0.35)
+- 끊김 없는 루프 (한 루프 끝 50ms 전에 다음 루프 스케줄)
+
+**각 BGM 특징**:
+- 에어하키: C 메이저 · 140 BPM · square · 경쾌 (2026-04-24 훅 강화판)
+- 배틀 테트리스: A 마이너 · 110 BPM · triangle · 긴장감
+- 사과 게임: F 메이저 · 95 BPM · triangle · 밝고 느긋
+- 오목: F 메이저 · 88 BPM · triangle · 따뜻·잔잔
+- 다트: C 메이저 · 100 BPM · triangle · 경쾌한 아르페지오
+- 반응속도: G 메이저 · 105 BPM · square (2026-04-25 추가, "반복 모티프 + 가벼운 긴장감")
+- 알까기: A 마이너 펜타토닉 · 90 BPM · triangle · 한국 전통 놀이풍 + 살짝 긴장
+- 끝말잇기: D 마이너 펜타토닉 · 92 BPM · triangle · 사색적 + 한국 전통풍
+- 그림 퀴즈: 사과게임 BGM 재활용 (F 메이저 · 밝고 느긋). 전용 BGM 은 후속 여지
+- 스토리텔링: 사과게임 BGM 재활용 (밝고 느긋). 전용 BGM 은 후속 여지
+
+---
+
+## 🧩 플랫폼 확장 기능 (2026-04-24 회사컴 추가)
+
+### Ping 측정 (peer.ts)
+- HostSession 이 2초마다 모든 게스트에게 `ping_req` 전송
+- 게스트 자동 `ping_ack` 회신 → 호스트가 RTT/2 를 편도 ms 로 기록
+- 호스트가 `ping_report` 로 해당 게스트에 ms 통지 (게스트 UI 표시용)
+- `HostSession.onPingChanged(ReadonlyMap<peerId, ms>)` 콜백
+- 게임 중 설정 창에 막대 3칸으로 표시한다 (60ms 미만 3칸, 150ms 미만 2칸). TURN 중계로 붙었으면 "중계" 라고 뜨고 한 칸 깎인다
+
+### 이모지 리액션 (src/ui/reactions.ts)
+- 이모지 목록은 `REACTION_EMOJIS` (40개). 게임 중엔 바를 끌어서 옮길 수 있다
+- 클릭 시 `reaction` 메시지 broadcast → 모든 화면에 풍선 애니 (2.4s fade)
+- 400ms throttle 스팸 방지
+- 대기실 / 게임 화면 / (결과 화면) 어디서든 재사용
+
+### URL 공유 입장 (main.ts, waitingRoom.ts, joinRoom.ts)
+- 대기실에 "🔗 링크" 버튼 → 현재 URL 에 `?room=XXXXX` 붙여 복사
+- 친구가 링크로 접속 시 main.ts 가 감지 → `createJoinRoomScreen('', { initialCode, autoJoin: true })` 자동 진입
+- 닉네임 없으면 닉네임 입력 후 자동으로 join
+- 새로고침 시 재입장 루프 방지를 위해 URL 에서 `room` 파라미터 즉시 제거
+
+### 통계 화면 (statsScreen.ts + storage.GameStats)
+- localStorage 에 게임별 plays/wins/losses/draws/lastPlayedAt + custom best record
+- `storage.recordGameResult(gameId, winner, bestEntries)` — 결과 화면에서 호출
+- best 는 자유 스키마: `{ key, value, higherIsBetter }` 배열. 게임마다 의미 다름 (사과 bestScore, 반응속도 bestMs 등)
+- **머신별 독립** — 집/회사 PC 에서 기록 따로 쌓임
+
+### 인게임 메뉴 모달 + 멀티 일시정지 (2026-04-25 추가)
+- 게임 화면 우측 상단 ⚙️ 버튼 → 모달. **Esc 는 보스키**(가짜 윈도우 업데이트 화면, 켜지면 전원 정지)
+- 모달 내용: 마스터 볼륨 슬라이더 / BGM 토글 / SFX 토글 / "메뉴로 (방 나가기)"
+- 모달 열림 → `pause` 메시지 broadcast (호스트가 다른 게스트에 relay) + 자기 `gameModule.setPaused(true)` 호출
+- 다른 플레이어 화면: 반투명 dim overlay + `⏸️ {닉네임} 가 잠시 멈췄어요` 안내 + canvas 마우스 입력 차단
+- 모달 닫힘 / "계속하기" → `resume` broadcast → 모두 정상 재개
+
+### Firebase 공개방 디렉토리 (2026-05-15 추가)
+- `src/core/firebase.config.ts` 에 Firebase 프로젝트 설정 (apiKey/databaseURL/projectId 등). 비워두면 공개방 기능이 **자동 비활성** — 비공개방(코드 입력) 흐름은 영향 X. 현재는 실제 프로젝트 값이 들어있음 (`hoax-mini-games`, Asia-Southeast1).
+- `src/core/roomDirectory.ts`:
+  - `publishRoom(entry)` — 호스트가 공개방 만들 때 등록 + `onDisconnect` 자동 제거 (좀비 방 방지).
+  - `updatePublicRoom(roomId, partial)` — 인원 변동 / status 변화(`waiting` ↔ `playing`).
+  - `unpublishRoom(roomId)` — 정상 종료 시 명시적 제거.
+  - `subscribePublicRooms(cb)` — 실시간 리스트 구독. `createdAt` 내림차순 정렬.
+- 메인 메뉴 "🌐 공개방 찾기" → `src/screens/publicRooms.ts` 화면 → 카드 클릭 시 `joinRoom` autoJoin 으로 즉시 입장.
+- `waitingRoom.ts` 호스트 진입 시 `!isPrivate` 면 `publishRoom`, 인원 변동마다 `updatePublicRoom`, 게임 시작 시 status `playing`, 게임 끝나면 다시 `waiting` (또는 방 종료 시 `unpublishRoom`).
+
+### 인게임 채팅 (2026-05-15 추가)
+- `src/ui/chat.ts` — 우측 사이드 채팅 패널. 대기실 / 게임 화면 / (결과 화면) 어디서든 같은 패턴으로 박는다:
+  1. `buildChatPanelHTML()` 결과를 screen el 끝에 박음
+  2. `wireChatPanel(el, { onSend })` 로 입력 핸들러 연결 (Enter 송신, 250ms throttle, maxLen 500)
+  3. 송신 시 자기 화면에 `appendChatMessage` 직접 호출 (네트워크 echo 없음)
+  4. 수신 시에도 같은 `appendChatMessage`
+- **네트워크 모델 (호스트 = 허브)**: 게스트가 보내면 host 에게만 송신 → 호스트가 자기 화면 append + 다른 게스트 relay. 호스트가 보내면 자기 화면 append + 전체 broadcast.
+- **방 내부 history 유지**: `chat.ts` 모듈 레벨 배열에 누적, 화면 전환(대기실→게임→결과) 시 `restoreChatHistory` 로 자동 복원. 메인 메뉴 진입(=방 떠남)에서 `clearChatHistory` 로 초기화.
+- 메시지 100개 cap, 시스템 메시지(입장/퇴장) 별도 스타일.
+
+### `GameModule.setPaused(paused)` 선택 메서드 (게임별 정지)
+인터페이스 (types.ts):
+```ts
+setPaused?(paused: boolean): void;
+```
+- 에어하키: stepPhysics + ah:state broadcast 정지
+- 테트리스: engine.update + bt:state broadcast 정지, lastFrameTime 리셋
+- 사과: 타이머 보정 (paused 동안 startedAt 더해줌)
+- 오목: turnStartedAt + startedAt 보정
+- 반응속도: 모든 setTimeout 정지, phase 별 재개 (waiting → 재시작 / go → waitStartedAt 보정 / result/foul → setTimeout 재시작)
+- 다트: flight 진행 정지, 진행 중 windup 취소
+
+---
+
+## ⚠️ 과거 피드백 히스토리 (같은 실수 반복 방지)
+
+### 디자인 — Henry가 반복 강조
+1. **"젤리 느낌"** 금지. 말렛/퍽에 방사 그라데이션+반투명 광택 금지. **솔리드 단색 + 얇은 옆면 오프셋**.
+2. **귀 제거** — 단순 원반 + 손잡이.
+3. **"퍽 밝게"** — 와인색 X, 밝은 핫핑크.
+4. **"과하게 귀여울 필요 X"** — 얼굴/표정/볼터치 안 씀.
+5. **디자인 일관성** — 새 일러스트는 기존 썸네일 톤 따름.
+
+### 게임 고유색 · 커서
+- **사과**: fill `#ff8a9f` / stroke `#c04058` / 꼭지 `#8b5a2b` / 잎 `#86e8c4` (사물 고유색이라 유지)
+- **다트판**: 외곽 링 검정(`#1c1820`). 교차 링 `#2a9488` 청록 · Bull 빨강 `#ef5350`/`#c0392b` · 플라이트 노랑 `#ffd454`
+- **다트**: 팁 `#1c1820` 검정 / 배럴 `#6e5872` 짙은 라벤더 / 샤프트 `#fdf6ec` 크림 / 플라이트 `#b89aff` 라벤더 + `#ffd454` 노랑
+- **커서**: 기본 `.game-canvas { cursor: none }` (에어하키용). 마우스 쓰는 게임은 `canvas.style.cursor = 'crosshair'` 로 inline override.
+
+### 게임플레이
+- **에어하키 퍽 start 전 정지** + 카운트다운 없음.
+- **골 직후 화면 멈춤 방지** → `gameEnded` 후에도 loop 유지, 파티클 fade-out.
+- **말렛 중앙선 넘는 버그 수정** → 게스트 로컬 예측에서도 `constrainToMyHalf()`.
+- **테트리스 탑아웃 버그 수정 (2026-04-23)** → `spawnPosition` y=-1. `collides`의 `row<0 허용`과 조합.
+- **테트리스 소프트드롭은 좌우 이동보다 빠르게** → `SOFT_DROP_INTERVAL_MS`(지금 8) 별도 상수.
+- **사과 게임 스포일러 전면 제거 (2026-04-24)** → 드래그 박스의 합 숫자 표시 X, 합 상태별 색 힌트 X (10/초과/미만 색 분기 폐기). 단일 연분홍.
+- **사과 게임 실시간 점수 비공개 (2026-04-24)** → 게임 중엔 상대 점수 공유 X. 타이머 만료 시점에만 자기 최종 점수 한 번 송신, 호스트는 1초 grace period 후 랭킹.
+- **사과 게임 초기 seed race condition (2026-04-24)** → 게스트가 gameScreen 진입 후 game.load() 중에 호스트의 첫 seed broadcast 를 놓침. 해결: 게스트 start 끝에 `ag:hello` 송신 → 호스트가 해당 peerId 에 target 으로 seed 재전송.
+- **에어하키 stuck 자동 리셋 제거 (2026-04-25)** → 퍽이 3초 정지 시 중앙으로 자동 이동하는 규칙 폐지. "친구끼리 하는 게임이라 끼임 거의 없고, 일시정지/재개 시 누적 timer 가 트리거 돼 퍽이 튀는 버그 발생". `MIN_STUCK_SPEED` / `STUCK_FRAMES` / `state.stuckTimer` / `stuck_reset` 이벤트 / 관련 파티클 모두 삭제.
+- **다트 관전자 hello 핸드셰이크 (2026-04-25)** → 게임 중 합류 관전자가 누적 게임 state(턴/점수/꽂힌 다트) 를 받도록. 게스트/관전자 start 끝에 `dart:hello` 송신 → 호스트가 `dart:sync({ game, stuckDarts })` 를 그 peerId 에 target 송신 → 수신 측이 game state 교체.
+
+### UX
+- **메인 메뉴 정렬** → `.menu-list`에 `margin: 0 auto`.
+- **결과 화면 전환** → 게임 종료 후 900ms (1200ms에서 단축).
+- **대기실 시작 조건** → `players.length >= minPlayers`.
+- **사과 게임 보드 방향** → **17×10** (가로가 긴 배치). Cell 30px, APPLE_RADIUS 12.
+- **사과 모양** → 원형 몸통 + 갈색 꼭지(줄기) + 민트 대각 잎. 그냥 원 + 숫자면 "사과 안 같다" 피드백.
+- **Cursor 기본 `none`** → 에어하키용. 사과 게임은 `crosshair` inline override, destroy 에서 원복.
+
+### 결과 화면
+- **게임별 분기** (`summary.gameId` 마커):
+  - 테트리스: stats 그리드 7개(라인/공격/수신/시간/콤보/테트리스/피스) + 다인 랭킹
+  - 사과 게임: 내 점수 큰 카드 + 최종 랭킹 (닉+점수)
+  - 오목 / 반응속도 / 다트: 각자 전용 HTML (상세는 resultScreen.ts)
+  - 기본(에어하키): 2인 점수판
+- **내 기준 stats 만 추적** — 다른 플레이어 stats 집계 안 함 (관전자 rankings 에 "나" 없으면 `isSpectator` 자동 인식).
+- **통계 누적** — 결과 화면 진입 시 `storage.recordGameResult` 호출. 관전자는 기록 X.
+
+### 사운드 (SFX)
+- `sound.ts` Web Audio 합성. `SfxId` 타입에 게임별 SFX 추가.
+- 테트리스 8종: rotate/lock/harddrop/hold/clear/tetris/garbage/topout.
+- 사과 게임은 기존 SFX 재활용: 성공 `tetris_clear`, 종료 `tetris_topout`.
+- **자주 울리는 액션(좌우 이동, 소프트드롭) 사운드 X** — 시끄러움 방지.
+
+### 다트 UI 리디자인 (2026-04-25)
+> 아래의 핑크는 2026-11-17 색 교체 전 값이다. 지금 색은 위 "게임 고유색".
+- **다트 모양** — 기존 "로켓 같음" 피드백 → **4단 구조(팁 + 배럴 + 샤프트 + 플라이트)**. 배럴에 grip 라인 3개 + 좌측 광택. 플라이트는 곡선(quadraticCurveTo) 라벤더/핑크.
+- **다트판 외곽은 검정이 맞다** — 한 번 파스텔 라벤더로 바꿨다가 "다트판 답지 않다" 피드백으로 검정 복원. Single/Double/Triple 내부는 파스텔(크림/라벤더, pink/mint) 유지, **외곽 링 + 스파이더 구분선만 `#1c1820` 차콜 검정**. 다트 팁도 검정.
+- **3다트 슬롯 kind별 배지** — Triple `T`+핑크 border, Double `D`+민트 border, Inner Bull `BULL`+핑크 채움, Outer Bull 연분홍, Miss 회색 `MISS`, 빈 슬롯 점선 라벤더+`·`. roundRect 둥근 모서리.
+- **우측 점수판 카드형** — "MODE / Round" 라벨 → **헤더 카드**(라벤더, `🎯 모드명 · Round N/M` 한 줄). 현재 플레이어 핑크 카드(사과 게임 "내 점수" 카드와 통일) + "다른 플레이어" row 카드. 점선 구분선 제거, 카드 gap 12px 로 시각 분리.
+- **보드 위치** — Canvas 수직 중앙 `BOARD_CY=200`, 수평 좌측 영역(0~PANEL_X) 중앙 `BOARD_CX=220`. 상하/좌우 여유 각 ~50px / 70px 대칭.
+- **pickup 안내 문구** — canvas 내부 긴 텍스트 "클릭 → 아래로 당겼다가…" 제거. canvas 바깥 HTML `<div class="darts-hint">` pill 로 분리. 관전자는 숨김. `.game-canvas-wrap` 을 flex column 으로 전환(다른 게임은 canvas 하나라 영향 X).
+- **썸네일** — 단순화된 단일 크림 원 → **20 세그먼트 파이 분할**(크림/라벤더 교차, 18° arc path 20개). 외곽 순검정(`#000000`) + 꽂힌 다트 in-game 과 같은 4단 구조. 숫자 라벨은 넣지 않음.
+
+### 한글 UI 정돈 (2026-04-25)
+사용자용 한글 문자열 전수 검토 → 어색·사무적·문법 이상 15곳 수정.
+
+- **반응속도 (7건)**: `빨간 동안은 절대 누르지 마세요` → `빨간색일 때 누르면 실격이에요` (문법 정돈 + 이유 명시). `실격 처리` → `실격!`. `다음 라운드 자동 시작` → `다음 라운드 준비 중…`. `끝!` → `완료!`. `전부 실격` → `모두 실격`. `초록! 지금 빨리 클릭!` → `초록이에요! 지금 클릭!`. `잠깐… 다음 라운드 대기 중` → `다음 라운드 준비 중…`.
+- **다트 (4건)**: `점수 원복` (사무 용어) → `턴 무효`. `총점 (낮을수록 ↑)` (의미 모호) → `총점 (낮을수록 유리)`. `전 타겟 close` → `모든 타겟 close`.
+- **오목 (2건)**: `상대 시간초과` → `상대 시간 초과` (띄어쓰기 통일). `상대 포기` → `상대 기권` (바둑 용어).
+- **사과 게임**: `우측 랭킹을 확인하세요` → `오른쪽 랭킹을 확인하세요` (한자어 → 고유어).
+- **공통**: `게임을 나가시겠어요? 방에서 완전히 나가요.` → `게임을 나가면 방도 같이 나가요. 나가시겠어요?`. 줄임표 `...` → `…` (3곳: 패배/방 만드는 중/연결 중).
+
+### 관전
+- 대기실에서 고르거나, 자리가 없거나 게임 중일 때 들어오면 관전이 된다. 정원과 별개로 8명까지 (`MAX_SPECTATORS`).
+- 관전은 본인이 고른 자리다. 판이 바뀌거나 방장이 바뀌어도 풀지 않는다. 참가는 대기실의 [참가하기].
+- 판은 신 시점으로 보여준다. 각자 제 판을 푸는 게임(사과·라면가게)은 판 대신 실시간 순위.
+- 게임의 end 메시지는 승패가 뒤집혀 있을 수 있어 관전자는 플랫폼 `game_end` 로 결과 화면에 간다.
+
+### 오목 캐주얼 렌주룰 (2026-06-05)
+- `gomoku/board.ts`. **흑(B)만** 3-3 (열린 3 2방향 이상) / 4-4 (4 라인 2방향 이상) 금수. 장목(6+)은 양쪽 금수. 5목 완성 수는 모든 금수보다 우선.
+- 단순 판정 — "열린 3"의 재귀적 확장 가능성 안 봄. 캐주얼 수준.
+
+### 사일런트 ReferenceError 사례 (2026-06-05)
+- "다른 게임 선택" 버튼 무반응 — 클릭은 핸들러 도달했지만 `buildChangeGameOverlayHTML` 안의 `escapeAttr` 가 정의 안 됨 → `ReferenceError` → 오버레이 빌드 실패. UI 상 :active 만 보이고 그 뒤 아무 일도 안 일어남.
+- **교훈**: 비슷한 "버튼 무반응" 신호 오면 콘솔 에러 우선 확인. `escapeHtml` / `escapeAttr` 같은 헬퍼가 파일마다 중복 정의되어 있어 누락하기 쉬움.
+
+### 대규모 버그 스윕 + 물리 재작업에서 얻은 교훈 (2026-07-15)
+- **`getNextTurn` 의 `indexOf(-1)` 패턴 = 턴 스킵 버그** — 현재 턴 플레이어가 죽으면 `alive.indexOf(currentTurn)` 이 -1 → `nextPos=0` 으로 최저 인덱스 점프, 뒤 사람 건너뜀. **좌석 위치 다음부터 스캔**으로 고침(알까기·끝말잇기 둘 다 있었음). 새 턴제 게임 짤 때 주의.
+- **프레임레이트 의존 물리 → 고정 스텝 누적기** — RAF 프레임당 1스텝 + 고정 dt 로 시뮬하면 고주사율(144Hz) 기기에서 게임이 몇 배 빨라짐. `accum += 실경과; while(accum>=STEP){ step(STEP); accum-=STEP }` + 상한(0.25s). 포트리스는 여기에 **구간별 해석식**까지(호/게 궤적 완전 동일). 에어하키도 같은 패턴 적용.
+- **`setPaused` 에서 `lastFrameTime` 이중보정 금지** — 루프가 정지 중에도 매 프레임 `lastFrameTime=now` 로 갱신하면, setPaused 에서 또 정지시간을 더하면 미래값 → 누적기 음수 → 재개 후 물리가 멈춤. "정지 중 갱신 안 되는 절대 기준시각"만 보정.
+- **원격 필드는 신뢰 X** — `reaction.emoji` 가 escape 없이 innerHTML 로 들어가 XSS. 화이트리스트 + escape. 게임 메시지의 자칭 `from`/좌표도 방어 대상(Tier-2 로 남김).
+- **호스트 relay 는 no-target 메시지를 다른 게스트에 뿌림** — 실시간 노출 원치 않는 데이터(스토리텔링 그림 진행)는 `sendToPeer(msg, { target: 호스트peerId })` 로 호스트에게만.
+- **모듈 start() 전 도착 메시지 유실** — gameScreen 이 onMessage 를 모듈 로드/시작 전에 배선 → 초기 hello 가 조용히 버려져 게스트 멈춤. **start 전 game_msg 버퍼링 후 flush**로 해결.
+
+### 네트워크 모듈 분리 리팩토링 (2026-04-28 ~ 05-09)
+- 다트/반응속도 게임의 `encodeXxx`/`decodeXxx` 함수들을 별도 `netSync.ts` 파일로 추출.
+  - `darts/netSync.ts`: hello/sync/throw/end 4종.
+  - `reflex/netSync.ts`: round_done/player_done/phase/end 4종. `rx:phase` 신규 (상대 미니뷰 라이브 표시용).
+- 각 게임 `index.ts` 는 이제 메시지 로직 없이 import 만. 큰 게임에 메시지 종류가 늘어날 때 깔끔.
+
+---
+
+## 🐛 알려진 이슈 / 개선 여지
+
+- **재연결 유예 있음(2026-07-17)** — 순간 끊김(≤ 게스트 9s/호스트 12s)은 자동 복구(오버레이 표시). 그보다 긴 끊김·탭 닫음은 여전히 방 이탈로 처리.
+- **방장 이양 — 완료 (2026-12-24)**. 방장이 나가면 하던 판은 접고 남은 사람(관전자 포함)이 새 방장 대기실에 모인다. 나가기 버튼이면 바로, 탭을 닫거나 끊기면 10초쯤 걸린다. 게임 상태까지 넘겨 이어 하는 것(범위 C)은 안 함.
+- **일시정지 키보드 입력 차단 안 됨** — pause overlay 가 canvas 위에 올라가서 마우스는 차단되지만, 게임 모듈이 `window` 레벨로 keydown 을 listen 하면 키 입력은 그대로 전달. 다만 각 게임 `setPaused(true)` 시 `performKey`/`onCanvasClick` 등에 paused 가드 추가돼서 실질 동작은 안 함.
+- **에어하키 관전자 비주얼** — 점수판 대신 "관전 중" 배지만. (테트리스는 v2 격자로 해결, 다른 게임은 그대로)
+- **사과 게임 솔버블 보장 X** — 단순 랜덤이라 운 나쁘면 덜 풀림.
+- **통계 화면 머신별 독립** — localStorage 기반이라 집/회사 PC 에서 기록 따로 쌓임. 의도된 동작.
+- **Firebase 키 노출** — `firebase.config.ts` 에 실제 apiKey 평문. repo public 이라 Firebase 콘솔의 Rules(publicRooms 노드만 read/write 제한) 가 유일한 방어선.
+- **Windows 라인엔딩** — git LF→CRLF 경고. 무해.
+- **브루마블** — 파산한 사람 땅이 주인 없는 땅이 된다(원래 룰은 채권자가 인수). 재산세가 현금 10% 라 현금을 쥐고 있으면 유독 아프다. 한 턴에 월급+통행료가 겹치면 증감 뱃지가 합친 금액으로 뜬다.
+- **폰에서 화면을 끄면** 페이지가 통째로 얼어서 재연결 유예(9초)를 넘기면 나간 것으로 처리된다.
+- **방장이 바뀌면 방 코드와 비밀번호를 못 쓴다.** 이미 들어와 있던 사람끼리만 이어진다.
+
+---
+
+## 🗄️ 세션 기록
+
+> 최신이 위. **그날 기준의 기록**이라 "미검증" · "다음 작업" · 파일 위치 · 숫자는 지금과 다를 수 있다. 지금 상태는 맨 위 "현재 상태".
+
+### 🗓️ 2026-11-30 ~ 12-26 세션 (P) — 일본어 · 게임 2개 · 폰 · 이탈/재연결
+
+> 커밋 메시지에서 되살린 요약이다. 자세한 배경은 각 커밋을 볼 것.
+
+- **일본어 (12-03)** — 한국어 원문이 번역 키(`core/i18n.ts`), 사전은 `data/i18n/ja.json`. 한국어가 규칙인 게임(끝말잇기 · 폭탄 끝말잇기 · 꼬들)은 일본어에서 숨긴다.
+  ⚠️ 화면에 안 나오고 **서로 맞춰보는 값에는 `t()` 를 씌우지 말 것.** 양세찬 주제가 번역돼서, 일본어로 보는 사람이 방장이면 단어장이 비어 게임이 시작되지 않았다 (`7a837c9`)
+- **라면가게 개편 (11-30)** — 재료가 아니라 냄비를 고르는 조작. 매출 1등 / 목표액 먼저 달성 두 모드
+- **페루도(12-14) · 통아저씨(12-15)** 추가. 이때 Vitest 와 `npm run dev:test`(로컬 서버 테스트)도 들어왔다
+- **방장 넘기기 (12-14)** — `host_transfer` 로 미리 알리고 떠난다. 대기실에서 지목해서 넘길 수도 있다
+- **가볍게 (12-15~16)** — 테트리스 전송량 17분의 1, 에어하키 30Hz, firebase 는 쓸 때만 로드, 시그널링 서버 미리 깨우기
+- **단어장 (12-22)** — 라이어 · 양세찬 단어 2,531개 + 인물 1,003명
+- **관전 (12-24)** — 31개 게임 전부 점검. `Set` 이 섞인 메시지는 통째로 안 나가고, `performance.now()` 는 PC 마다 원점이 다르다
+- **폰 (12-24)** — 터치 드래그, 화면 버튼, 폰 레이아웃
+- **이탈 · 재연결 · 방장 이양 (12-24)** — 31개 게임 전면 수정. 배포 전에 타입체크와 테스트가 돈다. 원카드 기권은 무조건 아래 순위, 반응속도 실격은 1000ms
+- **지침 정리 (12-26)** — `CLAUDE.md` 를 `.claude/rules/` 와 스킬로 나누고, 이 문서의 낡은 내용을 걷어냈다
 
 ---
 
@@ -78,7 +380,7 @@
 
 #### ▶️ 다음 작업
 
-**라면가게(`ramen-shop`) 손보기.** Henry: "완전 미완성 게임이거든."
+라면가게(`ramen-shop`) 손보기 → **2026-11-30 완료** (`be327b5`, 조작과 승부 방식을 갈아엎음).
 
 ---
 
@@ -461,503 +763,3 @@ A/B/C 3안 중 **A안(파스텔 청록 + 노랑 포인트)** 선택. 범위는 U
 - **알까기** — 2~4인 턴제 물리. 전용 BGM(A 마이너 펜타토닉) + 충돌 SFX(호·게 동기화) + 통계. 알 12 / 판 380. 차례 외 자기 알 클릭 시 거절음.
 - 이전 스냅샷(2026-06-06): 알까기 게임 신규, escape 헬퍼 통합, gameScreen sound import fix
 - 이전 스냅샷(2026-06-05): 테트리스 관전 v2, 오목 렌주룰, 방어 fix
-
----
-
-## 🚀 빠른 시작 (다른 머신에서)
-
-```bash
-git clone https://github.com/Hoax0606/hoax-mini-games.git
-cd hoax-mini-games
-npm install
-npm run dev       # http://localhost:5173
-```
-
-에디터에서 Claude Code 열고:
-
-> HANDOFF.md + CLAUDE.md 둘 다 정독하고 이어서 진행해줘.
-
----
-
-## 📌 현재 위치
-
-| Phase | 내용 | 상태 |
-|---|---|---|
-| 1 | 플랫폼 N인화 | ✅ 완료 |
-| 2 | 관전 모드 v1 | ✅ 완료 (2026-04-23) |
-| 2.5 | 테트리스 관전 뷰 v2 (2×2 격자) | ✅ 완료 (2026-06-05) |
-| 3 | **방장 이양** | 🧪 **1차 구현(범위 B) — 미검증** (게임중단→새 방장 대기실. 멀티 실테스트 필요) |
-| 4 | 배틀 테트리스 | ✅ 완료 |
-| 5 | 결과 화면 다인용 | ✅ 게임별 전용 UI |
-
-**다음 작업** (우선순위):
-- 🔥 **브루마블 실제 플레이 검증** — 2026-08-17 세션 (H) 에서 하루 종일 손봤는데 **전부 미검증**. 우선순위 높은 것부터:
-  1. **순서 정하기**(3인+ 동점·15초 백스톱·도중 이탈·주사위 눈/스핀)
-  2. **생일 축하로 여러 명이 연달아 땅 파는 흐름**(차례 아닌 사람에게 모달이 뜨는지, 순차 진행, 중간 이탈)
-  3. **세계여행 선택제**(간다/안 간다, 돈 부족 시 '간다' 잠금, 카드 무료 여행권) + 출발선 통과 월급
-  4. 사회복지기금 적립/수령, 서울로·최고가 카드 이동, 파산 연출, 현금 증감 뱃지(위치·타이밍·좁은 화면), "다 팔아도 부족" 파산 전용 창
-  5. 치트 `/showmethemoney` 가 게임 중·대기실 양쪽에서 채팅에 안 남는지
-  6. 오전 4커밋(걷기 연출 역방향·tollAsk 모달·판 중앙 모달/로그·랜드마크 선행조건)
-  7. 기존 미검증분 — 통행료 배수/독점승/파산순서, 카드 20종 효과·연출, 세금 이벤트창 동기화, 올림픽/보너스 흐름, 밸런스(금액·확률·건물비)
-- 🖱️ **가짜 화가 커서** 실플레이 확인(내 차례 = 내 색 동그라미 ↔ 아니면 화살표).
-- ✅ 🅒 **게임 이탈 시 계속 — 전체 게임 완료** (2026-07-21 세션 D). 모든 게임에 `onPeerLeft` 구현 + 토대 게이트 완화(2인 남은사람 승) + 게스트 라우팅. **남은 것 = 멀티 플레이테스트 검증**뿐. werewolf 는 minP 미만 시 degenerate 진행(필요 시 별도 종료 처리 여지).
-- 🧪 **Phase 3 방장 이양 — 1차 구현 완료(범위 B), 미검증** (커밋: peer.ts adoptPeer/promoteToHost/reconnectToNewHost + waitingRoom attemptHostMigration + gameScreen/waitingRoom 게스트 onDisconnect). 흐름: 호스트 이탈 감지 → 공유 `RoomState.players`에서 후계자=players[1] 결정론 선출 → 후계자는 자기 peer 승격(남들이 아는 peerId)해 대기실(호스트), 나머지는 그 peerId로 재연결 → **게임 중단, 전원 새 방장 대기실**. **남은 것**: ①실제 2+클라 테스트(핵심) ②승격 방이 새 게임 시작 시 gameScreen 이 깨진 코드로 공개목록 등록할 수 있음(migrated 플래그 gameScreen 미전달) ③범위 C(게임 상태까지 이관)는 여전히 안 함 ④후계자·다음후계자 모두 끊긴 경우 연쇄선출은 provisional players 로 동작하나 미검증.
-- 🅓 **알까기 재설계** — 판 4변 배치라 5인+ 불가 + "먼저 치면 유리" 밸런스. 다른 형식으로 갈아엎기로 함(Henry).
-- 🅔 **똥 피하기 공격변형(후속)** — ⭐ 아이템 먹으면 랜덤 상대에게 똥폭탄 투하.
-- ~~🅕 남은 저위험 UI (모달 스크롤락 / N인 헤더 2명 표시 / 다트 랭크 여백)~~ — **안 하기로 함(드롭, 2026-07-29 Henry 확인).**
-- ✅ **신규 게임 후보: 히든롤(마피아류)** — 원나잇 인랑 → **한밤의 늑대인간**으로 구현 완료. 레지스탕스 → **아발론**으로 구현 완료(세션 F). 둘 다 host-authoritative + 채팅.
-- **썸네일 개별 조정** — 소프트입체 일괄 적용됨. 포트리스 등 하단 그림자 넘침 있으면 개별 dy 조정 가능. Henry가 볼 것 있으면 말하기로.
-- **UI 리디자인 후속** — 대기실/방찾기/4개 화면 통일 완료. 다른 화면(결과화면 등) 손볼지 Henry 판단.
-- 🅑 게임 속 캔버스 HUD 아이콘화 — 각 게임 개선 때 함께(보류). 썸네일 일러스트는 유지.
-- (선택) 리팩토링 — resultScreen 결과카드 범용화 / gameScreen factory 공통화 / draw-quiz·story-draw 그림엔진 공용화.
-
----
-
-## 🎮 프로젝트 개요
-
-**한 줄**: 친구끼리 즐기는 웹 P2P 미니게임 모음집.
-- **스택**: Vite + TypeScript + Canvas + PeerJS (WebRTC, 서버리스 P2P) + GitHub Pages
-- **분위기**: 산리오풍 파스텔. 한국어 UI. PC 전용.
-- **현재 게임 (21종)** — 2인 전용·알까기 외 전부 **최대 10인**:
-  - 에어하키 (2인 전용, 호스트 authoritative 물리)
-  - 배틀 테트리스 (2~10인, 로컬 시뮬레이션)
-  - 사과 게임 (1~10인, 숫자 사과 합 10 터트리기, 2분)
-  - 오목 (2인 전용, 15×15 또는 19×19, 30초 턴, 호스트 authoritative, 캐주얼 렌주룰)
-  - 반응속도 (1~10인, 5라운드 평균 ms 경쟁)
-  - 다트 (1~10인, 6모드 — 301/201/101 Normal·Hard / Count-up / Low Count-up / Cricket). `darts/netSync.ts` 분리.
-  - 알까기 (2~4인, 턴제 물리. 판 4변 배치라 4인 고정 — 재설계 대기. `algagi/`)
-  - 끝말잇기 (2~10인, 턴제 30초. 두음법칙 + 사전 검증. 호스트 authoritative. `word-chain/`)
-  - 폭탄 끝말잇기 (2~10인, 랜덤 폭탄 타이머. word-chain 재사용. `bomb-wordchain/`)
-  - 그림 퀴즈 (3~10인, 라운드제. 개선된 그림도구. 제시어 287개. `draw-quiz/`)
-  - 포트리스 (2~10인, 턴제 포병. 해석식 궤적 + 호스트 착탄 확정. `fortress/`)
-  - 라이어 게임 (3~10인, 5라운드. 일반/바보 2모드. 호스트 authoritative. `liar-game/`)
-  - 스토리텔링 (3~10인, 갈틱폰식 이어그리기. 슬라이드쇼 감상, 승패 없음. `story-draw/`)
-  - 라멘가게 (1~10인, 독립 가게 매출 경쟁. `ramen-shop/`)
-  - 똥 피하기 (1~10인, 💩 낙하물 회피 배틀로얄. ←→ 이동 + Space 대시. 결정론 낙하물 동일/랜덤. `dodge/`)
-  - 원카드 (2~10인, 카드 먼저 비우기. `onecard/`)
-  - 브루마블 (2~4인, 모두의마블식 보드. 호스트 authoritative. `blue-marble/`)
-  - 한밤의 늑대인간 (3~10인, ONUW 히든롤 단판. 일반/랜덤 2모드, 12역할. `werewolf/`)
-  - 아발론 (5~10인, 레지스탕스 히든롤. 5라운드 원정+공개찬반+암살. 역할 8종. `avalon/`)
-  - 가짜 화가 (4~10인, Fake Artist류. 제시어 모르는 마피아 찾기 + 공유 캔버스 이어그리기. 5라운드. `fake-artist/`)
-  - 🆕 꼬들 (1~10인, 한국어 Wordle. 완전 풀어쓰기 자모 6칸/12칸. 1인=랜덤, N인=돌아가며 출제. `kordle/`)
-- **배포 URL**: https://hoax0606.github.io/hoax-mini-games/
-
----
-
-## 🧱 아키텍처
-
-### 파일 구조
-```
-src/
-├── main.ts                      # 엔트리 + 글로벌 버튼 사운드 훅 + ?room= URL 자동 입장
-├── core/
-│   ├── peer.ts                  # PeerJS 래퍼 (HostSession 다중 conn, GuestSession)
-│   │                            #   JoinDecision.asSpectator, ping 측정(2s 주기 RTT), chat relay
-│   ├── screen.ts                # 화면 라우터
-│   ├── storage.ts               # localStorage 래퍼 (nickname/settings/GameStats)
-│   ├── sound.ts                 # Web Audio SFX 합성 (에어하키 5종 + 테트리스 8종)
-│   │                            #   startBgm/stopBgm 래퍼로 bgm.ts 위임
-│   ├── bgm.ts                   # 게임별 BGM 시퀀서 (5종: ah/bt/ag/gomoku/darts)
-│   ├── firebase.config.ts       # 🆕 Firebase SDK 초기화 + projectId/databaseURL 등
-│   └── roomDirectory.ts         # 🆕 publicRooms 노드 publish/update/subscribe + onDisconnect 자동 제거
-├── games/
-│   ├── types.ts                 # GameContext, Player(role), NetworkMessage + ping/reaction/chat
-│   ├── registry.ts              # 등록된 게임 목록 (21종)
-│   ├── air-hockey/              # 2인 호스트 authoritative
-│   ├── battle-tetris/           # 2-4인 로컬 시뮬레이션
-│   ├── apple-game/              # 1-4인 독립 보드 + 점수 경쟁 (17×10)
-│   ├── gomoku/                  # 2인 턴제, 호스트 authoritative, 15/19, 30초 턴
-│   │                            #   go:request_move / go:move / go:sync / go:hello / go:end
-│   ├── reflex/                  # 1-4인 5라운드 반응속도
-│   │   ├── index.ts             #   루프 + phase 관리
-│   │   ├── render.ts            #   상대 미니뷰 포함
-│   │   └── netSync.ts           # 🆕 rx:round_done / rx:player_done / rx:phase / rx:end encode/decode
-│   ├── darts/                   # 1-4인 6모드 다트 (완성)
-│   │   ├── rules.ts             #   순수 상태머신 (X01 Normal/Hard, Count-up, Low, Cricket)
-│   │   ├── board.ts             #   과녁 좌표 → HitResult 판정
-│   │   ├── render.ts            #   다트판 + 다트 + 점수 패널
-│   │   ├── index.ts             #   플릭 투척 물리 + 턴 진행
-│   │   └── netSync.ts           #   dart:hello / dart:sync / dart:throw / dart:end
-│   ├── algagi/                  # 🆕 2-4인 알까기 (턴제 물리, 호스트 60Hz 시뮬)
-│   │   ├── rules.ts             #   보드/알 상수, 초기 배치, 턴/승패 판정
-│   │   ├── physics.ts           #   마찰 + 원-원 탄성 충돌 + 드래그→속도
-│   │   ├── render.ts            #   보드 + 알 + 드래그 가이드 + 패널
-│   │   ├── index.ts             #   시뮬 루프 + 마우스 입력 + 충돌 SFX
-│   │   └── netSync.ts           #   ag:hello / sync / flick / state(impulse) / end
-│   ├── word-chain/              # 🆕 2-6인 끝말잇기 (턴제 30초, 사전 검증)
-│   │   ├── rules.ts             #   한글 음절/두음법칙 + 검증 + 턴/탈락
-│   │   ├── dictionary.ts        #   한국어 명사 10320 + SEED_POOL. WORDS 배열에 추가만 하면 확장
-│   │   ├── render.ts            #   큰 단어 + 타이머 ring + 히스토리 + 플레이어 카드
-│   │   ├── index.ts             #   호스트 검증 + HTML input UI 마운트 + 30초 타이머
-│   │   └── netSync.ts           #   wc:hello/sync/submit/accepted/rejected/timeout/end
-│   ├── draw-quiz/               # 3-6인 그림 퀴즈 (라운드제, 출제자 그림 broadcast)
-│   │   ├── words.ts             #   제시어 287개 (easy/normal/hard) + pickCandidates
-│   │   ├── rules.ts             #   라운드/점수/출제자 로테이션/정답 판정
-│   │   ├── render.ts            #   오프스크린 누적레이어 + flood fill + 스포이드 + stroke + 타이머 + 점수판
-│   │   ├── index.ts             #   호스트 라운드 진행 + 그리기 입력 + 도구(펜/형광펜/지우개/채우기/스포이드/도형/컬러피커/Undo) HTML UI
-│   │   └── netSync.ts           #   dq:hello/sync/round_start/word_chosen/round_begin/stroke/undo/clear/guess/correct/round_end/end
-│   ├── story-draw/              # 3-10인 스토리텔링(갈틱폰식 이어그리기)
-│   │   ├── prompts.ts           #   제시어 풀 ~150개 (장면/상황 씨앗)
-│   │   ├── rules.ts             #   책/컷 데이터모델 + 책 회전 배정(bookForSeat) + stroke 타입 + 제시어 배정
-│   │   ├── render.ts            #   draw-quiz 그림엔진 복사(전체 캔버스) + 직전컷 유령 + 슬라이드쇼
-│   │   ├── index.ts             #   전원 동시 그리기 + 호스트 턴 관리 + 도구 UI + 슬라이드쇼
-│   │   └── netSync.ts           #   sd:hello/sync/turn/progress/done/reveal/end
-│   └── dodge/                   # 🆕 1-10인 똥 피하기(낙하물 회피 배틀로얄)
-│       ├── rules.ts             #   상수 + mulberry32 시드 스포너(결정론 낙하물) + 충돌(AABB)
-│       ├── render.ts            #   필드(💩+캐릭터+대시잔상) + 생존현황 패널(행높이 자동)
-│       ├── index.ts             #   입력(←→+Space대시 쿨다운) + capped simT 시뮬 + 호스트 순위/종료
-│       └── netSync.ts           #   dg:hello/start/hb/standings/end
-├── screens/
-│   ├── menu.ts                  # 메인 메뉴 (방 만들기/방 찾기/게임 목록/통계/닉네임/설정 — Solar 컬러 아이콘 + 프로스티드 카드)
-│   ├── nickname.ts, settings.ts, gameList.ts, lobby.ts
-│   ├── createRoom.ts, joinRoom.ts    # joinRoom: initialCode/autoJoin 지원 (URL 공유 입장)
-│   ├── waitingRoom.ts           # 호스트/게스트 factory + "🔗 링크" + 리액션 + 채팅 패널 + Firebase publish
-│   ├── gameScreen.ts            # 관전자 수락 + ping 배지 + 리액션 + 채팅 패널
-│   ├── statsScreen.ts           # 게임별 누적 전적/최고기록 (localStorage)
-│   ├── publicRooms.ts           # 🆕 Firebase publicRooms 실시간 구독 → 카드 리스트 → 클릭 시 autoJoin
-│   └── resultScreen.ts          # 게임별 전용 결과 분기 (테트리스/사과/오목/반응속도/다트/알까기/끝말잇기/그림퀴즈/포트리스/라이어/스토리텔링=감상완료)
-├── ui/
-│   ├── theme.css                # 팔레트 + 컴포넌트 스타일 (chat-panel / public-room-card / wc-input / .ic / .menu-card / 모션유틸)
-│   ├── icons.ts                 # 🆕 Solar Bold Duotone 아이콘 세트(SVG 정적 인라인, MIT) + icon(name,{size,hue}) 헬퍼
-│   ├── reactions.ts             # 이모지 6종 버튼 + 하단 풍선 애니 (400ms throttle) — 감정 이모지라 유지
-│   ├── chat.ts                  # 채팅 사이드패널 build/wire/append + 방 내부 history 유지 (chat 아이콘)
-│   ├── reconnectOverlay.ts      # 🆕 재연결 중 오버레이 show/hide (게스트 순간 끊김 시)
-│   ├── gamePicker.ts            # 게임 타일 그리드/옵션 HTML (대기실 인라인). openGamePickerOverlay 는 이제 미사용
-│   ├── escape.ts                # escapeHtml / escapeAttr 단일 출처
-│   └── logo.png                 # 메인 로고 이미지
-└── .github/workflows/deploy.yml # GitHub Pages 자동 배포
-```
-
-### 메시지 프로토콜
-
-**NetworkMessage** (플랫폼 레벨):
-- `join_request` / `join_accepted` / `join_rejected`
-- `room_state` / `player_joined` / `player_left`
-- `game_start` / `game_end` — game_end 는 **관전자 결과 화면 이동 경로**
-- `game_msg` — 게임별 메시지 wrapper. `target?: string`, `from?: string`
-- `ping_req` / `ping_ack` / `ping_report` — peer.ts 가 자동 처리 (2초 주기 RTT 측정). 게임 모듈은 신경 X.
-- `reaction` — 이모지 반응 broadcast. 대기실/게임 화면에 풍선 뜸.
-- `pause` / `resume` — 인게임 메뉴 모달 열림/닫힘 시 broadcast. 호스트가 다른 게스트에 relay. 모든 클라이언트가 dim overlay + `gameModule.setPaused` 호출.
-- `chat` — 채팅 메시지. 게스트가 보내면 호스트가 받아 다른 게스트들에 relay. 본문 trim + maxLen 200, 250ms throttle, history 100개 cap.
-- `ready` — 🆕 게스트 대기실 준비 토글(게스트→호스트). 호스트가 `Player.ready` 갱신 후 room_state broadcast. 전원 준비돼야 시작.
-- `leave` — 🆕 게스트 자발적 퇴장 알림(방 나가기/탭 닫기 직전). 호스트가 재연결 유예 없이 즉시 제거(일시 끊김과 구분). GuestSession.close 가 150ms flush 후 destroy.
-- `return_to_lobby` — 🆕 결과 화면 '대기실로 이동'(호스트→게스트). 게스트도 대기실로 복귀(연결 유지). roomState 동봉(준비 리셋).
-- **재연결(전송계층, peer.ts 자동)** — conn 끊김 시 게스트가 재연결 시도, 호스트는 유예 후 제거. `HostSession.onGuestReconnected(peerId)→RoomState` 로 복구 시 상태 재전송. GuestSession `onReconnecting`/`onReconnected` 콜백(오버레이).
-
-**GameMessage** (게임 내부):
-- 에어하키: `ah:state` / `ah:input` / `ah:end`
-- 테트리스: `bt:state` (10Hz) / `bt:garbage` / `bt:topped` / `bt:end`
-- 사과 게임: `ag:hello` (게스트 → 호스트 seed 요청) / `ag:seed` / `ag:score` / `ag:end`
-- 오목: `go:request_move` / `go:move` / `go:sync` / `go:hello` / `go:end`
-- 반응속도: `rx:round_done` / `rx:player_done` / `rx:end`
-- 다트: `dart:hello` / `dart:sync` (관전자 합류 시 현재 game state + stuckDarts 동기화) / `dart:throw` (투척자 초기 속도/위치 broadcast) / `dart:end` (호스트 per-peer 결과)
-- 스토리텔링: `sd:hello` / `sd:sync`(전체 상태) / `sd:turn`(새 턴, 좌석별 책/제시어/직전컷 유령 배정) / `sd:progress`·`sd:done`(그리는 사람→호스트, target=호스트로 relay 차단) / `sd:reveal`(전체 책) / `sd:end`(승패 없음)
-- 똥 피하기: `dg:hello` / `dg:start`(모드+시드) / `dg:hb`(생존시간/사망, 클라→호스트 target) / `dg:standings`(호스트→전체 생존현황) / `dg:end`(per-peer 순위)
-- 꼬들: `kd:hello` / `kd:setword`(출제자→호스트) / `kd:guess` / `kd:sync`(공개상태 — **색만, 남의 추측 글자 없음**) / `kd:mine`(재접속 복원, target) / `kd:rejected`(길이 안 맞음, target) / `kd:end`
-- 포트리스: `fr:hello` / `fr:sync`(지형 seed+크레이터+게임상태) / `fr:fire`(발사 — 각도/파워/시작좌표/바람/무기, **유도탄이면 targetX/Y** → 호밍 목표) / `fr:impact`(호스트 착탄 확정: 크레이터+HP+다음턴/바람) / `fr:move`(포대 이동) / `fr:end`. 궤적은 고정 SIM_DT(1/120) 결정론 재생, 유도탄도 동일(호밍은 브로드캐스트 파라미터로만 계산). 카메라(스크롤/줌)·타겟 레티클은 로컬 시각 전용(비결정론 무관).
-
-### 역할 (GameContext.role + isSpectator)
-- `role: 'host'` — 방장. 승리 판정자.
-- `role: 'guest'` + `isSpectator: false` — 일반 플레이어.
-- `role: 'guest'` + `isSpectator: true` — 관전자. 입력/브로드캐스트 없음, 렌더만.
-
-### 핵심 설계 원칙
-
-1. **에어하키** = 호스트 authoritative 물리, 60Hz state broadcast.
-2. **배틀 테트리스** = 로컬 시뮬레이션, 10Hz 스냅샷. 호스트는 승리 판정만.
-3. **사과 게임** = 독립 보드(같은 seed로 동일 배치) + 게임 중 상대 점수 비공개. 타이머 만료 시점에만 점수 공유, 호스트 1초 grace period 후 랭킹 집계.
-4. **오목** = 호스트 authoritative. 게스트는 `go:request_move` 로 의사 전달 → 호스트 검증 후 `go:move` broadcast. 각 턴 30초, 타임아웃은 호스트가 판정.
-5. **반응속도** = 각자 독립 5라운드. 라운드 종료 시점에만 broadcast. 호스트가 전원 완료 감지 → per-peer `rx:end`.
-6. **다트** = rules.ts 순수 상태머신 + 플릭 투척 물리. 각 클라이언트가 결정론적 시뮬레이션 — 투척자가 `dart:throw`(초기 속도) broadcast 하면 수신 측이 같은 파라미터로 물리 재생해 착지점·점수 수렴. 호스트가 `dart:end`로 per-peer 결과. 관전자 중간 합류는 `dart:hello`/`dart:sync` 핸드셰이크로 처리.
-7. **게임 모듈 확장성**: `src/games/<id>/` + `GameModule` + registry. 플랫폼 수정 X.
-8. **관전자 결과 화면 이동**: 플레이어는 게임 내부 end 메시지, 관전자는 플랫폼 `game_end` broadcast.
-
----
-
-## 🎵 BGM (bgm.ts)
-
-각 게임이 자기 BGM 재생 — chiptune 스타일 짧은 루프(8마디), 멜로디+베이스 2트랙.
-- `sound.startBgm('air-hockey' | 'battle-tetris' | 'apple-game')`
-- `sound.stopBgm()` — 게임 모듈 destroy 에서 호출
-- `storage.bgmEnabled=false` 면 no-op
-- BGM 은 SFX 보다 작게 (마스터 게인 × 0.35)
-- 끊김 없는 루프 (한 루프 끝 50ms 전에 다음 루프 스케줄)
-
-**각 BGM 특징**:
-- 에어하키: C 메이저 · 140 BPM · square · 경쾌 (2026-04-24 훅 강화판)
-- 배틀 테트리스: A 마이너 · 110 BPM · triangle · 긴장감
-- 사과 게임: F 메이저 · 95 BPM · triangle · 밝고 느긋
-- 오목: F 메이저 · 88 BPM · triangle · 따뜻·잔잔
-- 다트: C 메이저 · 100 BPM · triangle · 경쾌한 아르페지오
-- 반응속도: G 메이저 · 105 BPM · square (2026-04-25 추가, "반복 모티프 + 가벼운 긴장감")
-- 알까기: A 마이너 펜타토닉 · 90 BPM · triangle · 한국 전통 놀이풍 + 살짝 긴장
-- 끝말잇기: D 마이너 펜타토닉 · 92 BPM · triangle · 사색적 + 한국 전통풍
-- 그림 퀴즈: 사과게임 BGM 재활용 (F 메이저 · 밝고 느긋). 전용 BGM 은 후속 여지
-- 스토리텔링: 사과게임 BGM 재활용 (밝고 느긋). 전용 BGM 은 후속 여지
-
----
-
-## 🧩 플랫폼 확장 기능 (2026-04-24 회사컴 추가)
-
-### Ping 측정 (peer.ts)
-- HostSession 이 2초마다 모든 게스트에게 `ping_req` 전송
-- 게스트 자동 `ping_ack` 회신 → 호스트가 RTT/2 를 편도 ms 로 기록
-- 호스트가 `ping_report` 로 해당 게스트에 ms 통지 (게스트 UI 표시용)
-- `HostSession.onPingChanged(ReadonlyMap<peerId, ms>)` 콜백
-- gameScreen 헤더에 배지: ⏳(측정 중) / 🟢(<60ms) / 🟡(<150ms) / 🔴(그 이상) / ⚠️(끊김)
-
-### 이모지 리액션 (src/ui/reactions.ts)
-- 버튼 6종: 👍 😂 🔥 👏 😭 🫢
-- 클릭 시 `reaction` 메시지 broadcast → 모든 화면에 풍선 애니 (2.4s fade)
-- 400ms throttle 스팸 방지
-- 대기실 / 게임 화면 / (결과 화면) 어디서든 재사용
-
-### URL 공유 입장 (main.ts, waitingRoom.ts, joinRoom.ts)
-- 대기실에 "🔗 링크" 버튼 → 현재 URL 에 `?room=XXXXX` 붙여 복사
-- 친구가 링크로 접속 시 main.ts 가 감지 → `createJoinRoomScreen('', { initialCode, autoJoin: true })` 자동 진입
-- 닉네임 없으면 닉네임 입력 후 자동으로 join
-- 새로고침 시 재입장 루프 방지를 위해 URL 에서 `room` 파라미터 즉시 제거
-
-### 통계 화면 (statsScreen.ts + storage.GameStats)
-- localStorage 에 게임별 plays/wins/losses/draws/lastPlayedAt + custom best record
-- `storage.recordGameResult(gameId, winner, bestEntries)` — 결과 화면에서 호출
-- best 는 자유 스키마: `{ key, value, higherIsBetter }` 배열. 게임마다 의미 다름 (사과 bestScore, 반응속도 bestMs 등)
-- **머신별 독립** — 집/회사 PC 에서 기록 따로 쌓임
-
-### 인게임 메뉴 모달 + 멀티 일시정지 (2026-04-25 추가)
-- 게임 화면 우측 상단 ⚙️ 버튼 또는 **Esc 키** → 모달 토글
-- 모달 내용: 마스터 볼륨 슬라이더 / BGM 토글 / SFX 토글 / "메뉴로 (방 나가기)"
-- 모달 열림 → `pause` 메시지 broadcast (호스트가 다른 게스트에 relay) + 자기 `gameModule.setPaused(true)` 호출
-- 다른 플레이어 화면: 반투명 dim overlay + `⏸️ {닉네임} 가 잠시 멈췄어요` 안내 + canvas 마우스 입력 차단
-- 모달 닫힘 / "계속하기" → `resume` broadcast → 모두 정상 재개
-
-### Firebase 공개방 디렉토리 (2026-05-15 추가)
-- `src/core/firebase.config.ts` 에 Firebase 프로젝트 설정 (apiKey/databaseURL/projectId 등). 비워두면 공개방 기능이 **자동 비활성** — 비공개방(코드 입력) 흐름은 영향 X. 현재는 실제 프로젝트 값이 들어있음 (`hoax-mini-games`, Asia-Southeast1).
-- `src/core/roomDirectory.ts`:
-  - `publishRoom(entry)` — 호스트가 공개방 만들 때 등록 + `onDisconnect` 자동 제거 (좀비 방 방지).
-  - `updatePublicRoom(roomId, partial)` — 인원 변동 / status 변화(`waiting` ↔ `playing`).
-  - `unpublishRoom(roomId)` — 정상 종료 시 명시적 제거.
-  - `subscribePublicRooms(cb)` — 실시간 리스트 구독. `createdAt` 내림차순 정렬.
-- 메인 메뉴 "🌐 공개방 찾기" → `src/screens/publicRooms.ts` 화면 → 카드 클릭 시 `joinRoom` autoJoin 으로 즉시 입장.
-- `waitingRoom.ts` 호스트 진입 시 `!isPrivate` 면 `publishRoom`, 인원 변동마다 `updatePublicRoom`, 게임 시작 시 status `playing`, 게임 끝나면 다시 `waiting` (또는 방 종료 시 `unpublishRoom`).
-
-### 인게임 채팅 (2026-05-15 추가)
-- `src/ui/chat.ts` — 우측 사이드 채팅 패널. 대기실 / 게임 화면 / (결과 화면) 어디서든 같은 패턴으로 박는다:
-  1. `buildChatPanelHTML()` 결과를 screen el 끝에 박음
-  2. `wireChatPanel(el, { onSend })` 로 입력 핸들러 연결 (Enter 송신, 250ms throttle, maxLen 200)
-  3. 송신 시 자기 화면에 `appendChatMessage` 직접 호출 (네트워크 echo 없음)
-  4. 수신 시에도 같은 `appendChatMessage`
-- **네트워크 모델 (호스트 = 허브)**: 게스트가 보내면 host 에게만 송신 → 호스트가 자기 화면 append + 다른 게스트 relay. 호스트가 보내면 자기 화면 append + 전체 broadcast.
-- **방 내부 history 유지**: `chat.ts` 모듈 레벨 배열에 누적, 화면 전환(대기실→게임→결과) 시 `restoreChatHistory` 로 자동 복원. 메인 메뉴 진입(=방 떠남)에서 `clearChatHistory` 로 초기화.
-- 메시지 100개 cap, 시스템 메시지(입장/퇴장) 별도 스타일.
-
-### `GameModule.setPaused(paused)` 선택 메서드 (게임별 정지)
-인터페이스 (types.ts):
-```ts
-setPaused?(paused: boolean): void;
-```
-- 에어하키: stepPhysics + ah:state broadcast 정지
-- 테트리스: engine.update + bt:state broadcast 정지, lastFrameTime 리셋
-- 사과: 타이머 보정 (paused 동안 startedAt 더해줌)
-- 오목: turnStartedAt + startedAt 보정
-- 반응속도: 모든 setTimeout 정지, phase 별 재개 (waiting → 재시작 / go → waitStartedAt 보정 / result/foul → setTimeout 재시작)
-- 다트: flight 진행 정지, 진행 중 windup 취소
-
----
-
-## 🎨 디자인 규약
-
-### 팔레트 (theme.css CSS 변수)
-
-**2026-11-17 전면 교체 — 주색 청록 + 포인트 노랑. 핑크는 사이트에서 제거됨.**
-
-```css
---teal-50:  #f2fbf9   --teal-300: #8ccfc6   --teal-500: #2a9488
---teal-100: #ddf2ef   --teal-400: #3fb3a2
---teal-200: #c5e8e1
-
---yellow-100: #fff8e1   --yellow-300: #ffd96b   --yellow-500: #8a6a10  /* 글자용 */
---yellow-200: #ffeeb8   --yellow-400: #f5c33d
-
---mint-100: #eafaef   --mint-300: #5cc98d   --mint-500: #2e8a60  /* 글자용 */
---lavender-100: #f0e8ff   --lavender-300: #b89aff
---sky-100: #e0f2ff    --sky-300: #86c9ff
-```
-
-시맨틱(이쪽을 먼저 쓸 것): `--accent/-hover/-soft`(청록) · `--highlight/-soft/-ink`(노랑, **선택/내 차례 전용**) ·
-`--warn/-soft` · `--danger/-soft` · `--bg-main/-card/-subtle/-inset` · `--border/-soft`
-
-**하드코딩 색 금지, CSS 변수 우선.** Canvas 렌더는 hex 하드코드하되 같은 팔레트 범주.
-
-⚠️ `index.html` 스플래시는 theme.css 로딩 **전**이라 변수를 못 쓴다 → `--teal-50/100`, `--yellow-100`, `--text-muted` 값이 직접 박혀 있음. 바꾸면 양쪽 같이 고칠 것.
-
-### 캐릭터 색 (현재 확정)
-- **호스트 말렛**: 민트 `#6ed9b3` / stroke `#2e8a70` / deep `#1f6a55`
-- **게스트 말렛**: 노랑 `#ffd454` / stroke `#c49a1f` / deep `#8e6f10`
-- **3P~5P**: 라벤더 `#b89aff`/`#7a5fc7` · 하늘 `#5b9cff`/`#3f78c9` · 주황 `#ff9f43`/`#cf7417`
-- **퍽**: 윗면 `#ff6b9e` / 옆면 `#c93d73` — **사이트에 유일하게 남은 핑크**(Henry 가 과거에 정한 "밝은 핫핑크 퍽" 이라 유지)
-- **사과**: fill `#ff8a9f` / stroke `#c04058` / 꼭지 `#8b5a2b` / 잎 `#86e8c4` (사물 고유색이라 유지)
-- **다트판**: 외곽 링 검정(`#1c1820`). 교차 링 `#2a9488` 청록 · Bull 빨강 `#ef5350`/`#c0392b` · 플라이트 노랑 `#ffd454`
-- **다트**: 팁 `#1c1820` 검정 / 배럴 `#6e5872` 짙은 라벤더 / 샤프트 `#fdf6ec` 크림 / 플라이트 `#b89aff` 라벤더 + `#ffd454` 노랑
-
-**2인 대결색은 민트 vs 노랑으로 통일** (예전 민트 vs 핑크). 알까기·포트리스 플레이어 배열도 같은 순서.
-
-### SVG 썸네일 규약 (새 게임 추가 시 필수)
-- `viewBox="0 0 320 200"`, 배경 `rx="22"`
-- 배경 그라데이션: `#ddf2ef → #fff8e1` (대각선, 청록 → 연노랑)
-- 배경 데코: 네 모서리 점 4개 (`#c5e8e1` / `#ffeeb8` / `#8ccfc6`)
-- 드롭섀도 `flood-color="#3a6b63"`
-- 별 path 데코 2개
-- 중앙 주요 일러스트 + 주변 작은 보조 일러스트 비스듬히
-
-### Canvas 렌더 규약
-- devicePixelRatio 대응 (resize 시 `canvas.width = rect.width * dpr`)
-- 논리 좌표 800×400 고정, ResizeObserver 리사이즈 대응
-- 폰트: `'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif`
-- **커서**: 기본 `.game-canvas { cursor: none }` (에어하키용). 마우스 쓰는 게임은 `canvas.style.cursor = 'crosshair'` 로 inline override.
-
----
-
-## ⚠️ 과거 피드백 히스토리 (같은 실수 반복 방지)
-
-### 디자인 — Henry가 반복 강조
-1. **"젤리 느낌"** 금지. 말렛/퍽에 방사 그라데이션+반투명 광택 금지. **솔리드 단색 + 얇은 옆면 오프셋**.
-2. **귀 제거** — 단순 원반 + 손잡이.
-3. **"퍽 밝게"** — 와인색 X, 밝은 핫핑크.
-4. **"과하게 귀여울 필요 X"** — 얼굴/표정/볼터치 안 씀.
-5. **디자인 일관성** — 새 일러스트는 기존 썸네일 톤 따름.
-
-### 게임플레이
-- **에어하키 퍽 start 전 정지** + 카운트다운 없음.
-- **골 직후 화면 멈춤 방지** → `gameEnded` 후에도 loop 유지, 파티클 fade-out.
-- **말렛 중앙선 넘는 버그 수정** → 게스트 로컬 예측에서도 `constrainToMyHalf()`.
-- **테트리스 탑아웃 버그 수정 (2026-04-23)** → `spawnPosition` y=-1. `collides`의 `row<0 허용`과 조합.
-- **테트리스 소프트드롭은 좌우 이동보다 빠르게** → `SOFT_DROP_INTERVAL_MS=25` 별도 상수.
-- **사과 게임 스포일러 전면 제거 (2026-04-24)** → 드래그 박스의 합 숫자 표시 X, 합 상태별 색 힌트 X (10/초과/미만 색 분기 폐기). 단일 연분홍.
-- **사과 게임 실시간 점수 비공개 (2026-04-24)** → 게임 중엔 상대 점수 공유 X. 타이머 만료 시점에만 자기 최종 점수 한 번 송신, 호스트는 1초 grace period 후 랭킹.
-- **사과 게임 초기 seed race condition (2026-04-24)** → 게스트가 gameScreen 진입 후 game.load() 중에 호스트의 첫 seed broadcast 를 놓침. 해결: 게스트 start 끝에 `ag:hello` 송신 → 호스트가 해당 peerId 에 target 으로 seed 재전송.
-- **에어하키 stuck 자동 리셋 제거 (2026-04-25)** → 퍽이 3초 정지 시 중앙으로 자동 이동하는 규칙 폐지. "친구끼리 하는 게임이라 끼임 거의 없고, 일시정지/재개 시 누적 timer 가 트리거 돼 퍽이 튀는 버그 발생". `MIN_STUCK_SPEED` / `STUCK_FRAMES` / `state.stuckTimer` / `stuck_reset` 이벤트 / 관련 파티클 모두 삭제.
-- **다트 관전자 hello 핸드셰이크 (2026-04-25)** → 게임 중 합류 관전자가 누적 게임 state(턴/점수/꽂힌 다트) 를 받도록. 게스트/관전자 start 끝에 `dart:hello` 송신 → 호스트가 `dart:sync({ game, stuckDarts })` 를 그 peerId 에 target 송신 → 수신 측이 game state 교체.
-
-### UX
-- **메인 메뉴 정렬** → `.menu-list`에 `margin: 0 auto`.
-- **결과 화면 전환** → 게임 종료 후 900ms (1200ms에서 단축).
-- **대기실 시작 조건** → `players.length >= minPlayers`.
-- **사과 게임 보드 방향** → **17×10** (가로가 긴 배치). Cell 30px, APPLE_RADIUS 12.
-- **사과 모양** → 원형 몸통 + 갈색 꼭지(줄기) + 민트 대각 잎. 그냥 원 + 숫자면 "사과 안 같다" 피드백.
-- **Cursor 기본 `none`** → 에어하키용. 사과 게임은 `crosshair` inline override, destroy 에서 원복.
-
-### 결과 화면
-- **게임별 분기** (`summary.gameId` 마커):
-  - 테트리스: stats 그리드 7개(라인/공격/수신/시간/콤보/테트리스/피스) + 다인 랭킹
-  - 사과 게임: 내 점수 큰 카드 + 최종 랭킹 (닉+점수)
-  - 오목 / 반응속도 / 다트: 각자 전용 HTML (상세는 resultScreen.ts)
-  - 기본(에어하키): 2인 점수판
-- **내 기준 stats 만 추적** — 다른 플레이어 stats 집계 안 함 (관전자 rankings 에 "나" 없으면 `isSpectator` 자동 인식).
-- **통계 누적** — 결과 화면 진입 시 `storage.recordGameResult` 호출. 관전자는 기록 X.
-
-### 사운드 (SFX)
-- `sound.ts` Web Audio 합성. `SfxId` 타입에 게임별 SFX 추가.
-- 테트리스 8종: rotate/lock/harddrop/hold/clear/tetris/garbage/topout.
-- 사과 게임은 기존 SFX 재활용: 성공 `tetris_clear`, 종료 `tetris_topout`.
-- **자주 울리는 액션(좌우 이동, 소프트드롭) 사운드 X** — 시끄러움 방지.
-
-### 다트 UI 리디자인 (2026-04-25)
-- **다트 모양** — 기존 "로켓 같음" 피드백 → **4단 구조(팁 + 배럴 + 샤프트 + 플라이트)**. 배럴에 grip 라인 3개 + 좌측 광택. 플라이트는 곡선(quadraticCurveTo) 라벤더/핑크.
-- **다트판 외곽은 검정이 맞다** — 한 번 파스텔 라벤더로 바꿨다가 "다트판 답지 않다" 피드백으로 검정 복원. Single/Double/Triple 내부는 파스텔(크림/라벤더, pink/mint) 유지, **외곽 링 + 스파이더 구분선만 `#1c1820` 차콜 검정**. 다트 팁도 검정.
-- **3다트 슬롯 kind별 배지** — Triple `T`+핑크 border, Double `D`+민트 border, Inner Bull `BULL`+핑크 채움, Outer Bull 연분홍, Miss 회색 `MISS`, 빈 슬롯 점선 라벤더+`·`. roundRect 둥근 모서리.
-- **우측 점수판 카드형** — "MODE / Round" 라벨 → **헤더 카드**(라벤더, `🎯 모드명 · Round N/M` 한 줄). 현재 플레이어 핑크 카드(사과 게임 "내 점수" 카드와 통일) + "다른 플레이어" row 카드. 점선 구분선 제거, 카드 gap 12px 로 시각 분리.
-- **보드 위치** — Canvas 수직 중앙 `BOARD_CY=200`, 수평 좌측 영역(0~PANEL_X) 중앙 `BOARD_CX=220`. 상하/좌우 여유 각 ~50px / 70px 대칭.
-- **pickup 안내 문구** — canvas 내부 긴 텍스트 "클릭 → 아래로 당겼다가…" 제거. canvas 바깥 HTML `<div class="darts-hint">` pill 로 분리. 관전자는 숨김. `.game-canvas-wrap` 을 flex column 으로 전환(다른 게임은 canvas 하나라 영향 X).
-- **썸네일** — 단순화된 단일 크림 원 → **20 세그먼트 파이 분할**(크림/라벤더 교차, 18° arc path 20개). 외곽 순검정(`#000000`) + 꽂힌 다트 in-game 과 같은 4단 구조. 숫자 라벨은 넣지 않음.
-
-### 한글 UI 정돈 (2026-04-25)
-사용자용 한글 문자열 전수 검토 → 어색·사무적·문법 이상 15곳 수정.
-
-- **반응속도 (7건)**: `빨간 동안은 절대 누르지 마세요` → `빨간색일 때 누르면 실격이에요` (문법 정돈 + 이유 명시). `실격 처리` → `실격!`. `다음 라운드 자동 시작` → `다음 라운드 준비 중…`. `끝!` → `완료!`. `전부 실격` → `모두 실격`. `초록! 지금 빨리 클릭!` → `초록이에요! 지금 클릭!`. `잠깐… 다음 라운드 대기 중` → `다음 라운드 준비 중…`.
-- **다트 (4건)**: `점수 원복` (사무 용어) → `턴 무효`. `총점 (낮을수록 ↑)` (의미 모호) → `총점 (낮을수록 유리)`. `전 타겟 close` → `모든 타겟 close`.
-- **오목 (2건)**: `상대 시간초과` → `상대 시간 초과` (띄어쓰기 통일). `상대 포기` → `상대 기권` (바둑 용어).
-- **사과 게임**: `우측 랭킹을 확인하세요` → `오른쪽 랭킹을 확인하세요` (한자어 → 고유어).
-- **공통**: `게임을 나가시겠어요? 방에서 완전히 나가요.` → `게임을 나가면 방도 같이 나가요. 나가시겠어요?`. 줄임표 `...` → `…` (3곳: 패배/방 만드는 중/연결 중).
-
-### 관전 모드 (Phase 2)
-- **peer.ts**: `JoinDecision.asSpectator?`. `handleIncoming` 가득참 즉시 거절 방어 제거 — 방 로직이 결정.
-- **수락 분기**: waitingRoom 상태면 `room_full`. gameScreen 상태면 spectator 수락.
-- **Player.role='spectator'** + 헤더 "👀 관전 중" 배지.
-- **ah:end 는 winner 뒤집힘** → 관전자는 ah:end 무시, 플랫폼 game_end 경로로.
-- **테트리스 관전 뷰 v2 (2026-06-05)**: 캔버스 전체 2×2 격자. 4명까지 8px 셀 풀사이즈 미니 필드 + 닉네임 헤더 + 탑아웃 OUT 오버레이. 빈 슬롯 점선 placeholder. (v1 의 "관전 중" 카드 + 우측 mini → 격자로 교체)
-  - `render.ts`: `SPEC_*` 상수, `drawSpectatorGrid` / `drawSpecPlayerSlot` / `drawSpecEmptySlot`
-  - 플레이어 모드는 그대로 — `drawOpponents(opponents, false)` 호출
-- **MVP 한계**: 게임 중 합류한 관전자만 최신 players. 기존 플레이어 ctx.players 미갱신.
-
-### 오목 캐주얼 렌주룰 (2026-06-05)
-- `gomoku/board.ts`. **흑(B)만** 3-3 (열린 3 2방향 이상) / 4-4 (4 라인 2방향 이상) 금수. 장목(6+)은 양쪽 금수. 5목 완성 수는 모든 금수보다 우선.
-- 단순 판정 — "열린 3"의 재귀적 확장 가능성 안 봄. 캐주얼 수준.
-
-### 사일런트 ReferenceError 사례 (2026-06-05)
-- "다른 게임 선택" 버튼 무반응 — 클릭은 핸들러 도달했지만 `buildChangeGameOverlayHTML` 안의 `escapeAttr` 가 정의 안 됨 → `ReferenceError` → 오버레이 빌드 실패. UI 상 :active 만 보이고 그 뒤 아무 일도 안 일어남.
-- **교훈**: 비슷한 "버튼 무반응" 신호 오면 콘솔 에러 우선 확인. `escapeHtml` / `escapeAttr` 같은 헬퍼가 파일마다 중복 정의되어 있어 누락하기 쉬움.
-
-### 대규모 버그 스윕 + 물리 재작업에서 얻은 교훈 (2026-07-15)
-- **`getNextTurn` 의 `indexOf(-1)` 패턴 = 턴 스킵 버그** — 현재 턴 플레이어가 죽으면 `alive.indexOf(currentTurn)` 이 -1 → `nextPos=0` 으로 최저 인덱스 점프, 뒤 사람 건너뜀. **좌석 위치 다음부터 스캔**으로 고침(알까기·끝말잇기 둘 다 있었음). 새 턴제 게임 짤 때 주의.
-- **프레임레이트 의존 물리 → 고정 스텝 누적기** — RAF 프레임당 1스텝 + 고정 dt 로 시뮬하면 고주사율(144Hz) 기기에서 게임이 몇 배 빨라짐. `accum += 실경과; while(accum>=STEP){ step(STEP); accum-=STEP }` + 상한(0.25s). 포트리스는 여기에 **구간별 해석식**까지(호/게 궤적 완전 동일). 에어하키도 같은 패턴 적용.
-- **`setPaused` 에서 `lastFrameTime` 이중보정 금지** — 루프가 정지 중에도 매 프레임 `lastFrameTime=now` 로 갱신하면, setPaused 에서 또 정지시간을 더하면 미래값 → 누적기 음수 → 재개 후 물리가 멈춤. "정지 중 갱신 안 되는 절대 기준시각"만 보정.
-- **원격 필드는 신뢰 X** — `reaction.emoji` 가 escape 없이 innerHTML 로 들어가 XSS. 화이트리스트 + escape. 게임 메시지의 자칭 `from`/좌표도 방어 대상(Tier-2 로 남김).
-- **호스트 relay 는 no-target 메시지를 다른 게스트에 뿌림** — 실시간 노출 원치 않는 데이터(스토리텔링 그림 진행)는 `sendToPeer(msg, { target: 호스트peerId })` 로 호스트에게만.
-- **모듈 start() 전 도착 메시지 유실** — gameScreen 이 onMessage 를 모듈 로드/시작 전에 배선 → 초기 hello 가 조용히 버려져 게스트 멈춤. **start 전 game_msg 버퍼링 후 flush**로 해결.
-
-### 네트워크 모듈 분리 리팩토링 (2026-04-28 ~ 05-09)
-- 다트/반응속도 게임의 `encodeXxx`/`decodeXxx` 함수들을 별도 `netSync.ts` 파일로 추출.
-  - `darts/netSync.ts`: hello/sync/throw/end 4종.
-  - `reflex/netSync.ts`: round_done/player_done/phase/end 4종. `rx:phase` 신규 (상대 미니뷰 라이브 표시용).
-- 각 게임 `index.ts` 는 이제 메시지 로직 없이 import 만. 큰 게임에 메시지 종류가 늘어날 때 깔끔.
-
----
-
-## 🧑‍🤝‍🧑 협업 스타일 (Henry 선호)
-
-1. **한국어 대화**, 존댓말 없이 친근하게.
-2. **파일 단위 리뷰** — 큰 변경은 한 파일씩.
-3. **의존성 추가 전 먼저 물어보기**. PeerJS 외엔 최소화.
-4. **큰 리팩토링은 Plan A/B 제시 후 선택**.
-5. **주석은 한국어**. 복잡한 로직(물리/SRS/네트워크 동기화)은 "왜 이렇게 짰는지" 강조.
-6. **TypeScript 낯섦** — `any` 남용 금지, 친절히 설명.
-7. **Stale IDE diagnostics 흔함** — Grep 으로 실제 상태 확인.
-
----
-
-## 🐛 알려진 이슈 / 개선 여지
-
-- **재연결 유예 있음(2026-07-17)** — 순간 끊김(≤ 게스트 9s/호스트 12s)은 자동 복구(오버레이 표시). 그보다 긴 끊김·탭 닫음은 여전히 방 이탈로 처리.
-- **디스커넥트 시 N인 방 종료 (미해결, 다음 작업 🅒)** — 진짜 이탈 시 플레이어 1명 나가면 방 전체가 종료. N인 게임에선 남은 사람으로 계속돼야 함. 게임별 `onPlayerLeft` 처리 필요 — 규모 큼.
-- **방장 이양 — 완료 (2026-12-24)**. 방장이 나가면 하던 판은 접고 남은 사람(관전자 포함)이 새 방장 대기실에 모인다. 나가기 버튼이면 바로, 탭을 닫거나 끊기면 10초쯤 걸린다. 게임 상태까지 넘겨 이어 하는 것(범위 C)은 안 함.
-- **일시정지 키보드 입력 차단 안 됨** — pause overlay 가 canvas 위에 올라가서 마우스는 차단되지만, 게임 모듈이 `window` 레벨로 keydown 을 listen 하면 키 입력은 그대로 전달. 다만 각 게임 `setPaused(true)` 시 `performKey`/`onCanvasClick` 등에 paused 가드 추가돼서 실질 동작은 안 함.
-- **에어하키 관전자 비주얼** — 점수판 대신 "관전 중" 배지만. (테트리스는 v2 격자로 해결, 다른 게임은 그대로)
-- **사과 게임 솔버블 보장 X** — 단순 랜덤이라 운 나쁘면 덜 풀림.
-- **사과 게임 관전자 뷰** — 보드 영역 전체 "관전 중" 오버레이. 어떤 플레이어 보드 보여주기 같은 개선 여지 있음.
-- **통계 화면 머신별 독립** — localStorage 기반이라 집/회사 PC 에서 기록 따로 쌓임. 의도된 동작.
-- **Firebase 키 노출** — `firebase.config.ts` 에 실제 apiKey 평문. repo public 이라 Firebase 콘솔의 Rules(publicRooms 노드만 read/write 제한) 가 유일한 방어선.
-- **Windows 라인엔딩** — git LF→CRLF 경고. 무해.
-
----
-
-## ✅ 빌드 / 배포
-
-- **로컬 테스트**: `npm run dev` → http://localhost:5173.
-  - 일반 창 + 시크릿 창 + (필요 시) 다른 브라우저. 4인은 창 4개.
-  - **Cursor Simple Browser 는 WebRTC iframe 제약으로 P2P 불안정** → 실제 브라우저 쓰기.
-- **빌드 확인**: `npm run build` → `dist/` 생성.
-- **배포**: main/master push → GitHub Actions 자동 배포 → 1~2분 후 반영.
-- **브라우저 캐시 주의**: 배포 직후 Ctrl+Shift+R.
-
----
-
-## 📮 GitHub
-
-- 저장소: https://github.com/Hoax0606/hoax-mini-games
-- 기본 브랜치: `master`
-- 배포 workflow: `.github/workflows/deploy.yml`
-
----
-
-세부 디자인 원칙은 `CLAUDE.md` 도 참고 (프로젝트 열면 Claude Code 자동 로드).
