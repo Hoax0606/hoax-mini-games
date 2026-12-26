@@ -38,6 +38,11 @@ export const DRAW_H = 400;
 const PANEL_X = DRAW_W;
 const PANEL_W = CANVAS_W - DRAW_W;
 
+/** 폰 세로 — 도화지를 폭에 꽉 채우고, 패널은 아래에 좌(시간·제시어) 우(점수)로 나눈다 */
+const TALL_W = DRAW_W;
+/** 네 명까지는 점수판이 짧아서 도화지에 자리를 더 준다 (관전자는 맨 아래 "관전 중" 자리가 필요하다) */
+const tallH = (s: RenderState): number => (s.game.players.length <= 4 && !s.isSpectator ? 630 : 720);
+
 const COLORS = {
   bg: '#f9fffe',
   paper: '#ffffff',
@@ -153,10 +158,15 @@ export class DrawQuizRenderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     // 균일 스케일 + 레터박스 — 캔버스 박스 비율이 2:1 이 아니어도 안 눌리게(찌부러짐 방지)
-    const scale = Math.min(rect.width / CANVAS_W, rect.height / CANVAS_H);
+    // 출제자는 아래에 그리기 도구가 붙어 캔버스가 정사각형에 가깝다 → 비율 말고 도화지가 더 커지는 쪽을 고른다
+    const th = tallH(state);
+    const tall = Math.min(rect.width / TALL_W, rect.height / th) > Math.min(rect.width / CANVAS_W, rect.height / CANVAS_H);
+    const W = tall ? TALL_W : CANVAS_W;
+    const H = tall ? th : CANVAS_H;
+    const scale = Math.min(rect.width / W, rect.height / H);
     this.scale = scale;
-    this.offX = (rect.width - CANVAS_W * scale) / 2;
-    this.offY = (rect.height - CANVAS_H * scale) / 2;
+    this.offX = (rect.width - W * scale) / 2;
+    this.offY = (rect.height - H * scale) / 2;
     // 레터박스 여백 배경
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -164,13 +174,13 @@ export class DrawQuizRenderer {
 
     // 배경
     ctx.fillStyle = COLORS.bg;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, 0, W, H);
 
     // 도화지 + 그림
     this.drawPaper(state);
 
-    // 우측 패널
-    this.drawPanel(state);
+    // 우측 패널 (폰 세로면 도화지 아래)
+    this.drawPanel(state, tall);
   }
 
   // ============================================
@@ -425,13 +435,20 @@ export class DrawQuizRenderer {
   // 우측 패널 — 타이머/제시어/점수
   // ============================================
 
-  private drawPanel(state: RenderState): void {
+  private drawPanel(state: RenderState, tall: boolean): void {
     const ctx = this.ctx;
     const game = state.game;
 
     // 패널 배경
     ctx.fillStyle = COLORS.panelBg;
-    ctx.fillRect(PANEL_X, 0, PANEL_W, CANVAS_H);
+    if (tall) ctx.fillRect(0, DRAW_H, TALL_W, tallH(state) - DRAW_H);
+    else ctx.fillRect(PANEL_X, 0, PANEL_W, CANVAS_H);
+    ctx.save();
+    if (tall) { // 시간·제시어 → 왼쪽 아래
+      ctx.translate(-10, DRAW_H);
+      ctx.scale(1.3, 1.3);
+      ctx.translate(-PANEL_X, 0);
+    }
 
     // 타이머 ring + 라운드 (상단)
     const ringCx = PANEL_X + PANEL_W / 2;
@@ -500,8 +517,17 @@ export class DrawQuizRenderer {
       ctx.fillText(badge, ringCx, wordY + 44);
     }
 
-    // 점수판 (하단)
+    ctx.restore();
+
+    // 점수판 (하단, 폰 세로면 오른쪽 아래)
+    ctx.save();
+    if (tall) {
+      ctx.translate(TALL_W - PANEL_W * 1.35, DRAW_H + 18);
+      ctx.scale(1.35, 1.35);
+      ctx.translate(-PANEL_X, -178);
+    }
     this.drawScoreboard(state, 178);
+    ctx.restore();
   }
 
   private drawScoreboard(state: RenderState, y0: number): void {
@@ -520,7 +546,7 @@ export class DrawQuizRenderer {
     const bottomLimit = CANVAS_H - 22; // 하단 "관전 중" 표시 공간 남김
     const gap = 4;
     const avail = bottomLimit - (y0 + 14);
-    const slot = Math.max(20, Math.min(32, Math.floor(avail / Math.max(1, sorted.length))));
+    const slot = Math.max(18, Math.min(32, Math.floor(avail / Math.max(1, sorted.length))));
     const rowH = slot - gap;
     const fontPx = rowH >= 26 ? 12 : 11;
     const rowX = PANEL_X + 10;

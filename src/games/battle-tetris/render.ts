@@ -18,7 +18,7 @@ import { t } from '../../core/i18n';
 import { PIECES, forEachMino, type PieceId, type PieceState } from './pieces';
 import { FIELD_WIDTH, FIELD_HEIGHT, dropDistance, type Cell, type Field } from './field';
 import type { EngineState } from './engine';
-import { fitContain } from '../_shared/canvasFit';
+import { fitContain, isTall } from '../_shared/canvasFit';
 
 // ============================================
 // 레이아웃 상수 (논리 좌표)
@@ -50,6 +50,9 @@ const FIELD_X = HOLD_X + HOLD_BOX + 22;          // 104
 // 필드 오른쪽 끝(+3)에 가비지 바를 붙이므로 NEXT 는 바 폭만큼 더 띄운다
 const NEXT_X = FIELD_X + FIELD_W_PX + GARBAGE_BAR_W + 16; // 286
 const OPP_AREA_X = NEXT_X + NEXT_BOX_W + 22;      // 368
+
+/** 상대 그리드를 뺀 폭 */
+const SOLO_W = NEXT_X + NEXT_BOX_W + MARGIN;
 
 const COLORS = {
   bg: '#f7fffe',
@@ -85,11 +88,14 @@ export interface OpponentSnapshot {
   linesCleared: number;
 }
 
-/** 우측 상대 그리드 배치 정보 (인원수로 계산). */
+/** 상대 그리드 배치 정보 (인원수로 계산). 평소엔 오른쪽, 폰 세로면 내 필드 아래 */
 interface OppLayout {
   cols: number;
   rows: number;
+  x: number;
+  y: number;
   areaW: number;
+  areaH: number;
   count: number;
 }
 
@@ -99,8 +105,23 @@ function computeOppLayout(count: number): OppLayout | null {
   const cols = count <= 1 ? 1 : count <= 4 ? 2 : 3;
   const rows = Math.ceil(count / cols);
   // 열 수에 따라 우측 영역 폭 고정 — 셀 크기는 이 안에서 자동으로 맞춤
-  const areaW = cols === 1 ? 132 : cols === 2 ? 188 : 240;
-  return { cols, rows, areaW, count };
+  const areaW = cols === 1 ? 152 : cols === 2 ? 188 : 240;
+  return { cols, rows, x: OPP_AREA_X, y: MARGIN, areaW, areaH: FIELD_H_PX, count };
+}
+
+/** 폰 세로에서 상대 그리드에 이만큼은 남아야 아래로 내린다 */
+const MIN_BELOW_H = 110;
+
+/** 폰 세로 — 상대를 내 필드 아래로 내려서 내 필드가 폭을 다 쓰게 한다. 자리가 모자라면 null. */
+function computeOppBelow(count: number, rect: DOMRect): OppLayout | null {
+  if (count <= 0 || !isTall(rect)) return null;
+  const areaH = Math.min(230, (SOLO_W * rect.height) / rect.width - CANVAS_H - MARGIN);
+  if (areaH < MIN_BELOW_H) return null;
+  const cols = Math.min(count, 5);
+  return {
+    cols, rows: Math.ceil(count / cols),
+    x: MARGIN, y: CANVAS_H + 6, areaW: SOLO_W - MARGIN * 2, areaH, count,
+  };
 }
 
 // ============================================
@@ -167,13 +188,13 @@ export class TetrisRenderer {
 
     // === 플레이어 모드 ===
     const count = Math.min(opponents.length, 9);
-    const opp = computeOppLayout(count);
+    const below = computeOppBelow(count, this.canvas.getBoundingClientRect());
+    const opp = below ?? computeOppLayout(count);
     // 상대가 있으면 우측 그리드 폭까지, 없으면 NEXT 까지만 → 솔로 시 빈 공간 없음
-    const logicalW = opp
-      ? OPP_AREA_X + opp.areaW + MARGIN
-      : NEXT_X + NEXT_BOX_W + MARGIN;
+    const logicalW = opp && !below ? OPP_AREA_X + opp.areaW + MARGIN : SOLO_W;
+    const logicalH = below ? below.y + below.areaH + MARGIN - 6 : CANVAS_H;
 
-    fitContain(ctx, this.canvas, logicalW, CANVAS_H, COLORS.bg);
+    fitContain(ctx, this.canvas, logicalW, logicalH, COLORS.bg);
 
     // 필드 (clip — spawn 시 보드 밖으로 새는 stroke 방지)
     ctx.save();
@@ -542,12 +563,12 @@ export class TetrisRenderer {
 
   private drawOpponents(opponents: OpponentSnapshot[], opp: OppLayout): void {
     const ctx = this.ctx;
-    this.drawLabel(t('상대 {0}명', opp.count), OPP_AREA_X + 2, MARGIN - 5);
+    this.drawLabel(t('상대 {0}명', opp.count), opp.x + 2, opp.y - 5);
 
     const gap = 8;
     const labelH = 14;
     const slotW = (opp.areaW - (opp.cols - 1) * gap) / opp.cols;
-    const slotH = (FIELD_H_PX - (opp.rows - 1) * gap) / opp.rows;
+    const slotH = (opp.areaH - (opp.rows - 1) * gap) / opp.rows;
     // 슬롯 안에 필드가 다 들어가는 최대 셀 크기 (닉 라벨 공간 남김)
     const cell = Math.max(2, Math.floor(Math.min(
       slotW / FIELD_WIDTH,
@@ -560,8 +581,8 @@ export class TetrisRenderer {
       const o = opponents[i]!;
       const col = i % opp.cols;
       const row = Math.floor(i / opp.cols);
-      const slotX = OPP_AREA_X + col * (slotW + gap);
-      const slotY = MARGIN + row * (slotH + gap);
+      const slotX = opp.x + col * (slotW + gap);
+      const slotY = opp.y + row * (slotH + gap);
       const fx = slotX + (slotW - fieldW) / 2;
       const fy = slotY + labelH;
 

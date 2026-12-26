@@ -8,13 +8,11 @@
  *   오버레이 — 와일드 낼 때 4색 선택
  */
 
-import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
+import { fitContain, fitScreenToLogical, isTall, type FitView } from '../_shared/canvasFit';
 import { isWild, type Card, type Color } from './rules';
 import type { OneCardPublic } from './netSync';
 import { t, tp } from '../../core/i18n';
 
-const W = 800;
-const H = 400;
 const FONT = `'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif`;
 
 const CARD_COLOR: Record<string, string> = {
@@ -61,15 +59,18 @@ export interface RenderState {
   now: number;
 }
 
-type Hit =
+export type Hit =
   | { kind: 'card'; index: number }
   | { kind: 'draw' }
   | { kind: 'color'; color: Color }
   | { kind: 'surrender' };
 
-const SURRENDER_RECT = { x: 10, y: 372, w: 74, h: 22 };
+/** 가로 배치 */
+const WIDE = { W: 800, H: 400, pileX: 0, pileY: 0, actionY: 286, handY: 316, surX: 10, surY: 372 };
+/** 폰 세로 — 폭이 좁아 손패를 두 줄로 놓는다 */
+const TALL = { W: 420, H: 700, pileX: -208, pileY: 60, actionY: 372, handY: 424, surX: 173, surY: 650 };
+const SURRENDER_RECT = { w: 74, h: 22 };
 
-const HAND_Y = 316;
 const HAND_CARD_W = 56;
 const HAND_CARD_H = 78;
 const DRAW_RECT = { x: 250, y: 150, w: 66, h: 92 };
@@ -79,6 +80,7 @@ export class OneCardRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private ro: ResizeObserver;
+  private L = WIDE;
   private view: FitView = { scale: 1, offX: 0, offY: 0 };
   /** 내 손패 카드들의 논리 사각형 (히트테스트용) */
   private handRects: { x: number; y: number; w: number; h: number }[] = [];
@@ -120,27 +122,44 @@ export class OneCardRenderer {
       if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { kind: 'card', index: i };
     }
     // 뽑을더미
-    if (x >= DRAW_RECT.x && x <= DRAW_RECT.x + DRAW_RECT.w && y >= DRAW_RECT.y && y <= DRAW_RECT.y + DRAW_RECT.h) {
+    const d = this.shifted(DRAW_RECT);
+    if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h) {
       return { kind: 'draw' };
     }
     // 기권 버튼
-    const s = SURRENDER_RECT;
+    const s = this.surrenderRect();
     if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return { kind: 'surrender' };
     return null;
+  }
+
+  /** 가운데 더미 자리 — 폰 세로면 통째로 옮긴다 */
+  private shifted(r: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
+    return { ...r, x: r.x + this.L.pileX, y: r.y + this.L.pileY };
+  }
+
+  private twoRows(opponents: number): boolean {
+    return this.L === TALL && opponents > 4;
+  }
+
+  private surrenderRect(): { x: number; y: number; w: number; h: number } {
+    // 폰에선 손가락으로 눌러야 하니 키운다
+    const tall = this.L === TALL;
+    return { x: this.L.surX, y: this.L.surY, w: SURRENDER_RECT.w, h: tall ? 38 : SURRENDER_RECT.h };
   }
 
   private wildButtons(): { color: Color; x: number; y: number; w: number; h: number }[] {
     const cols: Color[] = ['r', 'b', 'g', 'y'];
     const bw = 84, bh = 84, gap = 16;
     const total = cols.length * bw + (cols.length - 1) * gap;
-    const startX = (W - total) / 2;
-    const y = (H - bh) / 2;
+    const startX = (this.L.W - total) / 2;
+    const y = (this.L.H - bh) / 2;
     return cols.map((color, i) => ({ color, x: startX + i * (bw + gap), y, w: bw, h: bh }));
   }
 
   render(state: RenderState): void {
     const ctx = this.ctx;
-    this.view = fitContain(ctx, this.canvas, W, H, C.bg);
+    this.L = isTall(this.canvas.getBoundingClientRect()) ? TALL : WIDE;
+    this.view = fitContain(ctx, this.canvas, this.L.W, this.L.H, C.bg);
     const pub = state.pub;
 
     this.drawOpponents(ctx, state);
@@ -155,13 +174,13 @@ export class OneCardRenderer {
       ctx.font = `600 13px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(tp(pub.lastAction), W / 2, 286);
+      ctx.fillText(tp(pub.lastAction), this.L.W / 2, this.L.actionY);
     }
 
     // 기권 버튼 (내가 아직 안 끝났고 관전 아니면)
     const iAmOut = pub.finished.includes(state.myPeerId) || pub.outPeers.includes(state.myPeerId);
     if (!state.isSpectator && pub.phase === 'playing' && !iAmOut) {
-      const s = SURRENDER_RECT;
+      const s = this.surrenderRect();
       this.roundRect(ctx, s.x, s.y, s.w, s.h, 7);
       ctx.fillStyle = '#e0f3f0';
       ctx.fill();
@@ -211,18 +230,20 @@ export class OneCardRenderer {
     const curPid = pub.phase === 'playing' ? pub.order[pub.currentTurn] ?? '' : '';
     const nextPid = pub.phase === 'playing' ? stepActive(pub.currentTurn, pub.direction) : '';
 
-    const cw = Math.min(92, (W - 28) / n);
+    // 폰 세로에서 다섯 명이 넘으면 이름이 안 읽힌다 → 두 줄로
+    const per = this.twoRows(n) ? Math.ceil(n / 2) : n;
+    const cw = Math.min(92, (this.L.W - 28) / per);
     const gap = Math.min(10, cw * 0.12);
     const cardW = cw - gap;
-    const total = n * cw - gap;
-    const startX = (W - total) / 2;
-    const y = 14;
-    const ch = 78;
+    const total = per * cw - gap;
+    const startX = (this.L.W - total) / 2;
 
     for (let i = 0; i < n; i++) {
       const pid = ordered[i]!;
       const p = pub.players.find((pp) => pp.peerId === pid);
-      const x = startX + i * cw;
+      const ch = 78;
+      const x = startX + (i % per) * cw;
+      const y = 14 + Math.floor(i / per) * (ch + 6);
       const cx = x + cardW / 2;
       const isTurn = pid === curPid;
       const isNext = pid === nextPid && pid !== curPid;
@@ -274,14 +295,14 @@ export class OneCardRenderer {
         ctx.fillText(t('기권'), cx, y + 62);
       } else if (isTurn) {
         ctx.fillStyle = '#fff';
-        ctx.fillText(t('지금 차례'), cx, y + 62);
+        ctx.fillText(t('지금 차례'), cx, y + 62, cardW - 6);
       } else if (isNext) {
         ctx.fillStyle = C.mint;
         ctx.fillText(t('다음'), cx, y + 62);
       }
 
       // 진행 화살표 (카드 사이)
-      if (i < n - 1) {
+      if (i < n - 1 && (i + 1) % per !== 0) {
         ctx.fillStyle = 'rgba(138,154,151,0.6)';
         ctx.font = `700 14px ${FONT}`;
         ctx.textAlign = 'center';
@@ -300,7 +321,7 @@ export class OneCardRenderer {
   }
 
   private drawDrawPile(ctx: CanvasRenderingContext2D, pub: OneCardPublic): void {
-    const r = DRAW_RECT;
+    const r = this.shifted(DRAW_RECT);
     ctx.fillStyle = C.drawPile;
     this.roundRect(ctx, r.x, r.y, r.w, r.h, 9);
     ctx.fill();
@@ -318,7 +339,7 @@ export class OneCardRenderer {
   }
 
   private drawDiscard(ctx: CanvasRenderingContext2D, pub: OneCardPublic): void {
-    const r = DISCARD_RECT;
+    const r = this.shifted(DISCARD_RECT);
     // 활성색 후광
     ctx.fillStyle = CARD_COLOR[pub.activeColor] ?? '#ccc';
     this.roundRect(ctx, r.x - 6, r.y - 6, r.w + 12, r.h + 12, 14);
@@ -327,7 +348,7 @@ export class OneCardRenderer {
   }
 
   private drawDirection(ctx: CanvasRenderingContext2D, pub: OneCardPublic): void {
-    const bx = 560, by = 196;
+    const bx = 560 + this.L.pileX, by = 196 + this.L.pileY;
     ctx.fillStyle = 'rgba(156,122,235,0.14)';
     ctx.beginPath();
     ctx.arc(bx, by, 26, 0, Math.PI * 2);
@@ -354,19 +375,20 @@ export class OneCardRenderer {
         ctx.font = `700 15px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(t('관전 중'), W / 2, HAND_Y + HAND_CARD_H / 2);
+        ctx.fillText(t('관전 중'), this.L.W / 2, this.L.handY + HAND_CARD_H / 2);
         return;
       }
-      const rowH = Math.min(26, (HAND_CARD_H + 18) / rows.length);
-      let y = HAND_Y - 6;
+      const nameX = this.L === TALL ? 92 : this.L.W / 2 - 150;
+      const rowH = Math.min(26, (this.L.H - this.L.handY + 6) / rows.length);
+      let y = this.L.handY - 6;
       ctx.textBaseline = 'middle';
       for (const r of rows) {
         ctx.textAlign = 'right';
         ctx.fillStyle = C.muted;
         ctx.font = `800 12px ${FONT}`;
-        ctx.fillText(r.nickname, W / 2 - 150, y + rowH / 2);
+        ctx.fillText(r.nickname, nameX, y + rowH / 2, 84);
         ctx.textAlign = 'left';
-        let x = W / 2 - 142;
+        let x = nameX + 8;
         for (const c of r.cards) {
           const label = cardLabel(c);
           ctx.font = `900 12px ${FONT}`;
@@ -377,7 +399,7 @@ export class OneCardRenderer {
           ctx.fillStyle = '#fff';
           ctx.fillText(label, x + 5, y + rowH / 2);
           x += w + 4;
-          if (x > W - 30) break;
+          if (x > this.L.W - 30) break;
         }
         y += rowH;
       }
@@ -388,21 +410,24 @@ export class OneCardRenderer {
     if (n === 0) return;
     // 폭 초과 시 겹쳐서 (마지막 카드는 온전히 보이게)
     const full = n * HAND_CARD_W + (n - 1) * 6;
-    const avail = W - 40;
-    const step = full <= avail ? HAND_CARD_W + 6 : (avail - HAND_CARD_W) / (n - 1 || 1);
-    const totalW = HAND_CARD_W + step * (n - 1);
-    const startX = (W - totalW) / 2;
+    const avail = this.L.W - 40;
+    // 폰 세로는 한 줄에 다 넣으면 너무 겹친다 → 두 줄로 나눈다
+    const rows = this.L === TALL && full > avail ? 2 : 1;
+    const per = Math.ceil(n / rows);
+    const step = Math.min(HAND_CARD_W + 6, (avail - HAND_CARD_W) / (per - 1 || 1));
+    const totalW = HAND_CARD_W + step * (per - 1);
+    const startX = (this.L.W - totalW) / 2;
     const myTurn = state.pub.phase === 'playing' && state.pub.order[state.pub.currentTurn] === state.myPeerId;
     for (let i = 0; i < n; i++) {
-      const x = startX + i * step;
-      const y = HAND_Y;
+      const x = startX + (i % per) * step;
+      const y = this.L.handY + Math.floor(i / per) * (HAND_CARD_H + 10);
       this.handRects.push({ x, y, w: HAND_CARD_W, h: HAND_CARD_H });
       this.drawCardFace(ctx, hand[i]!, x, y, HAND_CARD_W, HAND_CARD_H);
     }
     // 내 차례면 손패 위 "타이머 바" — 남은 시간만큼 줄어듦(빨강). 10% 이하 경고색.
     if (myTurn && state.pub.phase === 'playing') {
       const ratio = Math.max(0, Math.min(1, state.turnRemainMs / (state.pub.turnMs || 1)));
-      const barY = HAND_Y - 9;
+      const barY = this.L.handY - 9;
       ctx.fillStyle = '#eadff0';
       this.roundRect(ctx, startX, barY, totalW, 5, 2.5);
       ctx.fill();
@@ -428,17 +453,17 @@ export class OneCardRenderer {
     } else {
       msg = mine ? t('내 차례') : t('{0} 차례', curNick);
     }
-    ctx.fillText(msg, W / 2, 118);
+    ctx.fillText(msg, this.L.W / 2, this.twoRows(pub.order.filter((id) => id !== state.myPeerId).length) ? 192 : 118);
   }
 
   private drawWildPicker(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = 'rgba(40,30,50,0.55)';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, this.L.W, this.L.H);
     ctx.fillStyle = '#fff';
     ctx.font = `800 18px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(t('색을 골라요'), W / 2, H / 2 - 74);
+    ctx.fillText(t('색을 골라요'), this.L.W / 2, this.L.H / 2 - 74);
     for (const b of this.wildButtons()) {
       ctx.fillStyle = CARD_COLOR[b.color]!;
       this.roundRect(ctx, b.x, b.y, b.w, b.h, 14);
@@ -448,12 +473,12 @@ export class OneCardRenderer {
 
   private drawEnd(ctx: CanvasRenderingContext2D, state: RenderState): void {
     ctx.fillStyle = 'rgba(40,30,50,0.6)';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, this.L.W, this.L.H);
     ctx.fillStyle = '#fff';
     ctx.font = `900 30px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(t('게임 종료!'), W / 2, H / 2);
+    ctx.fillText(t('게임 종료!'), this.L.W / 2, this.L.H / 2);
     void state;
   }
 

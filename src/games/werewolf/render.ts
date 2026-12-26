@@ -138,7 +138,7 @@ const CSS = `
 .ww-memo b{color:#43384f;}
 
 .ww-stage{border-radius:18px;background:rgba(255,255,255,.72);border:1px solid #ece3f7;
-  padding:18px;display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  padding:18px;display:flex;flex-direction:column;min-height:0;overflow:hidden auto;
   box-shadow:0 8px 26px rgba(120,90,160,.14);backdrop-filter:blur(6px);}
 .ww-stage-title{font-size:16px;font-weight:800;margin-bottom:4px;color:#43384f;}
 .ww-stage-sub{font-size:12.5px;color:#8b81a0;line-height:1.5;margin-bottom:14px;}

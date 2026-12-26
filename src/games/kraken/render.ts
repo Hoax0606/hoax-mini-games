@@ -199,7 +199,7 @@ const CSS = `
   font-family:var(--font-sans);color:var(--text-main);}
 
 .kr-top{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;}
-.kr-turn{font-size:15px;font-weight:900;padding:3px 15px;border-radius:var(--radius-full);
+.kr-turn{font-size:17px;font-weight:900;padding:3px 15px;border-radius:var(--radius-full);
   background:var(--bg-inset);border:1px solid var(--border-soft);}
 .kr-turn.is-mine{background:var(--highlight-soft);border-color:var(--highlight);
   color:var(--highlight-ink);}
@@ -207,7 +207,7 @@ const CSS = `
 .kr-timer.is-hot{color:var(--danger);}
 
 .kr-chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;}
-.kr-chip{font-size:11.5px;font-weight:800;padding:2px 10px;border-radius:var(--radius-full);
+.kr-chip{font-size:13px;font-weight:800;padding:2px 10px;border-radius:var(--radius-full);
   background:var(--bg-inset);border:1px solid var(--border-soft);color:var(--text-muted);}
 .kr-chip.c-treasure{color:#8e6f10;background:#fff4d2;border-color:#f0dca0;}
 .kr-chip.c-mine{color:var(--text-main);background:var(--bg-card);}
@@ -217,7 +217,7 @@ const CSS = `
 
 /* 사람별 자리 — 6명까지라 자동으로 2~3열이 된다 */
 /* 한 자리에 카드 5장이 한 줄로 들어가는 폭(최소 250px)을 지켜야 라운드 1 에서 안 접힌다 */
-.kr-table{flex:0 1 auto;display:grid;gap:9px;width:100%;max-width:820px;
+.kr-table{flex:0 1 auto;display:grid;gap:9px;width:100%;max-width:960px;
   grid-template-columns:repeat(auto-fit,minmax(250px,1fr));}
 .kr-seat{display:flex;flex-direction:column;gap:5px;padding:8px 10px;
   background:var(--bg-card);border:2px solid var(--border-soft);border-radius:var(--radius-md);}
@@ -225,16 +225,16 @@ const CSS = `
 .kr-seat.is-turn{border-color:var(--highlight);background:var(--highlight-soft);}
 .kr-seat.is-gone{opacity:.5;}
 
-.kr-name{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12.5px;}
+.kr-name{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:14px;}
 .kr-name b{font-weight:900;}
-.kr-role,.kr-cnt,.kr-out{font-style:normal;font-size:10.5px;font-weight:800;
+.kr-role,.kr-cnt,.kr-out{font-style:normal;font-size:12px;font-weight:800;
   padding:1px 7px;border-radius:var(--radius-full);border:1px solid transparent;}
 .kr-cnt{color:var(--text-muted);background:var(--bg-inset);border-color:var(--border-soft);}
 .kr-out{color:var(--danger);background:var(--danger-soft);}
 
 .kr-cards{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-height:60px;}
 .kr-sep{width:1px;align-self:stretch;margin:2px 3px;background:var(--border);}
-.kr-card{width:clamp(30px,3vw,40px);aspect-ratio:5/7;padding:0;border-radius:7px;
+.kr-card{width:clamp(30px,3.6vw,46px);aspect-ratio:5/7;padding:0;border-radius:7px;
   display:flex;align-items:center;justify-content:center;box-sizing:border-box;
   transition:transform .12s,box-shadow .12s;}
 .kr-card svg{width:72%;height:72%;display:block;}
@@ -251,7 +251,7 @@ const CSS = `
 .kr-card.is-open.c-treasure{background:#fff6dc;border-color:#f0dca0;}
 .kr-card.is-open.c-kraken{background:#ece6f7;border-color:#c9b9e8;}
 
-.kr-notice{flex:0 0 auto;font-size:12.5px;font-weight:700;color:var(--text-muted);
+.kr-notice{flex:0 0 auto;font-size:14px;font-weight:700;color:var(--text-muted);
   text-align:center;max-width:720px;}
 .kr-notice[hidden]{display:none;}
 `;

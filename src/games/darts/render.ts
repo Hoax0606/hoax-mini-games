@@ -20,7 +20,7 @@
  */
 
 import { t } from '../../core/i18n';
-import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
+import { fitContain, fitScreenToLogical, isTall, type FitView } from '../_shared/canvasFit';
 import {
   hitScore,
   BOARD_RATIOS,
@@ -33,7 +33,12 @@ import {
 // ============================================
 
 const CANVAS_W = 800;
-const CANVAS_H = 400;
+const CANVAS_H = 420; // 보드 아래에 떠 있는 집기 다트 꼬리까지 들어가는 높이
+/** 폰 세로 — 점수판이 보드 아래로 간다. 보드 좌표는 그대로라 던지기 계산은 안 바뀐다 */
+const TALL_W = 440;
+const TALL_H = 840;
+const TALL_PANEL_DX = -390;
+const TALL_PANEL_DY = 425;
 
 /** 다트보드 중심 + 반지름 (Double 링 바깥).
  *  Canvas 의 수직 중앙(200)에 위치 — 위/아래 여유 각 ~50px 로 대칭.
@@ -47,6 +52,7 @@ export const BOARD_R = 136;
 /** 우측 점수판 영역 — index.ts 도 hit-test 에 쓰므로 export */
 export const PANEL_X = 440;
 const PANEL_W = 340;
+const PANEL_BOTTOM = CANVAS_H - 20;
 
 // ============================================
 // 색 팔레트 (다른 게임들과 같은 파스텔 톤)
@@ -302,7 +308,8 @@ export class DartsRenderer {
     const ctx = this.ctx;
     const now = performance.now();
     // 균일 스케일+레터박스 (비율 유지 → 안 찌부러짐)
-    this.view = fitContain(ctx, this.canvas, CANVAS_W, CANVAS_H, COLORS.bg);
+    const tall = isTall(this.canvas.getBoundingClientRect());
+    this.view = fitContain(ctx, this.canvas, tall ? TALL_W : CANVAS_W, tall ? TALL_H : CANVAS_H, COLORS.bg);
 
     // 다트보드
     this.drawBoard(state.mode);
@@ -354,7 +361,10 @@ export class DartsRenderer {
     }
 
     // 우측 패널
+    ctx.save();
+    if (tall) ctx.translate(TALL_PANEL_DX, TALL_PANEL_DY);
     this.drawRightPanel(state, now);
+    ctx.restore();
 
     // BUST 배너 — 현재 플레이어가 bust 상태면 과녁 위에 크게 표시 (materialize)
     const curDisplay = state.players[state.currentPlayerIdx];
@@ -857,13 +867,16 @@ export class DartsRenderer {
       // 5명 이상이면 세로로 다 못 담아 → 2열 간단 행(닉+점수). 그 이하는 기존 상세 행.
       if (others.length > 4) {
         const colGap = 8;
-        const colW = (innerW - colGap) / 2;
-        const rowH = 22;
+        const cols = others.length > 6 ? 3 : 2;
+        const colW = (innerW - colGap * (cols - 1)) / cols;
+        // 라운드 기록이 길면 남는 높이가 줄어든다 → 패널을 안 넘게 행을 낮춘다
+        const pitch = Math.min(26, (PANEL_BOTTOM - 8 - y) / Math.ceil(others.length / cols));
+        const rowH = pitch - Math.min(4, pitch * 0.15);
         others.forEach((o, k) => {
-          const col = k % 2;
-          const row = Math.floor(k / 2);
+          const col = k % cols;
+          const row = Math.floor(k / cols);
           const cx = innerX + col * (colW + colGap);
-          const cy = y + row * (rowH + 4);
+          const cy = y + row * pitch;
           this.drawOtherCompactRow(o.p, cx, cy, colW, rowH, o.i === state.currentPlayerIdx);
         });
       } else {

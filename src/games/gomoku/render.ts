@@ -18,7 +18,7 @@
 
 import { t } from '../../core/i18n';
 import type { Board, BoardSize, Stone, WinInfo } from './board';
-import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
+import { fitContain, fitScreenToLogical, isTall, type FitView } from '../_shared/canvasFit';
 
 // ============================================
 // 레이아웃 상수
@@ -31,6 +31,12 @@ const CANVAS_H = 400;
 const FRAME_X = 220;
 const FRAME_Y = 20;
 const FRAME_SIZE = 360;
+
+/** 폰 세로 — 보드를 폭에 꽉 채우고 카드 두 장은 아래에 나란히 */
+const TALL_W = 400;
+const TALL_H = 680;
+const TALL_DX = -200;
+const TALL_CARD_DY = 340;
 
 /** 플레이어 카드 */
 const CARD_W = 170;
@@ -190,6 +196,7 @@ export class GomokuRenderer {
   private ctx: CanvasRenderingContext2D;
   private ro: ResizeObserver;
   private view: FitView = { scale: 1, offX: 0, offY: 0 };
+  private tall = false;
   /** 게임오버 오버레이가 처음 뜬 시각 — materialize(페이드+스케일)용. 렌더러가 자체 캡처 */
   private gameOverShownAt = 0;
 
@@ -224,8 +231,9 @@ export class GomokuRenderer {
     canvasPy: number,
     boardSize: BoardSize,
   ): { x: number; y: number } | null {
-    // 캔버스 → 논리 800×400 (레터박스 역변환)
-    const { x: lx, y: ly } = fitScreenToLogical(this.view, canvasPx, canvasPy);
+    // 캔버스 → 논리 (레터박스 역변환). 세로 배치면 보드를 옮겨 그린 만큼 되돌린다
+    const { x: sx, y: ly } = fitScreenToLogical(this.view, canvasPx, canvasPy);
+    const lx = this.tall ? sx - TALL_DX : sx;
 
     const layout = getLayout(boardSize);
     const rawX = (lx - layout.offsetX) / layout.cell;
@@ -244,14 +252,17 @@ export class GomokuRenderer {
     const ctx = this.ctx;
     const now = performance.now();
     // 균일 스케일+레터박스 (비율 유지 → 안 찌부러짐)
-    this.view = fitContain(ctx, this.canvas, CANVAS_W, CANVAS_H, COLORS.bg);
+    this.tall = isTall(this.canvas.getBoundingClientRect());
+    this.view = fitContain(ctx, this.canvas, this.tall ? TALL_W : CANVAS_W, this.tall ? TALL_H : CANVAS_H, COLORS.bg);
 
     // 2) 플레이어 카드 (좌=흑, 우=백) — hostSide 기반으로 닉네임/내 카드 매핑
     const isGameOver = state.gameOver !== null;
     const blackNickname = state.hostSide === 'B' ? state.hostNickname : state.guestNickname;
     const whiteNickname = state.hostSide === 'W' ? state.hostNickname : state.guestNickname;
+    ctx.save();
+    if (this.tall) ctx.translate(0, TALL_CARD_DY);
     this.drawPlayerCard({
-      x: CARD_LEFT_X,
+      x: this.tall ? 20 : CARD_LEFT_X,
       nickname: blackNickname,
       stone: 'B',
       isMe: state.mySide === 'B',
@@ -260,7 +271,7 @@ export class GomokuRenderer {
       timerRatio: state.currentTurn === 'B' ? state.timerRatio : 1,
     });
     this.drawPlayerCard({
-      x: CARD_RIGHT_X,
+      x: this.tall ? 210 : CARD_RIGHT_X,
       nickname: whiteNickname,
       stone: 'W',
       isMe: state.mySide === 'W',
@@ -269,7 +280,11 @@ export class GomokuRenderer {
       timerRatio: state.currentTurn === 'W' ? state.timerRatio : 1,
     });
 
+    ctx.restore();
+
     // 3) 보드 프레임 + 격자 + 별점
+    ctx.save();
+    if (this.tall) ctx.translate(TALL_DX, 0);
     this.drawBoardFrame();
     this.drawGrid(state.boardSize);
     this.drawStarPoints(state.boardSize);
@@ -305,6 +320,7 @@ export class GomokuRenderer {
     } else {
       this.gameOverShownAt = 0; // 다시하기 대비 리셋
     }
+    ctx.restore();
   }
 
   // ============================================

@@ -17,7 +17,7 @@
  */
 
 import { t } from '../../core/i18n';
-import { fitContain, fitScreenToLogical, fitView } from '../_shared/canvasFit';
+import { fitContain, fitScreenToLogical, fitView, isTall } from '../_shared/canvasFit';
 import {
   BOARD_HALF,
   STONE_RADIUS,
@@ -28,16 +28,20 @@ import {
   type Stone,
 } from './rules';
 
-const CANVAS_W = 800;
-const CANVAS_H = 400;
+const CANVAS_W = 688;
+const CANVAS_H = 424;
+/** 폰 세로 — 점수판이 보드 아래로 간다 */
+const TALL_W = 424;
+const TALL_H = 690;
+const sizeFor = (rect: DOMRect): [number, number] => (isTall(rect) ? [TALL_W, TALL_H] : [CANVAS_W, CANVAS_H]);
 
 /** 보드 중심 (canvas 논리 좌표). 보드 정사각형의 정중앙 */
-const BOARD_CX = 200;
-const BOARD_CY = 200;
+const BOARD_CX = 212;
+const BOARD_CY = 212;
 
 /** 우측 패널 영역 */
-const PANEL_X = 420;
-const PANEL_W = 360;
+const PANEL_X = 432;
+const PANEL_W = 240;
 const PANEL_PAD = 16;
 
 /** 색 팔레트 — HANDOFF 규약 */
@@ -80,8 +84,8 @@ export function canvasToBoard(
   px: number, py: number,
   rect: DOMRect,
 ): { x: number; y: number } {
-  // canvas 픽셀 → 논리 좌표 800×400 (레터박스 역변환 — render 와 동일 계산)
-  const v = fitView(rect.width, rect.height, CANVAS_W, CANVAS_H);
+  // canvas 픽셀 → 논리 좌표 (레터박스 역변환 — render 와 동일 계산)
+  const v = fitView(rect.width, rect.height, ...sizeFor(rect));
   const { x: sx, y: sy } = fitScreenToLogical(v, px, py);
   return { x: sx - BOARD_CX, y: sy - BOARD_CY };
 }
@@ -172,7 +176,7 @@ export class AlgagiRenderer {
     if (rect.width === 0 || rect.height === 0) return;
 
     // 균일 스케일+레터박스 (비율 유지 → 안 찌부러짐)
-    fitContain(ctx, this.canvas, CANVAS_W, CANVAS_H, COLORS.bg);
+    fitContain(ctx, this.canvas, ...sizeFor(rect), COLORS.bg);
 
     // 2) 보드
     this.drawBoard();
@@ -190,8 +194,9 @@ export class AlgagiRenderer {
       );
     }
 
-    // 5) 우측 패널
-    this.drawPanel(state);
+    // 5) 점수판 — 보드 오른쪽, 폰 세로면 보드 아래
+    if (isTall(rect)) this.drawPanel(state, 16, 420, TALL_W - 32, 2);
+    else this.drawPanel(state, PANEL_X, 0, PANEL_W, 1);
 
     // 6) 게임 종료 오버레이
     if (state.game.phase === 'ended') {
@@ -401,46 +406,55 @@ export class AlgagiRenderer {
   // 우측 패널
   // ============================================
 
-  private drawPanel(state: RenderState): void {
+  private drawPanel(state: RenderState, x0: number, y0: number, w: number, cols: number): void {
     const ctx = this.ctx;
     const game = state.game;
 
     // 현재 차례 카드 (위)
-    const turnCardY = 20;
-    const turnCardH = 76;
-    this.drawCard(PANEL_X, turnCardY, PANEL_W, turnCardH, COLORS.accentLavender);
+    const midX = x0 + w / 2;
+    const turnCardY = y0 + 18;
+    const turnCardH = 64;
+    // 내 차례일 때만 색을 꽉 채운다 — 늘 진하면 내 차례인지 안 보인다
+    const mineTurn = game.phase === 'ended'
+      || game.players.find((p) => p.index === game.currentTurn)?.peerId === state.myPeerId;
+    this.drawCard(x0, turnCardY, w, turnCardH, mineTurn ? COLORS.accent : COLORS.cardBg);
+    if (!mineTurn) {
+      ctx.strokeStyle = COLORS.cardBorder;
+      ctx.lineWidth = 1;
+      this.strokeRoundRect(x0, turnCardY, w, turnCardH, 12);
+    }
 
     if (game.phase === 'ended') {
       ctx.fillStyle = '#fff';
       ctx.font = `800 16px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(t('게임 종료'), PANEL_X + PANEL_W / 2, turnCardY + turnCardH / 2);
+      ctx.fillText(t('게임 종료'), midX, turnCardY + turnCardH / 2);
     } else {
       const cur = game.players.find((p) => p.index === game.currentTurn);
       const isMine = cur?.peerId === state.myPeerId;
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = mineTurn ? '#fff' : COLORS.textMuted;
       ctx.font = `700 13px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(t('현재 차례'), PANEL_X + PANEL_W / 2, turnCardY + 22);
+      ctx.fillText(t('현재 차례'), midX, turnCardY + 18);
 
+      ctx.fillStyle = mineTurn ? '#fff' : COLORS.textMain;
       ctx.font = `900 22px ${FONT}`;
       const label = isMine ? `${cur?.nickname ?? '?'} ${t('(나)')}` : (cur?.nickname ?? '?');
-      ctx.fillText(label, PANEL_X + PANEL_W / 2, turnCardY + 50);
+      ctx.fillText(label, midX, turnCardY + 42, w - 20);
     }
 
     // 플레이어 점수 그리드 (2×2 또는 한 줄)
     const scoresY = turnCardY + turnCardH + 12;
-    const cols = game.players.length <= 2 ? 1 : 2;
     const rows = Math.ceil(game.players.length / cols);
-    const cellW = (PANEL_W - PANEL_PAD * (cols + 1)) / cols;
+    const cellW = (w - PANEL_PAD * (cols - 1)) / cols;
     const cellH = 56;
 
     for (let i = 0; i < game.players.length; i++) {
       const col = i % cols;
       const row = Math.floor(i / cols);
-      const cx = PANEL_X + PANEL_PAD + col * (cellW + PANEL_PAD);
+      const cx = x0 + col * (cellW + PANEL_PAD);
       const cy = scoresY + row * (cellH + 10);
       this.drawPlayerScoreCard(game.players[i]!, cx, cy, cellW, cellH, state.myPeerId);
     }
@@ -448,18 +462,18 @@ export class AlgagiRenderer {
     // 안내 텍스트 (아래)
     const hintY = scoresY + rows * (cellH + 10) + 18;
     ctx.fillStyle = COLORS.textMuted;
-    ctx.font = `500 12px ${FONT}`;
+    ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     if (state.isSpectator) {
-      ctx.fillText(t('관전 중'), PANEL_X + PANEL_W / 2, hintY);
+      ctx.fillText(t('관전 중'), midX, hintY);
     } else if (game.phase === 'aiming') {
       const cur = game.players.find((p) => p.index === game.currentTurn);
       if (cur?.peerId !== state.myPeerId) {
-        ctx.fillText(t('상대 차례'), PANEL_X + PANEL_W / 2, hintY);
+        ctx.fillText(t('상대 차례'), midX, hintY);
       }
     } else if (game.phase === 'resolving') {
-      ctx.fillText(t('굴러가는 중'), PANEL_X + PANEL_W / 2, hintY);
+      ctx.fillText(t('굴러가는 중'), midX, hintY);
     }
   }
 

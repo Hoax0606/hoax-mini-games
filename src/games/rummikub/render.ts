@@ -29,7 +29,9 @@ import type { SyncPlayer } from './netSync';
 import { escapeHtml } from '../../ui/escape';
 
 /** 내 판은 두 줄 (실물 거치대와 같다). 가로 칸수는 바닥과 같아서 타일 크기가 안 바뀐다 */
-const RACK_ROWS = 2;
+const RACK_WIDE = { rows: 2, cols: BOARD_COLS };
+/** 폰 세로 — 24칸을 폭에 맞추면 손패가 안 읽힌다. 내 판만 칸을 줄여 크게 그린다 (담는 장수는 비슷) */
+const RACK_TALL = { rows: 5, cols: 10 };
 /** 타일 세로/가로 비 — 실물 타일은 세로로 길다 */
 const TILE_RATIO = 1.18;
 /** 이만큼 누르고 있으면 "꾹 누름" (ms). 넘기면 쓸어서 연속 선택이 된다 */
@@ -113,6 +115,11 @@ export class RummikubRenderer {
   private grabDy = 0;
 
   private cw = 36;
+  /** 내 판 칸 크기 — 폰 세로에서만 바닥과 다르다 */
+  private rcw = 0;
+  private rch = 0;
+  private rackSize = RACK_WIDE;
+  private ghostZone: Zone = 'rack';
   private ch = 42;
 
   private sortMode: 'color' | 'number' = loadSortMode();
@@ -215,21 +222,33 @@ export class RummikubRenderer {
       : this.topEl.offsetHeight + this.noticeEl.offsetHeight + this.actionEl.offsetHeight + GAP * 4);
     if (w <= 0 || h <= 0) return;
     const byWidth = w / BOARD_COLS;
-    const byHeight = h / (BOARD_ROWS + RACK_ROWS) / TILE_RATIO;
-    const cw = Math.max(16, Math.floor(Math.min(byWidth, byHeight)));
-    const ch = Math.round(cw * TILE_RATIO);
+    const byHeight = h / (BOARD_ROWS + RACK_WIDE.rows) / TILE_RATIO;
+    const tall = this.root.clientHeight > this.root.clientWidth;
+    const cw = tall ? Math.floor(byWidth) : Math.max(16, Math.floor(Math.min(byWidth, byHeight)));
+    if ((this.rackSize === RACK_TALL) !== tall) {
+      this.rackSize = tall ? RACK_TALL : RACK_WIDE;
+      this.reflowRack();
+      this.viewKey = '';
+    }
+    const { rows, cols } = this.rackSize;
+    const rcw = tall ? Math.min(Math.floor(w / cols), Math.floor(h * 0.5 / rows / TILE_RATIO)) : cw;
+    const rch = Math.round(rcw * TILE_RATIO);
+    // 바닥은 폭이 묶여 있으니 남는 높이만큼 타일을 길쭉하게 해서 누르기 쉽게
+    const ch = tall ? Math.min(Math.round(cw * 2.4), Math.floor((h - rch * rows) / BOARD_ROWS)) : Math.round(cw * TILE_RATIO);
+    this.rcw = rcw;
+    this.rch = rch;
     this.cw = cw;
     this.ch = ch;
     const gw = `${cw * BOARD_COLS}px`;
     this.boardEl.style.width = gw;
     this.boardEl.style.height = `${ch * BOARD_ROWS}px`;
-    this.rackEl.style.width = gw;
-    this.rackEl.style.height = `${ch * RACK_ROWS}px`;
+    this.rackEl.style.width = `${rcw * cols}px`;
+    this.rackEl.style.height = `${rch * rows}px`;
     // 격자 눈금은 배경으로 그린다 — 칸마다 div 를 두면 180개가 된다
-    const grid = `repeating-linear-gradient(to right,var(--rk-line) 0 1px,transparent 1px ${cw}px),`
+    const grid = (cw: number, ch: number): string => `repeating-linear-gradient(to right,var(--rk-line) 0 1px,transparent 1px ${cw}px),`
       + `repeating-linear-gradient(to bottom,var(--rk-line) 0 1px,transparent 1px ${ch}px)`;
-    this.boardEl.style.backgroundImage = grid;
-    this.rackEl.style.backgroundImage = grid;
+    this.boardEl.style.backgroundImage = grid(cw, ch);
+    this.rackEl.style.backgroundImage = grid(rcw, rch);
   }
 
   // ------------------------------------------------
@@ -256,7 +275,7 @@ export class RummikubRenderer {
 
     const key = [
       boardKey(this.board), boardKey(this.rack), this.picked.join('.'),
-      this.dragIds?.join('.') ?? '', myTurn, s.isSpectator, this.sortMode, this.cw,
+      this.dragIds?.join('.') ?? '', myTurn, s.isSpectator, this.sortMode, this.cw, this.ch, this.rcw,
     ].join('#');
     if (key !== this.viewKey) {
       this.viewKey = key;
@@ -292,14 +311,17 @@ export class RummikubRenderer {
       </div>`;
   }
 
-  private tileHTML(p: Placed, movable: boolean, bad: boolean): string {
+  private tileHTML(p: Placed, movable: boolean, bad: boolean, zone: Zone): string {
     const item = p.tile;
     const cls = ['rk-tile', `c-${item.color}`, item.joker ? 'is-joker' : '',
       movable ? 'is-movable' : '', bad ? 'is-bad' : '',
       this.picked.includes(item.id) ? 'is-picked' : '',
       this.dragIds?.includes(item.id) ? 'is-lifted' : ''].filter(Boolean).join(' ');
-    const style = `left:${p.col * this.cw + 1}px;top:${p.row * this.ch + 1}px;`
-      + `width:${this.cw - 2}px;height:${this.ch - 2}px;font-size:${Math.round(this.cw * 0.47)}px`;
+    const { cw, ch } = this.cellSize(zone);
+    // 좁은 칸은 여백을 아껴서라도 숫자를 키운다
+    const fs = Math.round(cw * (cw < 20 ? 0.68 : 0.47));
+    const style = `left:${p.col * cw + 1}px;top:${p.row * ch + 1}px;`
+      + `width:${cw - 2}px;height:${ch - 2}px;font-size:${fs}px${cw < 20 ? ';border-width:1px;border-radius:4px;letter-spacing:-.5px' : ''}`;
     return `<div class="${cls}" data-tile="${item.id}" style="${style}">${
       item.joker ? JOKER_FACE : item.num}</div>`;
   }
@@ -323,7 +345,7 @@ export class RummikubRenderer {
         + `top:${head.row * this.ch}px;width:${g.length * this.cw}px;height:${this.ch}px"></div>`;
     }
     const tiles = this.board
-      .map((p) => this.tileHTML(p, myTurn, badIds.has(p.tile.id))).join('');
+      .map((p) => this.tileHTML(p, myTurn, badIds.has(p.tile.id), 'board')).join('');
     this.boardEl.innerHTML = frames + tiles;
     this.boardEl.appendChild(this.dropEl);
   }
@@ -337,7 +359,7 @@ export class RummikubRenderer {
     // 미리 맞춰보는 게 이 게임에서 기다리는 시간의 전부다.
     this.rackEl.innerHTML = this.rack.length === 0
       ? `<div class="rk-empty">${t('손패를 다 냈어요!')}</div>`
-      : this.rack.map((p) => this.tileHTML(p, true, false)).join('');
+      : this.rack.map((p) => this.tileHTML(p, true, false, 'rack')).join('');
   }
 
   private drawActions(s: RkRenderState, myTurn: boolean): void {
@@ -455,20 +477,42 @@ export class RummikubRenderer {
   }
 
   private freeRackSpot(taken: Set<number>): { row: number; col: number } {
-    for (let row = 0; row < RACK_ROWS; row++) {
-      for (let col = 0; col < BOARD_COLS; col++) {
+    for (let row = 0; row < this.rackSize.rows; row++) {
+      for (let col = 0; col < this.rackSize.cols; col++) {
         if (!taken.has(cellKey(row, col))) return { row, col };
       }
     }
     return { row: 0, col: 0 };
   }
 
+  /**
+   * 폰을 돌려 칸 수가 바뀌었을 때 다시 깐다.
+   * 붙여 둔 묶음은 붙은 채로 한 칸씩 띄워 옮긴다. 미리 짜둔 조합이 돌리는 순간 뭉개지면 안 된다
+   */
+  private reflowRack(): void {
+    const { rows, cols } = this.rackSize;
+    const tiles = this.rack.slice().sort((a, b) => (a.row - b.row) || (a.col - b.col));
+    const next: Placed[] = [];
+    let row = 0;
+    let col = 0;
+    for (let i = 0; i < tiles.length;) {
+      let end = i + 1;
+      while (end < tiles.length && end - i < cols
+        && tiles[end]!.row === tiles[i]!.row && tiles[end]!.col === tiles[end - 1]!.col + 1) end++;
+      if (col + (end - i) > cols) { row++; col = 0; }
+      for (; i < end; i++) next.push({ tile: tiles[i]!.tile, row, col: col++ });
+      col++;
+    }
+    if (row < rows) this.rack = next;
+    else this.layoutRack(tiles.map((p) => p.tile)); // 띄우면 다 안 들어간다 → 빈칸 없이
+  }
+
   /** 정렬 버튼 — 왼쪽부터 차례로 다시 깐다 */
   private layoutRack(tiles: Tile[]): void {
     this.rack = tiles.map((tile, i) => ({
       tile,
-      row: Math.floor(i / BOARD_COLS),
-      col: i % BOARD_COLS,
+      row: Math.floor(i / this.rackSize.cols),
+      col: i % this.rackSize.cols,
     }));
   }
 
@@ -489,7 +533,15 @@ export class RummikubRenderer {
   }
 
   private rowsOf(zone: Zone): number {
-    return zone === 'board' ? BOARD_ROWS : RACK_ROWS;
+    return zone === 'board' ? BOARD_ROWS : this.rackSize.rows;
+  }
+
+  private colsOf(zone: Zone): number {
+    return zone === 'board' ? BOARD_COLS : this.rackSize.cols;
+  }
+
+  private cellSize(zone: Zone): { cw: number; ch: number } {
+    return zone === 'board' ? { cw: this.cw, ch: this.ch } : { cw: this.rcw, ch: this.rch };
   }
 
   /**
@@ -525,7 +577,7 @@ export class RummikubRenderer {
     const k = moving.length;
     const target = zone === 'board' ? this.board : this.rack;
     row = clamp(row, 0, this.rowsOf(zone) - 1);
-    col = clamp(col, 0, BOARD_COLS - k);
+    col = clamp(col, 0, this.colsOf(zone) - k);
 
     const line = target.filter((p) => p.row === row);
     const busy = (c: number): boolean => line.some((p) => p.col === c);
@@ -535,7 +587,7 @@ export class RummikubRenderer {
     if (!ok) {
       const maxCol = Math.max(...line.map((p) => p.col));
       const minCol = Math.min(...line.map((p) => p.col));
-      if (maxCol + k <= BOARD_COLS - 1) {
+      if (maxCol + k <= this.colsOf(zone) - 1) {
         for (const p of line) if (p.col >= col) p.col += k; // 오른쪽으로 밀어 자리를 낸다
         ok = true;
       } else if (minCol - k >= 0) {
@@ -568,7 +620,7 @@ export class RummikubRenderer {
     let best: { row: number; col: number; d: number } | null = null;
     for (let r = 0; r < rows; r++) {
       const line = target.filter((p) => p.row === r);
-      for (let c = 0; c <= BOARD_COLS - k; c++) {
+      for (let c = 0; c <= this.colsOf(zone) - k; c++) {
         let free = true;
         for (let i = 0; i < k; i++) if (line.some((p) => p.col === c + i)) { free = false; break; }
         if (!free) continue;
@@ -590,8 +642,8 @@ export class RummikubRenderer {
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
       return {
         zone,
-        row: clamp(Math.floor((y - r.top) / this.ch), 0, this.rowsOf(zone) - 1),
-        col: clamp(Math.floor((x - r.left) / this.cw), 0, BOARD_COLS - 1),
+        row: clamp(Math.floor((y - r.top) / this.cellSize(zone).ch), 0, this.rowsOf(zone) - 1),
+        col: clamp(Math.floor((x - r.left) / this.cellSize(zone).cw), 0, this.colsOf(zone) - 1),
       };
     }
     return null;
@@ -710,15 +762,18 @@ export class RummikubRenderer {
     const idx = Math.max(0, this.dragIds.indexOf(id));
     const el = this.root.querySelector<HTMLElement>(`[data-tile="${id}"]`);
     const r = el?.getBoundingClientRect();
-    this.grabDx = (r ? x - r.left : this.cw / 2) + idx * this.cw;
-    this.grabDy = r ? y - r.top : this.ch / 2;
+    // 들고 있는 묶음은 집은 곳의 칸 크기로 그린다
+    this.ghostZone = this.zoneOf(id) ?? 'rack';
+    const { cw, ch } = this.cellSize(this.ghostZone);
+    this.grabDx = (r ? x - r.left : cw / 2) + idx * cw;
+    this.grabDy = r ? y - r.top : ch / 2;
 
     this.ghostEl.innerHTML = order.map((p, i) => {
       const g: Placed = { tile: p.tile, row: 0, col: i };
-      return this.tileHTML(g, false, false);
+      return this.tileHTML(g, false, false, this.ghostZone);
     }).join('');
-    this.ghostEl.style.width = `${order.length * this.cw}px`;
-    this.ghostEl.style.height = `${this.ch}px`;
+    this.ghostEl.style.width = `${order.length * cw}px`;
+    this.ghostEl.style.height = `${ch}px`;
     this.ghostEl.hidden = false;
     this.moveGhost(x, y);
     this.viewKey = ''; // 들린 타일을 흐리게 다시 그린다
@@ -733,19 +788,23 @@ export class RummikubRenderer {
     const host = cell.zone === 'board' ? this.boardEl : this.rackEl;
     if (this.dropEl.parentElement !== host) host.appendChild(this.dropEl);
     this.dropEl.hidden = false;
-    this.dropEl.style.left = `${cell.col * this.cw}px`;
-    this.dropEl.style.top = `${cell.row * this.ch}px`;
-    this.dropEl.style.width = `${k * this.cw}px`;
-    this.dropEl.style.height = `${this.ch}px`;
+    const { cw, ch } = this.cellSize(cell.zone);
+    this.dropEl.style.left = `${cell.col * cw}px`;
+    this.dropEl.style.top = `${cell.row * ch}px`;
+    this.dropEl.style.width = `${k * cw}px`;
+    this.dropEl.style.height = `${ch}px`;
   }
 
   /** 떨어질 칸 — 묶음의 **왼쪽 끝**이 어디에 닿는지로 정한다 */
   private dropCell(x: number, y: number): Cell | null {
-    const left = x - this.grabDx;
-    const cell = this.cellAt(left + this.cw / 2, y - this.grabDy + this.ch / 2);
+    // 폰 세로에선 바닥과 내 판의 칸 크기가 다르다 → 잡은 지점을 놓을 곳의 칸 크기로 환산한다
+    const from = this.cellSize(this.ghostZone);
+    const to = this.cellSize(this.cellAt(x, y)?.zone ?? this.ghostZone);
+    const left = x - this.grabDx * (to.cw / from.cw);
+    const cell = this.cellAt(left + to.cw / 2, y - this.grabDy * (to.ch / from.ch) + to.ch / 2);
     if (!cell) return this.cellAt(x, y);
     const k = this.dragIds?.length ?? 1;
-    return { zone: cell.zone, row: cell.row, col: clamp(cell.col, 0, BOARD_COLS - k) };
+    return { zone: cell.zone, row: cell.row, col: clamp(cell.col, 0, this.colsOf(cell.zone) - k) };
   }
 
   private drop(x: number, y: number): void {

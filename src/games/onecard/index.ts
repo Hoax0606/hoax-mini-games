@@ -6,6 +6,8 @@
  * 호스트 본인의 플레이 입력은 네트워크를 거치지 않고 핸들러를 직접 호출한다.
  */
 
+import { t } from '../../core/i18n';
+import { showConfirm } from '../../ui/confirm';
 import { randomStartIndex } from '../_shared/turnOrder';
 import type { Phrase } from '../../core/i18n';
 import type { GameContext, GameMessage, GameModule, GameResult, Player } from '../types';
@@ -21,7 +23,7 @@ import {
   encodePlay, decodePlay, encodeDraw, decodeDraw, encodePass, decodePass,
   decodeSurrender, encodeSurrender, encodeEnd, decodeEnd, type OneCardPublic,
 } from './netSync';
-import { OneCardRenderer, type RenderState } from './render';
+import { OneCardRenderer, type Hit, type RenderState } from './render';
 
 const HAND_START = 7;
 const END_DELAY_MS = 1600;
@@ -88,7 +90,10 @@ class OneCardGame implements GameModule {
 
     this.renderer = new OneCardRenderer(ctx.canvas);
     ctx.canvas.style.cursor = 'pointer';
-    if (!this.isSpectator) ctx.canvas.addEventListener('pointerdown', this.onDown);
+    if (!this.isSpectator) {
+      ctx.canvas.addEventListener('pointerdown', this.onDown);
+      ctx.canvas.addEventListener('click', this.onClick);
+    }
     sound.startBgm('apple-game');
 
     if (this.isHost) {
@@ -142,6 +147,7 @@ class OneCardGame implements GameModule {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.rafId = null;
     this.ctx?.canvas?.removeEventListener('pointerdown', this.onDown);
+    this.ctx?.canvas?.removeEventListener('click', this.onClick);
     this.renderer?.destroy();
     sound.stopBgm();
     if (this.ctx?.canvas) this.ctx.canvas.style.cursor = '';
@@ -219,15 +225,19 @@ class OneCardGame implements GameModule {
   // 입력 (내 차례에만 유효)
   // ============================================
 
-  private onDown = (e: MouseEvent): void => {
-    if (this.paused || this.isSpectator || !this.pub || this.pub.phase !== 'playing') return;
+  private hitAt(e: MouseEvent): Hit | null {
+    if (this.paused || this.isSpectator || !this.pub || this.pub.phase !== 'playing') return null;
     const rect = this.ctx.canvas.getBoundingClientRect();
     const rs: RenderState = {
       pub: this.pub, myPeerId: this.myPeerId, myHand: this.myHand,
       isSpectator: false, wildPickIndex: this.wildPickIndex, turnRemainMs: 0, now: performance.now(),
     };
-    const hit = this.renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, rs);
-    if (!hit) return;
+    return this.renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, rs);
+  }
+
+  private onDown = (e: MouseEvent): void => {
+    const hit = this.hitAt(e);
+    if (!hit || !this.pub) return;
 
     // 와일드 색 선택 중
     if (this.wildPickIndex >= 0) {
@@ -238,13 +248,6 @@ class OneCardGame implements GameModule {
         if (card) this.doPlay(card, hit.color);
         void idx;
       }
-      return;
-    }
-
-    // 기권 버튼 — 내 차례 아니어도 가능(교착/포기 탈출). 이미 완료·기권했으면 무시.
-    if (hit.kind === 'surrender') {
-      const iAmOut = this.pub.finished.includes(this.myPeerId) || this.pub.outPeers.includes(this.myPeerId);
-      if (!iAmOut) this.doSurrender();
       return;
     }
 
@@ -269,6 +272,24 @@ class OneCardGame implements GameModule {
       else this.doDraw();
     }
   };
+
+  /**
+   * 기권 버튼 — 내 차례 아니어도 가능(교착/포기 탈출). 이미 완료·기권했으면 무시.
+   * 누를 때(pointerdown) 확인창을 띄우면 이어지는 click 이 창 바깥을 누른 걸로 쳐서 바로 닫힌다 → click 에서 받는다
+   */
+  private onClick = (e: MouseEvent): void => {
+    if (this.wildPickIndex >= 0 || this.hitAt(e)?.kind !== 'surrender' || !this.pub) return;
+    const iAmOut = this.pub.finished.includes(this.myPeerId) || this.pub.outPeers.includes(this.myPeerId);
+    if (!iAmOut) void this.askSurrender();
+  };
+
+  /** 폰에선 손패 바로 아래라 잘못 누르기 쉽다 → 한 번 물어본다 */
+  private async askSurrender(): Promise<void> {
+    const ok = await showConfirm({
+      message: t('기권하면 이번 판에는 돌아올 수 없어요.'), confirmLabel: t('기권'), danger: true,
+    });
+    if (ok && !this.destroyed && !this.paused && this.pub?.phase === 'playing') this.doSurrender();
+  }
 
   /** 호스트면 직접 처리, 게스트면 의사 전송 */
   private doPlay(card: Card, chosenColor?: Color): void {

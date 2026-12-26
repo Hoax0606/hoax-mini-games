@@ -41,6 +41,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-26-layout',
+    date: '2026-12-26',
+    kind: 'fix',
+    title: '게임 화면을 더 크고 보기 좋게',
+    items: [
+      '폰을 세로로 들면 게임 판이 위에 크게 나오고 점수와 정보는 아래로 내려가요',
+      '큰 모니터에서 작게 보이던 게임들이 화면에 맞춰 커져요',
+      '늑대인간과 아발론에서 확인 버튼이, 브루마블에서 순서 정하기 창이 잘리던 걸 고쳤어요',
+      '원카드에서 기권을 누르면 한 번 더 물어봐요',
+    ],
+  },
+  {
     id: '2026-12-26-indian-poker',
     gameId: 'indian-poker',
     date: '2026-12-26',

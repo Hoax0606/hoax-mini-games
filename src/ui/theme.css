@@ -1267,13 +1267,10 @@ input {
    완전히 중복이었고, 노랑으로 바꾼 마당에 이름이 거짓말이 된다. */
 
 /* 캔버스는 자기 자신이 2:1 비율을 유지하고, 래퍼는 여백 제공만 */
-/* 연결 배지 — 셀룰러 표시처럼 게임 영역 우측 상단에 늘 떠 있다.
-   게임 내용을 가리면 안 되니 작고 반투명하게, pointer-events 도 끈다 */
+/* 연결 배지 — 셀룰러 표시처럼 헤더 오른쪽에 늘 떠 있다.
+   게임판 위에 두면 오른쪽 위 정보(주제·타이머)를 가린다 */
 .net-badge {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  z-index: 4;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1303,7 +1300,6 @@ input {
 .net-extra { opacity: 0.65; font-weight: 500; }
 
 .game-canvas-wrap {
-  position: relative;  /* .net-badge 의 기준 */
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -2232,11 +2228,11 @@ input {
 .lg-vote-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .lg-vote-btn.voted { background: var(--teal-100); border-color: var(--teal-400); }
 
-/* 게임 화면 좌측 하단 플로팅 바 — 우측은 채팅 패널 영역이라 좌측으로 이동 */
+/* 헤더의 나가기 버튼 옆. 왼쪽 아래에 두면 게임판 구석(기권 버튼·보드)을 가린다. 드래그로 옮길 수 있다 */
 .reaction-bar-floating {
   position: fixed;
-  bottom: 16px;
-  left: 16px;
+  top: 6px;
+  left: 116px;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(6px);
   padding: 6px;
@@ -2262,10 +2258,10 @@ input {
   font-size: 18px;
   border-width: 1.5px;
 }
-/* 게임화면에선 목록을 토글 "위로" 팝업 (화면 밖으로 안 넘치게) */
+/* 헤더에 있으니 목록은 토글 아래로 편다 */
 .reaction-bar-floating .reaction-bar.is-open .reaction-picker {
   position: absolute;
-  bottom: calc(100% + 8px);
+  top: calc(100% + 8px);
   left: 0;
   max-width: 288px;
   padding: 8px;
@@ -4373,6 +4369,19 @@ input {
 .help-none { margin-top: 12px; font-size: 12px; color: var(--text-muted); }
 
 /* ============================================
+   큰 모니터
+   글자·카드로 된 게임은 px 로 짜여 있어 창이 커져도 그대로라, 가운데 조그맣게 떠 보인다.
+   노트북(1280×620) 배치를 그대로 키운다. 캔버스 게임은 스스로 맞추니 넣지 않는다.
+   ============================================ */
+@media (pointer: fine) and (min-width: 1400px) and (min-height: 760px) { :root { --game-zoom: 1.15; } }
+@media (pointer: fine) and (min-width: 1600px) and (min-height: 850px) { :root { --game-zoom: 1.3; } }
+@media (pointer: fine) and (min-width: 1850px) and (min-height: 930px) { :root { --game-zoom: 1.5; } }
+@media (pointer: fine) and (min-width: 2400px) and (min-height: 1250px) { :root { --game-zoom: 2; } }
+.game-canvas-wrap > :is(.dv-screen, .tm-screen, .sc-screen, .kr-screen, .cd-screen, .cn-screen, .kd-screen, .sb-screen, .av-root, .ww-root) {
+  zoom: var(--game-zoom, 1);
+}
+
+/* ============================================
    터치 / 폰
    PC(마우스)에는 하나도 안 걸린다 — 전부 pointer: coarse 안에만 둘 것.
    ============================================ */
@@ -4510,6 +4519,7 @@ input {
   .reaction-bar-floating .reaction-bar.is-open .reaction-picker { position: fixed; top: 54px; bottom: auto; left: 8px; transform: none; width: min(288px, 94vw); }
   /* 연결 배지가 게임 정보를 가린다 → 연결이 나쁠 때만 보인다 (평소 값은 설정 창에 있다) */
   .net-badge:not(.weak) { display: none; }
+  .net-badge { position: absolute; top: calc(100% + 6px); right: 10px; } /* 폰 헤더엔 자리가 없다 */
   .participant { gap: 8px; padding: 8px 10px; }
   .participant-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .participant-kick { width: 40px; height: 40px; }
@@ -4517,8 +4527,18 @@ input {
   .dq-swatches { max-width: none; }
   .game-screen .rk-actions { flex-wrap: wrap; justify-content: center; }
   .game-screen .rk-actions .rk-btn { white-space: nowrap; min-height: 38px; }
+  /* 내 차례가 되면 버튼이 두 줄로 늘어난다. 자리를 미리 비워둬야 손패가 아래로 밀리지 않는다 */
+  @media (orientation: portrait) { .game-screen .rk-actions { min-height: 82px; align-content: center; } }
   .game-screen .rk-actions .rk-hint { display: none; } /* 버튼 자리가 먼저다 */
   .game-canvas-wrap.has-touch-pad { padding-left: 144px; padding-right: 144px; }
+}
+
+/* 늑대인간·아발론: 역할 카드를 가로로 눕혀 아래 확인 버튼이 화면 안에 들어오게 */
+@media (pointer: coarse) and (max-width: 1000px) {
+  .game-screen :is(.ww-big-card, .av-big-card) { display: flex; align-items: center; justify-content: center; gap: 12px; width: fit-content; min-width: 200px; padding: 8px 20px; margin-bottom: 8px; }
+  .game-screen :is(.ww-big-card, .av-big-card) .ic { width: 44px; height: 44px; margin: 0; }
+  .game-screen :is(.ww-stage, .av-stage) { padding: 12px; }
+  .game-screen :is(.ww-stage-sub, .av-stage-sub) { margin-bottom: 8px; }
 }
 
 /* 폰 + 가로 — 세로가 400px 도 안 되니, 게임판 아래에 있던 것들을 옆으로 뺀다.
@@ -4576,7 +4596,28 @@ input {
   .game-screen .bm-board { width: auto; height: 100%; max-width: calc(100% - 250px); }
   .game-screen .bm-panel { width: 236px; max-height: 100%; overflow-y: auto; }
 
+  .game-screen :is(.ww-root, .av-root) { padding: 8px; gap: 6px; }
+  .game-screen :is(.ww-left, .av-left) { overflow-y: auto; }
+  .game-screen :is(.ww-players, .av-players) { flex: none; overflow: visible; }
+  .game-screen :is(.ww-prow, .av-prow) { padding: 6px 11px; }
+
+  /* 스페이스 크루: 손패까지 스크롤 없이 */
+  .game-screen .sc-screen { gap: 4px; padding: 6px 12px; }
+  .game-screen .sc-mid { gap: 3px; }
+  .game-screen .sc-trick { min-height: 48px; }
+  .game-screen .sc-news { min-height: 0; font-size: 13px; }
+  .game-screen .sc-peer { padding: 4px 10px; }
+  .game-screen .sc-card:not(.small, .sm) { width: 40px; height: 54px; }
+  .game-screen .sc-task { flex-direction: row; padding: 3px 8px; }
+
+  /* 코드네임: 위 안내를 한 줄로 */
+  .game-screen .cd-top { flex-direction: row; }
+  .game-screen .cd-screen { gap: 5px; padding: 4px 12px; }
+
   /* 꼬들: 왼쪽 칸 / 오른쪽 키보드 */
+  .game-screen .kd-side-title { display: none; }
+  .game-screen .kd-side { gap: 4px; }
+  .game-screen .kd-prow { flex: none; padding: 4px 10px; gap: 1px; }
   .game-screen .kd-screen { padding: 6px; --kd-wh: calc(var(--kd-cols, 6) * (100dvh - 150px) / 6); }
   .game-screen .kd-main {
     display: grid;
@@ -4590,6 +4631,9 @@ input {
   .game-screen .kd-main > .kd-top { grid-column: 1 / -1; grid-row: 1; }
   .game-screen .kd-main > .kd-grid { grid-column: 1; grid-row: 2 / span 6; align-self: start; width: min(var(--kd-wh), 42vw); }
   .game-screen .kd-key { height: 36px; }
+
+  .game-screen .dv-screen { --dv-w: 32px; --dv-h: 44px; gap: 8px; padding: 8px 16px; }
+  .game-screen .dv-mine { --dv-w: 42px; --dv-h: 58px; gap: 5px; }
 
   /* 루미큐브: 왼쪽 바닥·받침대 / 오른쪽 안내·버튼 → 타일이 1.4배쯤 커진다 */
   .game-screen .rk-screen {
@@ -4623,6 +4667,13 @@ input {
   .game-screen .lg-topbar { flex-wrap: wrap; }
   .game-screen .ww-root, .game-screen .av-root { overflow-y: auto; }
   .game-screen .ww-grid, .game-screen .av-grid { grid-template-columns: minmax(0, 1fr); flex: 0 0 auto; }
+  /* 꼬들: 점수판을 한 줄에 셋씩, 제목은 뺀다 */
+  .game-screen .kd-screen { padding: 8px; gap: 8px; --kd-wh: calc(var(--kd-cols, 6) * (100dvh - 500px) / 6); }
+  .game-screen .kd-side-title { display: none; }
+  .game-screen .kd-prow { flex: 1 1 30%; min-width: 0; padding: 5px 8px; gap: 3px; }
+  .game-screen .dv-screen { --dv-w: 36px; --dv-h: 50px; }
+  .game-screen .dv-mine { --dv-w: 50px; --dv-h: 68px; }
+  .game-screen .kr-card { width: 40px; }
   .game-screen .pd-stage { flex-direction: column; }
   .game-screen .pd-side { width: 100%; flex-flow: row wrap; }
 }

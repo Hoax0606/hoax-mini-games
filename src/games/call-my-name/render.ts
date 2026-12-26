@@ -366,9 +366,9 @@ const CSS = `
   justify-content:safe center;gap:8px;padding:12px 14px;box-sizing:border-box;overflow:auto;
   font-family:var(--font-sans);color:var(--text-main);}
 .cn-top{display:flex;flex-direction:column;align-items:center;gap:5px;flex:0 0 auto;}
-.cn-pill{font-size:11.5px;font-weight:800;padding:4px 12px;border-radius:var(--radius-full);
+.cn-pill{font-size:13px;font-weight:800;padding:4px 12px;border-radius:var(--radius-full);
   background:var(--bg-subtle);color:var(--text-muted);}
-.cn-turn{font-size:15px;font-weight:800;color:var(--text-muted);}
+.cn-turn{font-size:18px;font-weight:800;color:var(--text-muted);}
 .cn-turn.is-mine{color:var(--highlight-ink);background:var(--highlight-soft);
   padding:3px 14px;border-radius:var(--radius-full);}
 
@@ -407,6 +407,8 @@ const CSS = `
 /* 사람 기둥 — 그 사람이 물어본 질문이 밑에 쌓인다 */
 .cn-cards{flex:1 1 auto;min-height:0;display:grid;gap:8px;width:100%;max-width:980px;
   grid-template-columns:repeat(auto-fit,minmax(176px,1fr));align-items:start;
+  /* 질문이 쌓이기 전에는 카드가 위에 몰려 가운데가 텅 빈다 → 가운데에 두고, 넘치면 위부터 */
+  align-content:safe center;
   overflow-y:auto;scrollbar-width:thin;padding:2px;box-sizing:border-box;}
 .cn-col{background:var(--bg-card);border:2px solid var(--border-soft);border-radius:var(--radius-md);
   display:flex;flex-direction:column;min-width:0;overflow:hidden;box-shadow:var(--shadow-sm);}
@@ -418,18 +420,18 @@ const CSS = `
 .cn-col.is-turn .cn-col-head{background:var(--highlight-soft);}
 .cn-col.is-solved .cn-col-head{background:var(--mint-100);}
 .cn-col .cn-label{display:flex;gap:5px;align-items:baseline;flex-wrap:wrap;
-  font-size:11px;font-weight:700;color:var(--text-muted);}
-.cn-tag{font-size:9.5px;font-weight:900;padding:0 6px;border-radius:var(--radius-full);
+  font-size:13px;font-weight:700;color:var(--text-muted);}
+.cn-tag{font-size:11px;font-weight:900;padding:0 6px;border-radius:var(--radius-full);
   background:var(--bg-card);border:1px solid var(--border-soft);color:var(--text-muted);}
 .cn-tag.is-ok{color:var(--mint-500);border-color:var(--mint-300);}
-.cn-col .cn-word{font-size:17px;font-weight:900;margin-top:1px;word-break:break-all;line-height:1.25;}
+.cn-col .cn-word{font-size:24px;font-weight:900;margin-top:1px;word-break:break-all;line-height:1.25;}
 .cn-col .cn-word.is-hidden{color:var(--text-muted);letter-spacing:2px;}
-.cn-col-wait{padding:9px 10px;font-size:11px;color:var(--text-muted);}
+.cn-col-wait{padding:11px 10px;font-size:13px;color:var(--text-muted);}
 
 .cn-qs{display:flex;flex-direction:column;max-height:30vh;overflow-y:auto;scrollbar-width:thin;}
 .cn-q-item{padding:7px 10px;border-bottom:1px solid var(--border-soft);}
 .cn-q-item:last-child{border-bottom:0;}
-.cn-q-head{display:flex;gap:5px;align-items:baseline;font-size:13px;font-weight:700;
+.cn-q-head{display:flex;gap:5px;align-items:baseline;font-size:14px;font-weight:700;
   word-break:break-word;line-height:1.35;}
 .cn-qno{flex:0 0 auto;font-size:10px;font-weight:900;color:var(--accent);}
 .cn-a-list{display:flex;flex-direction:column;gap:1px;margin-top:4px;}
@@ -441,12 +443,12 @@ const CSS = `
 .cn-a.is-none b{color:var(--text-muted);}
 .cn-empty{font-size:12.5px;color:var(--text-muted);}
 
-.cn-news{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--text-muted);text-align:center;}
+.cn-news{flex:0 0 auto;font-size:13px;font-weight:700;color:var(--text-muted);text-align:center;}
 .cn-news[hidden]{display:none;}
 
 .cn-action{display:flex;flex-direction:column;align-items:center;gap:6px;flex:0 0 auto;
   width:100%;max-width:460px;}
-.cn-hint{font-size:12.5px;color:var(--text-muted);margin:0;text-align:center;}
+.cn-hint{font-size:14px;color:var(--text-muted);margin:0;text-align:center;}
 .cn-form{display:flex;gap:6px;align-items:center;width:100%;}
 /* flex 자식 input 은 min-width:0 을 꼭 붙인다 — 안 그러면 고유 폭 밑으로 안 줄어서 버튼이 밀려난다 */
 .cn-input{flex:1 1 0;min-width:0;padding:9px 15px;border:1.5px solid var(--border);

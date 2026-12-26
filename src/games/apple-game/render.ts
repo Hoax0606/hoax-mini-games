@@ -19,21 +19,29 @@
 
 import { t } from '../../core/i18n';
 import { BOARD_COLS, BOARD_ROWS, type Board, type Rect } from './board';
-import { fitContain, fitScreenToLogical, type FitView } from '../_shared/canvasFit';
+import { fitContain, fitScreenToLogical, isTall, type FitView } from '../_shared/canvasFit';
 
 // ============================================
 // 레이아웃 상수
 // ============================================
 
-const CANVAS_W = 800;
-const CANVAS_H = 400;
+const CANVAS_W = 668;
+const CANVAS_H = 324;
 
 /** 보드 한 칸 크기 (논리 px) — 17×10 배치에서 가독성 고려 */
 export const CELL = 30;
 const BOARD_PX_W = CELL * BOARD_COLS;  // 510 (17 * 30)
 const BOARD_PX_H = CELL * BOARD_ROWS;  // 300 (10 * 30)
-const BOARD_X = Math.round((CANVAS_W - BOARD_PX_W) / 2);  // 145
-const BOARD_Y = Math.round((CANVAS_H - BOARD_PX_H) / 2);  // 50
+const BOARD_X = 145; // 왼쪽 12~132 는 시간·점수
+const BOARD_Y = 12;
+/**
+ * 폰 세로 — 17×10 판을 가로·세로 바꿔 10×17 로 그린다. 그냥 줄이면 사과가 손가락보다 훨씬 작다.
+ * 그림과 입력만 바꾸고 판 데이터(row·col)는 그대로라 합·점수·상대와의 공정함에 영향이 없다.
+ */
+const TALL_W = 320;
+const TALL_H = 608;
+const TALL_X = 10;
+const TALL_Y = 86;
 
 const APPLE_RADIUS = CELL / 2 - 3; // 12
 
@@ -93,6 +101,12 @@ export class AppleRenderer {
   private ctx: CanvasRenderingContext2D;
   private ro: ResizeObserver;
   /** 최근 레터박스 변환 (입력 좌표 역변환용) */
+  /** 이번 프레임에 보드가 놓인 자리 (폰 세로면 가로·세로가 바뀐다) */
+  private tall = false;
+  private bx = BOARD_X;
+  private by = BOARD_Y;
+  private bw = BOARD_PX_W;
+  private bh = BOARD_PX_H;
   private view: FitView = { scale: 1, offX: 0, offY: 0 };
 
   constructor(args: AppleRendererArgs) {
@@ -127,10 +141,11 @@ export class AppleRenderer {
 
   /** 논리 좌표(x,y) → 격자 좌표(col,row). 보드 밖이면 null. */
   logicalToCell(x: number, y: number): { col: number; row: number } | null {
-    if (x < BOARD_X || x >= BOARD_X + BOARD_PX_W) return null;
-    if (y < BOARD_Y || y >= BOARD_Y + BOARD_PX_H) return null;
-    const col = Math.floor((x - BOARD_X) / CELL);
-    const row = Math.floor((y - BOARD_Y) / CELL);
+    if (x < this.bx || x >= this.bx + this.bw) return null;
+    if (y < this.by || y >= this.by + this.bh) return null;
+    const a = Math.floor((x - this.bx) / CELL);
+    const b = Math.floor((y - this.by) / CELL);
+    const [col, row] = this.tall ? [b, a] : [a, b];
     return { col, row };
   }
 
@@ -139,16 +154,18 @@ export class AppleRenderer {
    * 드래그 중 커서가 보드 밖으로 나가도 선택 박스가 유지되도록 index.ts 에서 사용.
    */
   logicalToCellClamp(x: number, y: number): { col: number; row: number } {
-    const col = clampInt(Math.floor((x - BOARD_X) / CELL), 0, BOARD_COLS - 1);
-    const row = clampInt(Math.floor((y - BOARD_Y) / CELL), 0, BOARD_ROWS - 1);
+    const a = Math.floor((x - this.bx) / CELL);
+    const b = Math.floor((y - this.by) / CELL);
+    const col = clampInt(this.tall ? b : a, 0, BOARD_COLS - 1);
+    const row = clampInt(this.tall ? a : b, 0, BOARD_ROWS - 1);
     return { col, row };
   }
 
   /** 격자 좌표 → 논리 좌표 셀 중심 (사과 원 중심 잡을 때 사용) */
   cellCenter(col: number, row: number): { x: number; y: number } {
     return {
-      x: BOARD_X + col * CELL + CELL / 2,
-      y: BOARD_Y + row * CELL + CELL / 2,
+      x: this.bx + (this.tall ? row : col) * CELL + CELL / 2,
+      y: this.by + (this.tall ? col : row) * CELL + CELL / 2,
     };
   }
 
@@ -156,7 +173,13 @@ export class AppleRenderer {
   render(state: RenderState): void {
     const ctx = this.ctx;
     // 균일 스케일+레터박스 (비율 유지 → 안 찌부러짐). view 는 입력 역변환에 재사용.
-    this.view = fitContain(ctx, this.canvas, CANVAS_W, CANVAS_H, COLORS.bg);
+    this.tall = isTall(this.canvas.getBoundingClientRect());
+    [this.bx, this.by, this.bw, this.bh] = this.tall
+      ? [TALL_X, TALL_Y, BOARD_PX_H, BOARD_PX_W]
+      : [BOARD_X, BOARD_Y, BOARD_PX_W, BOARD_PX_H];
+    this.view = this.tall
+      ? fitContain(ctx, this.canvas, TALL_W, TALL_H, COLORS.bg)
+      : fitContain(ctx, this.canvas, CANVAS_W, CANVAS_H, COLORS.bg);
 
     // 보드
     this.drawBoardBackground();
@@ -186,21 +209,21 @@ export class AppleRenderer {
   private drawSpectatorOverlay(state: RenderState): void {
     const ctx = this.ctx;
     ctx.fillStyle = 'rgba(245, 255, 253, 0.94)';
-    ctx.fillRect(BOARD_X, BOARD_Y, BOARD_PX_W, BOARD_PX_H);
-    const cx = BOARD_X + BOARD_PX_W / 2;
+    ctx.fillRect(this.bx, this.by, this.bw, this.bh);
+    const cx = this.bx + this.bw / 2;
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = COLORS.accent;
     ctx.font = `900 22px ${FONT}`;
-    ctx.fillText(t('관전 중'), cx, BOARD_Y + 46);
+    ctx.fillText(t('관전 중'), cx, this.by + 46);
     ctx.font = `700 12px ${FONT}`;
     ctx.fillStyle = COLORS.textMuted;
-    ctx.fillText(t('각자 자기 판을 푸는 게임이라 점수로 따라갑니다'), cx, BOARD_Y + 70);
+    ctx.fillText(t('각자 자기 판을 푸는 게임이라 점수로 따라갑니다'), cx, this.by + 70);
 
     // 점수 높은 순으로 — 누가 앞서가는지가 구경의 전부다
     const rows = [...state.otherPlayers].sort((a, b) => b.score - a.score);
-    let y = BOARD_Y + 112;
+    let y = this.by + 112;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]!;
       ctx.textAlign = 'right';
@@ -222,28 +245,28 @@ export class AppleRenderer {
     const ctx = this.ctx;
     // 보드 배경
     ctx.fillStyle = COLORS.boardBg;
-    ctx.fillRect(BOARD_X, BOARD_Y, BOARD_PX_W, BOARD_PX_H);
+    ctx.fillRect(this.bx, this.by, this.bw, this.bh);
     // 격자 (얇게)
     ctx.strokeStyle = COLORS.gridLine;
     ctx.lineWidth = 0.5;
-    for (let i = 1; i < BOARD_COLS; i++) {
-      const x = BOARD_X + i * CELL;
+    for (let i = 1; i < this.bw / CELL; i++) {
+      const x = this.bx + i * CELL;
       ctx.beginPath();
-      ctx.moveTo(x, BOARD_Y);
-      ctx.lineTo(x, BOARD_Y + BOARD_PX_H);
+      ctx.moveTo(x, this.by);
+      ctx.lineTo(x, this.by + this.bh);
       ctx.stroke();
     }
-    for (let i = 1; i < BOARD_ROWS; i++) {
-      const y = BOARD_Y + i * CELL;
+    for (let i = 1; i < this.bh / CELL; i++) {
+      const y = this.by + i * CELL;
       ctx.beginPath();
-      ctx.moveTo(BOARD_X, y);
-      ctx.lineTo(BOARD_X + BOARD_PX_W, y);
+      ctx.moveTo(this.bx, y);
+      ctx.lineTo(this.bx + this.bw, y);
       ctx.stroke();
     }
     // 보드 테두리
     ctx.strokeStyle = COLORS.boardBorder;
     ctx.lineWidth = 1.8;
-    ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, BOARD_PX_W + 2, BOARD_PX_H + 2);
+    ctx.strokeRect(this.bx - 1, this.by - 1, this.bw + 2, this.bh + 2);
   }
 
   private drawApples(board: Board): void {
@@ -341,10 +364,13 @@ export class AppleRenderer {
     // 스포일러 방지: 합 숫자도, 합 상태별 색 힌트도 모두 제거. 항상 단일 연분홍.
     const style = COLORS.selNeutral;
 
-    const x = BOARD_X + rect.cLo * CELL;
-    const y = BOARD_Y + rect.rLo * CELL;
-    const w = (rect.cHi - rect.cLo + 1) * CELL;
-    const h = (rect.rHi - rect.rLo + 1) * CELL;
+    const across = [rect.cLo, rect.cHi] as const;
+    const down = [rect.rLo, rect.rHi] as const;
+    const [[x0, x1], [y0, y1]] = this.tall ? [down, across] : [across, down];
+    const x = this.bx + x0 * CELL;
+    const y = this.by + y0 * CELL;
+    const w = (x1 - x0 + 1) * CELL;
+    const h = (y1 - y0 + 1) * CELL;
 
     ctx.fillStyle = style.fill;
     ctx.fillRect(x, y, w, h);
@@ -361,28 +387,31 @@ export class AppleRenderer {
 
   private drawLeftPanel(state: RenderState): void {
     const ctx = this.ctx;
-    const cardX = 12;
-    const cardW = 120;
-    const topY = BOARD_Y; // 보드(사과 박스) 상단과 수평 정렬
+    // 보드 왼쪽에 위아래로. 폰 세로면 보드 위에 나란히
+    const cardX = this.tall ? TALL_X : 12;
+    const cardW = this.tall ? 145 : 120;
+    const topY = 12;
+    const card2X = this.tall ? cardX + 155 : cardX;
+    const card2Y = this.tall ? topY : topY + 78;
 
     // 공통 카드 배경 그리기 헬퍼
-    const card = (cy: number, h: number): void => {
+    const card = (cx: number, cy: number, h: number): void => {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
       ctx.strokeStyle = 'rgba(197, 232, 225, 0.9)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(cardX, cy, cardW, h, 14);
+      ctx.roundRect(cx, cy, cardW, h, 14);
       ctx.fill();
       ctx.stroke();
     };
     const labelX = cardX + 14;
 
     // ── 남은 시간 카드 (보드 상단과 수평) ──
-    card(topY, 66);
+    card(cardX, topY, 66);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = COLORS.textMuted;
-    ctx.font = `700 11px ${FONT}`;
+    ctx.font = `700 13px ${FONT}`;
     ctx.fillText(t('남은 시간'), labelX, topY + 22);
     const urgent = state.remainingMs <= 30_000 && state.remainingMs > 0;
     ctx.fillStyle = urgent ? COLORS.timerUrgent : COLORS.textMain;
@@ -390,19 +419,20 @@ export class AppleRenderer {
     ctx.fillText(formatMs(state.remainingMs), labelX, topY + 54);
 
     // ── 점수 / 관전 카드 ──
-    card(topY + 78, 66);
+    card(card2X, card2Y, 66);
+    const label2X = card2X + 14;
     ctx.fillStyle = COLORS.textMuted;
-    ctx.font = `700 11px ${FONT}`;
+    ctx.font = `700 13px ${FONT}`;
     if (state.isSpectator) {
-      ctx.fillText(t('모드'), labelX, topY + 100);
+      ctx.fillText(t('모드'), label2X, card2Y + 22);
       ctx.fillStyle = COLORS.accent;
       ctx.font = `800 22px ${FONT}`;
-      ctx.fillText(t('관전'), labelX, topY + 132);
+      ctx.fillText(t('관전'), label2X, card2Y + 54);
     } else {
-      ctx.fillText(t('내 점수'), labelX, topY + 100);
+      ctx.fillText(t('내 점수'), label2X, card2Y + 22);
       ctx.fillStyle = COLORS.accent;
       ctx.font = `900 32px ${FONT}`;
-      ctx.fillText(String(state.myScore), labelX, topY + 134);
+      ctx.fillText(String(state.myScore), label2X, card2Y + 56);
     }
   }
 
@@ -413,12 +443,12 @@ export class AppleRenderer {
   private drawGameEndOverlay(): void {
     const ctx = this.ctx;
     ctx.fillStyle = 'rgba(245, 255, 253, 0.7)';
-    ctx.fillRect(BOARD_X, BOARD_Y, BOARD_PX_W, BOARD_PX_H);
+    ctx.fillRect(this.bx, this.by, this.bw, this.bh);
     ctx.fillStyle = COLORS.accent;
     ctx.font = `900 32px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TIME UP!', BOARD_X + BOARD_PX_W / 2, BOARD_Y + BOARD_PX_H / 2);
+    ctx.fillText('TIME UP!', this.bx + this.bw / 2, this.by + this.bh / 2);
   }
 }
 

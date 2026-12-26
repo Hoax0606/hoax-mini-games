@@ -17,10 +17,13 @@
  */
 
 import { allowedStartLetters, type WordChainGame } from '../word-chain/rules';
-import { fitContain } from '../_shared/canvasFit';
+import { fitContain, isTall } from '../_shared/canvasFit';
 
 const CANVAS_W = 800;
 const CANVAS_H = 400;
+/** 폰 세로 — 단어는 위, 플레이어·지나온 단어는 그 아래 좌우 */
+const TALL_W = 400;
+const TALL_H = 660;
 
 // 3열 레이아웃 좌표 (word-chain 과 동일)
 const PLX = 18;                 // 좌: 플레이어 리스트
@@ -98,6 +101,9 @@ export class BombRenderer {
   /** 히스토리 길이가 바뀐(=새 단어) 로컬 시각 — 등장 팝 애니용 */
   private lastHistLen = -1;
   private addAt = 0;
+  /** 이번 프레임의 논리 크기 */
+  private w = CANVAS_W;
+  private h = CANVAS_H;
 
   constructor(args: BombRendererArgs) {
     this.canvas = args.canvas;
@@ -131,11 +137,21 @@ export class BombRenderer {
       this.addAt = now;
     }
 
-    fitContain(ctx, this.canvas, CANVAS_W, CANVAS_H, COLORS.bg);
+    const tall = isTall(this.canvas.getBoundingClientRect());
+    this.w = tall ? TALL_W : CANVAS_W;
+    this.h = tall ? TALL_H : CANVAS_H;
+    fitContain(ctx, this.canvas, this.w, this.h, COLORS.bg);
+    // 세로면 각 덩어리를 통째로 옮겨 그린다 (덩어리 안의 좌표는 그대로)
+    const at = (dx: number, dy: number, draw: () => void): void => {
+      ctx.save();
+      if (tall) ctx.translate(dx, dy);
+      draw();
+      ctx.restore();
+    };
 
-    this.drawPlayers(state);
-    this.drawHero(state, now);
-    this.drawBombAndHistory(state, now);
+    at(200 - (HX + HW / 2), -50, () => this.drawHero(state, now));
+    at(4 - PLX, 270, () => this.drawPlayers(state));
+    at(TALL_W - 4 - RW - RX, 270, () => this.drawBombAndHistory(state, now));
 
     if (state.game.phase === 'ended') this.drawEndOverlay(state);
   }
@@ -150,8 +166,8 @@ export class BombRenderer {
     const n = game.players.length;
 
     const top = 24, bottom = 388, gap = 6;
-    const rowH = Math.min(34, Math.max(24, (bottom - top - (n - 1) * gap) / n));
-    const fs = rowH < 28 ? 12 : 13;
+    const rowH = Math.min(42, Math.max(24, (bottom - top - (n - 1) * gap) / n));
+    const fs = rowH < 28 ? 12 : 15;
 
     for (let i = 0; i < n; i++) {
       const p = game.players[i]!;
@@ -188,7 +204,7 @@ export class BombRenderer {
       ctx.font = `800 ${fs}px ${FONT}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(p.nickname + (isMe ? ' (나)' : ''), tx, y + rowH / 2);
+      ctx.fillText(p.nickname + (isMe ? ' (나)' : ''), tx, y + rowH / 2, PLX + PLW - 10 - tx); // 긴 닉네임은 폭에 맞춰 좁힌다
 
       // 폭발 패자 / 나간 사람 = 가로줄
       if (isOut) {
@@ -211,6 +227,12 @@ export class BombRenderer {
     const game = state.game;
     const cx = HX + HW / 2;
 
+    // 이 게임의 주인공이라 크게. 판 가운데로 내려서 아래 절반이 비지 않게 한다
+    ctx.save();
+    ctx.translate(cx, 212);
+    ctx.scale(1.35, 1.35);
+    ctx.translate(-cx, -176);
+
     const last = game.history[game.history.length - 1]!;
     const word = last.word;
     const head = word.slice(0, -1);
@@ -219,8 +241,10 @@ export class BombRenderer {
     const appT = prefersReducedMotion ? 1 : clamp01((now - this.addAt) / NEW_WORD_MS);
 
     // 이전 단어 (꼬리 음절 핑크) — 등장 팝
+    ctx.font = `900 38px ${FONT}`;
+    const fitW = Math.min(1, (HW - 12) / 1.35 / ctx.measureText(word).width); // 긴 단어는 폭에 맞춰 줄인다
     ctx.save();
-    const wordScale = 0.85 + 0.15 * easeOutBack(appT);
+    const wordScale = fitW * (0.85 + 0.15 * easeOutBack(appT));
     ctx.translate(cx, 108);
     ctx.scale(wordScale, wordScale);
     ctx.translate(-cx, -108);
@@ -273,11 +297,12 @@ export class BombRenderer {
     // 두음법칙 표식
     if (allowed.length > 1) {
       ctx.fillStyle = COLORS.textMuted;
-      ctx.font = `700 12px ${FONT}`;
+      ctx.font = `700 13px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('두음법칙 · 둘 중 아무거나', cx, chipY + chipH + 18);
     }
+    ctx.restore();
   }
 
   // ============================================
@@ -348,7 +373,7 @@ export class BombRenderer {
 
     // 총 개수 (작게, 우측)
     ctx.fillStyle = COLORS.textMuted;
-    ctx.font = `700 11px ${FONT}`;
+    ctx.font = `700 13px ${FONT}`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(`${game.history.length}단어`, RX + RW, y0 - 8);
@@ -371,13 +396,13 @@ export class BombRenderer {
       ctx.stroke();
 
       ctx.fillStyle = COLORS.textMain;
-      ctx.font = `800 14px ${FONT}`;
+      ctx.font = `800 15px ${FONT}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(entry.word, RX + dx + 12, y + rowH / 2);
 
       ctx.fillStyle = COLORS.textMuted;
-      ctx.font = `500 10px ${FONT}`;
+      ctx.font = `600 12px ${FONT}`;
       ctx.textAlign = 'right';
       const author = entry.byPeerId === '' ? '시작' : entry.byNickname;
       const shown = author.length > 5 ? author.slice(0, 5) : author;
@@ -393,7 +418,7 @@ export class BombRenderer {
   private drawEndOverlay(state: RenderState): void {
     const ctx = this.ctx;
     ctx.fillStyle = COLORS.endScrim;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, 0, this.w, this.h);
 
     const loser = state.game.players.find((p) => p.peerId === state.loserPeerId);
     const iLost = state.loserPeerId === state.myPeerId;
@@ -403,14 +428,14 @@ export class BombRenderer {
     ctx.font = `900 60px ${FONT}`;
     ctx.fillStyle = '#fff';
     // 💥 는 감정/반응 이모지 — 정책상 허용(폭발 연출)
-    ctx.fillText('💥', CANVAS_W / 2, CANVAS_H / 2 - 30);
+    ctx.fillText('💥', this.w / 2, this.h / 2 - 30);
 
     ctx.font = `900 28px ${FONT}`;
     ctx.fillStyle = iLost ? COLORS.accent : '#fff';
     const title = iLost
       ? '펑! 내가 폭탄을 들고 있었다'
       : `${loser?.nickname ?? '?'} 폭발${state.isSpectator ? '' : ' · 나는 살았다'}`;
-    ctx.fillText(title, CANVAS_W / 2, CANVAS_H / 2 + 28);
+    ctx.fillText(title, this.w / 2, this.h / 2 + 28);
   }
 
   // ============================================

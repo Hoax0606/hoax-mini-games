@@ -1618,7 +1618,10 @@ function injectStyle(): void {
 .bm-body{padding:15px 17px 17px;text-align:center;} .bm-sub{font-size:12px;color:#8a7a8a;margin-bottom:8px;}
 .bm-mrow{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:3px 0;} .bm-mrow span{color:#8a7a8a;font-weight:700;} .bm-mrow b{color:#4a3a4a;font-weight:900;} .bm-mrow.big b{color:#2a9488;font-size:16px;}
 .bm-btns{display:flex;gap:10px;margin-top:12px;} .bm-btns button{flex:1;font:inherit;font-size:14px;font-weight:800;padding:11px;border-radius:13px;cursor:pointer;border:none;}
-.bm-yes{background:#6ed9b3;color:#1f6a55;} .bm-no{background:#e8f0ef;color:#8a7a8a;}
+.bm-yes{background:#6ed9b3;color:#1f6a55;}
+/* 순서 정하기 버튼은 .bm-btns 밖에 혼자 있다. 크기를 안 정하면 안의 주사위 그림이 버튼 폭만큼 커진다 */
+#bm-ordroll{display:flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:13px;padding:12px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;}
+#bm-ordroll svg{width:20px;height:20px;flex:none;} .bm-no{background:#e8f0ef;color:#8a7a8a;}
 /* 비활성 버튼이 눌리는 것처럼 보이면 안 됨 (돈 부족한 '간다'·'지불' 등) */
 .bm-btns button:disabled{background:#ece7ee;color:#b6adb6;cursor:not-allowed;box-shadow:none;}
 .bm-btns button:disabled:active{transform:none;}

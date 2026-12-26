@@ -492,7 +492,7 @@ const CSS = `
      예전엔 가로만 봐서 세로 700px 아래 화면(노트북, 윈도 배율 125~150%)에서
      그리드+키보드가 화면보다 길어졌고, 그게 위아래로 잘려 보였다. */
   --kd-w: max(360px, calc(var(--kd-cols,6) * 54px));
-  --kd-wh: calc(var(--kd-cols,6) * max(30px, (100vh - 360px) / 6));}
+  --kd-wh: calc(var(--kd-cols,6) * max(30px, (100vh / var(--game-zoom, 1) - 360px) / 6));}
 /* 상단바·그리드·입력·키보드를 전부 같은 폭(= 칸 수 × 칸 크기)으로 묶어 가운데 정렬.
    안 묶으면 6칸 모드에서 타이머가 화면 오른쪽 끝까지 날아간다.
    justify-content 는 safe center — 그래도 넘치는 극단적인 화면에서 위쪽이 잘려 안 보이는 걸 막는다
@@ -547,7 +547,7 @@ const CSS = `
 .kd-kbrow{display:flex;gap:4px;justify-content:center;flex-wrap:nowrap;}
 /* 키 높이도 세로에 맞춰 줄인다 — 자모 키보드가 4줄이라 세로를 꽤 먹는다.
    폭(30px)은 그대로 둔다. 한 줄에 10개가 들어가야 해서 더 줄이면 줄이 넘친다. */
-.kd-key{width:30px;height:max(26px, min(38px, (100vh - 420px) / 6));
+.kd-key{width:30px;height:max(26px, min(38px, (100vh / var(--game-zoom, 1) - 420px) / 6));
   display:flex;align-items:center;justify-content:center;
   font-size:14px;font-weight:700;font-style:normal;border-radius:6px;
   background:var(--bg-subtle);color:var(--text-main);user-select:none;}

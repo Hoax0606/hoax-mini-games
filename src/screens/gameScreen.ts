@@ -184,6 +184,9 @@ function buildHeaderHTML(args: {
       </div>
 
       <div class="game-room-info">
+        <!-- 연결 배지 — 셀룰러 표시처럼 늘 떠 있다. 렉이 난 **그 순간**에 보여야
+             의미가 있어서, 설정을 열어야 보이는 자리에 두면 아무도 안 본다 -->
+        <div class="net-badge" id="net-badge" hidden></div>
         <button class="game-menu-btn" id="game-help-btn" title="${t('도움말')}" aria-label="${t('도움말')}">${icon('question', { size: 18, hue: '#2a9488' })}</button>
         <button class="game-menu-btn" id="game-menu-btn" title="${t('게임 설정 (Esc)')}" aria-label="${t('게임 설정')}">${icon('settings', { size: 18, hue: '#9a86c0' })}</button>
       </div>
@@ -191,9 +194,6 @@ function buildHeaderHTML(args: {
 
     <div class="game-canvas-wrap">
       <canvas id="game-canvas" class="game-canvas"></canvas>
-      <!-- 연결 배지 — 셀룰러 표시처럼 늘 떠 있다. 렉이 난 **그 순간**에 보여야
-           의미가 있어서, 설정을 열어야 보이는 자리에 두면 아무도 안 본다 -->
-      <div class="net-badge" id="net-badge" hidden></div>
     </div>
 
     <div class="reaction-bar-floating">${buildReactionBarHTML()}</div>

@@ -32,8 +32,8 @@ const CSS = `
 .sc-peer{background:rgba(255,255,255,.62);border:1.5px solid rgba(255,255,255,.8);border-radius:13px;
   padding:7px 11px;min-width:104px;box-shadow:0 4px 14px rgba(63,179,162,.14);}
 .sc-peer.is-turn{border-color:#f5c33d;box-shadow:0 4px 18px rgba(245,195,61,.42);}
-.sc-peer-name{font-size:12.5px;font-weight:800;color:#2f4a46;display:flex;align-items:center;gap:5px;}
-.sc-peer-sub{font-size:11px;color:#6b8a85;font-weight:700;margin-top:2px;}
+.sc-peer-name{font-size:14px;font-weight:800;color:#2f4a46;display:flex;align-items:center;gap:5px;}
+.sc-peer-sub{font-size:12px;color:#6b8a85;font-weight:700;margin-top:2px;}
 .sc-cmd{font-size:10px;font-weight:800;color:#8a6a10;background:#ffd96b;border-radius:999px;padding:1px 6px;}
 
 .sc-mid{display:flex;flex-direction:column;align-items:center;gap:8px;}
@@ -44,7 +44,7 @@ const CSS = `
 .sc-news{font-size:14px;font-weight:800;color:#2f4a46;min-height:20px;text-align:center;}
 
 /* 카드 */
-.sc-card{width:46px;height:64px;border-radius:9px;border:2px solid transparent;background:#fffdf5;
+.sc-card{width:50px;height:70px;border-radius:9px;border:2px solid transparent;background:#fffdf5;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   font-weight:900;padding:0;flex:0 0 auto;transition:transform .12s ease,box-shadow .12s ease;}
 .sc-card .n{font-size:20px;line-height:1;}
@@ -103,9 +103,9 @@ const CSS = `
 
 /* 미션 브리핑 */
 .sc-brief{background:rgba(255,255,255,.8);border:1.5px solid #cfe3df;border-radius:16px;
-  padding:18px 22px;text-align:center;max-width:460px;}
-.sc-brief-no{font-size:22px;font-weight:900;color:#2f4a46;}
-.sc-brief-sum{font-size:13.5px;color:#6b8a85;font-weight:700;margin-top:6px;line-height:1.6;}
+  padding:26px 40px;text-align:center;max-width:520px;}
+.sc-brief-no{font-size:34px;font-weight:900;color:#2f4a46;}
+.sc-brief-sum{font-size:16px;color:#6b8a85;font-weight:700;margin-top:6px;line-height:1.6;}
 
 @media(prefers-reduced-motion:reduce){ .sc-card,.sc-btn{transition:none;} }
 `;

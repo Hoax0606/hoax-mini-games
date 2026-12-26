@@ -32,6 +32,14 @@ export function fitView(rectW: number, rectH: number, W: number, H: number): Fit
   return { scale, offX: (rectW - W * scale) / 2, offY: (rectH - H * scale) / 2 };
 }
 
+/**
+ * 폰을 세로로 들었나 (캔버스가 세로로 긴가).
+ * 가로 800×400 판을 그대로 줄이면 글자가 6px 이 된다 → 이때는 옆에 있던 정보를 판 아래로 내린다.
+ */
+export function isTall(rect: { width: number; height: number }): boolean {
+  return rect.height > rect.width * 1.1;
+}
+
 export function fitContain(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
