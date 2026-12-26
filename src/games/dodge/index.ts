@@ -5,22 +5,25 @@
  *   - 호스트가 모드(동일/랜덤) + 시드를 broadcast. 동일 모드면 전원 같은 시드 → 같은 낙하 패턴.
  *   - 각 클라는 로컬에서 캐릭터를 조작(← → 이동, Space 대시)하며 낙하물을 피한다.
  *   - 낙하물 위치는 (시드 + 경과시간 t)의 순수 함수라 프레임레이트 무관, 클라별 시계 무관.
+ *   - 공격 아이템: ⭐ 도 각자 화면에서 먹고 호스트에 알린다. 누가 맞을지는 호스트가 골라 그 사람에게만 보낸다.
  *   - 죽으면(닿으면) 생존시간 확정. 호스트가 생존현황 집계 → 마지막 생존자 승, 순위=생존시간.
  */
 
 import type { GameModule, GameContext, GameMessage, GameResult, Player } from '../types';
 import { sound } from '../../core/sound';
 import {
-  createSpawner, isHit, FIELD_W, PLAYER_W, MOVE_SPEED,
+  createSpawner, createStarSpawner, isHit, touches, aimBomb, nextBombWarnT, pickTarget, FIELD_W, PLAYER_W, MOVE_SPEED,
   DASH_SPEED, DASH_DUR_MS, DASH_CD_MS, MAX_GAME_MS,
   type DodgeMode, type Faller,
 } from './rules';
-import { DodgeRenderer, type RenderState } from './render';
+import { DodgeRenderer, type BombView, type RenderState } from './render';
 import {
   encodeHello, decodeHello,
   encodeStart, decodeStart,
   encodeHeartbeat, decodeHeartbeat,
   encodeStandings, decodeStandings,
+  encodeStar, decodeStar,
+  encodeBomb, decodeBomb,
   encodeEnd, decodeEnd,
   type StandingEntry,
 } from './netSync';
@@ -51,6 +54,17 @@ class DodgeGameModule implements GameModule {
   /** 시뮬 경과시간(초). capped dt 누적 → 렉 때도 낙하물·캐릭터가 같은 시계로 움직임(터널링·정지중낙하 방지) */
   private simT = 0;
   private spawner: { fallers: Faller[]; ensure(t: number): void } | null = null;
+
+  // 공격 아이템
+  private items = false;
+  private starSpawner: { fallers: Faller[]; ensure(t: number): void } | null = null;
+  private eatenStars = new Set<number>();
+  /** 받았지만 아직 경고를 안 띄운 폭탄. 조준은 경고가 뜨는 순간에 한다 */
+  private bombQueue: { from: string; warnT: number }[] = [];
+  private bombs: BombView[] = [];
+  private lastBombWarnT: number | null = null;
+  /** 호스트: 이미 처리한 ⭐ ("peerId:번호") */
+  private usedStars = new Set<string>();
 
   // 내 캐릭터
   private playerX = (FIELD_W - PLAYER_W) / 2;
@@ -88,8 +102,9 @@ class DodgeGameModule implements GameModule {
       const mode: DodgeMode = ctx.roomOptions['pattern'] === 'random' ? 'random' : 'same';
       const seed = (Math.floor(Math.random() * 2 ** 31) || 1) >>> 0;
       // 호스트 자신 시작 + 전원에게 알림
-      this.beginLocal(mode, seed, 0);
-      this.ctx.sendToPeer(encodeStart({ mode, seed, t: 0 }));
+      const items = ctx.roomOptions['items'] !== 'off';
+      this.beginLocal(mode, seed, 0, items);
+      this.ctx.sendToPeer(encodeStart({ mode, seed, t: 0, items }));
       // 순위표 초기화 (role==='player' 전원)
       for (const p of ctx.players) {
         if (p.role !== 'player') continue;
@@ -108,7 +123,7 @@ class DodgeGameModule implements GameModule {
 
   /** 모드/시드 확정 후 로컬 게임 시작 (호스트/게스트 공통).
    *  @param t0 호스트 현재 게임시각(초) — 늦게 시작해도 같은 패턴 위치에서 시작(쉬운 초반 재획득 방지) */
-  private beginLocal(mode: DodgeMode, seed: number, t0 = 0): void {
+  private beginLocal(mode: DodgeMode, seed: number, t0: number, items: boolean): void {
     if (this.started) return;
     this.started = true;
     this.mode = mode;
@@ -116,6 +131,8 @@ class DodgeGameModule implements GameModule {
     // 동일 모드면 공유 시드, 랜덤 모드면 각자 자기 시드
     const useSeed = mode === 'same' ? seed : ((Math.floor(Math.random() * 2 ** 31) || 1) >>> 0);
     this.spawner = createSpawner(useSeed);
+    this.items = items;
+    if (items && !this.isSpectator) this.starSpawner = createStarSpawner(useSeed);
     // 카운트다운은 플랫폼(gameScreen)이 시작 전에 이미 3초 보여줌 → 여기선 바로 플레이.
     // simT 를 호스트 시각으로 맞춤: 정상 시작이면 ~0, 늦게 합류/재동기면 그만큼 진행된 지점에서 시작.
     this.simT = Math.max(0, t0);
@@ -132,7 +149,7 @@ class DodgeGameModule implements GameModule {
       if (this.isHost && this.started) {
         // 합류/재동기 — 현재 모드+시드 + 순위표 전달
         this.ctx.sendToPeer(
-          encodeStart({ mode: this.mode, seed: this.currentSeedForShare(), t: this.simT }),
+          encodeStart({ mode: this.mode, seed: this.currentSeedForShare(), t: this.simT, items: this.items }),
           { target: hello.peerId },
         );
         this.ctx.sendToPeer(encodeStandings([...this.standings.values()]), { target: hello.peerId });
@@ -142,7 +159,7 @@ class DodgeGameModule implements GameModule {
 
     const start = decodeStart(msg);
     if (start) {
-      if (!this.isHost) this.beginLocal(start.mode, start.seed, start.t);
+      if (!this.isHost) this.beginLocal(start.mode, start.seed, start.t, start.items);
       return;
     }
 
@@ -155,6 +172,18 @@ class DodgeGameModule implements GameModule {
     const st = decodeStandings(msg);
     if (st) {
       if (!this.isHost) this.standings = new Map(st.map((e) => [e.peerId, e]));
+      return;
+    }
+
+    const star = decodeStar(msg);
+    if (star) {
+      if (this.isHost) this.hostApplyStar(star.peerId, star.n);
+      return;
+    }
+
+    const bomb = decodeBomb(msg);
+    if (bomb) {
+      if (!this.isHost) this.receiveBomb(bomb.from);
       return;
     }
 
@@ -223,7 +252,9 @@ class DodgeGameModule implements GameModule {
       if (!this.isSpectator && !this.dead) {
         this.movePlayer(now, dt);
         this.myAliveMs = t * 1000;
-        if (isHit(this.playerX, t, this.spawner.fallers)) {
+        this.catchStars(t);
+        this.dropBombs(t);
+        if (isHit(this.playerX, t, this.spawner.fallers) || this.bombs.some((b) => touches(this.playerX, t, b.faller))) {
           this.dead = true;
           sound.play('tetris_topout');
           this.sendHeartbeat(now, true); // 사망 즉시 통보
@@ -258,6 +289,55 @@ class DodgeGameModule implements GameModule {
       console.error('[dodge] render 오류', err);
     }
   };
+
+  // ============================================
+  // 공격 아이템
+  // ============================================
+
+  /** 지금 먹을 수 있는 ⭐. 보낼 상대가 없으면 없는 셈 친다 */
+  private visibleStars(): { f: Faller; n: number }[] {
+    if (!this.starSpawner || this.dead) return [];
+    if (![...this.standings.values()].some((e) => !e.dead && e.peerId !== this.myPeerId)) return [];
+    return this.starSpawner.fallers.map((f, n) => ({ f, n })).filter(({ n }) => !this.eatenStars.has(n));
+  }
+
+  private catchStars(t: number): void {
+    this.starSpawner?.ensure(t);
+    for (const { f, n } of this.visibleStars()) {
+      if (!touches(this.playerX, t, f, 0)) continue;
+      this.eatenStars.add(n);
+      sound.play('goal');
+      if (this.isHost) this.hostApplyStar(this.myPeerId, n);
+      else this.ctx.sendToPeer(encodeStar({ peerId: this.myPeerId, n }), { target: this.hostPeerId });
+    }
+  }
+
+  private hostApplyStar(from: string, n: number): void {
+    const sender = this.standings.get(from);
+    const key = `${from}:${n}`;
+    if (!this.items || this.gameEnded || !sender || sender.dead || this.usedStars.has(key)) return;
+    this.usedStars.add(key);
+    const target = pickTarget([...this.standings.values()], from);
+    if (target === null) return;
+    if (target === this.myPeerId) this.receiveBomb(sender.nickname);
+    else this.ctx.sendToPeer(encodeBomb({ from: sender.nickname }), { target });
+  }
+
+  private receiveBomb(from: string): void {
+    if (!this.started || this.isSpectator || this.dead) return;
+    const warnT = nextBombWarnT(this.lastBombWarnT, this.simT);
+    this.lastBombWarnT = warnT;
+    this.bombQueue.push({ from, warnT });
+  }
+
+  /** 차례가 된 폭탄의 경고를 띄운다 */
+  private dropBombs(t: number): void {
+    while (this.bombQueue[0] && this.bombQueue[0].warnT <= t) {
+      const { from, warnT } = this.bombQueue.shift()!;
+      this.bombs.push({ from, warnT, faller: aimBomb(this.playerX, warnT) });
+      sound.play('tetris_garbage');
+    }
+  }
 
   private movePlayer(now: number, dt: number): void {
     const dashing = now < this.dashUntil;
@@ -351,7 +431,7 @@ class DodgeGameModule implements GameModule {
   private buildState(now: number): RenderState {
     if (!this.started || !this.spawner) {
       return {
-        phase: 'playing', t: 0, fallers: [], playerX: this.playerX,
+        phase: 'playing', t: 0, fallers: [], stars: [], bombs: [], playerX: this.playerX,
         facing: this.facing, dashing: false, dashReady01: 1, myAliveMs: 0,
         standings: [...this.standings.values()], myPeerId: this.myPeerId,
         isSpectator: this.isSpectator, connecting: !this.isHost,
@@ -363,6 +443,8 @@ class DodgeGameModule implements GameModule {
       phase: this.dead ? 'dead' : 'playing',
       t: this.simT,
       fallers: this.spawner.fallers,
+      stars: this.visibleStars().map(({ f }) => f),
+      bombs: this.bombs,
       playerX: this.playerX,
       facing: this.facing,
       dashing: now < this.dashUntil,

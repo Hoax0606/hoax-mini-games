@@ -629,6 +629,8 @@ export const games: GameEntry[] = [
           '좌우 방향키로 움직여요.',
           'Space 로 짧게 대시할 수 있어요. 쓰면 잠깐 쿨다운이 생겨요.',
           '맞으면 탈락이에요.',
+          '⭐을 먹으면 살아 있는 상대 한 명에게 왕똥이 떨어져요.',
+          '내 머리 위에 경고가 뜨면 1초 안에 비켜요.',
           '오래 버틸수록 높은 순위예요.',
         ],
         tips: [
@@ -648,6 +650,16 @@ export const games: GameEntry[] = [
             { value: 'random', label: '랜덤 (각자 다른 패턴)' },
           ],
           defaultValue: 'same',
+        },
+        {
+          key: 'items',
+          label: '공격 아이템',
+          type: 'select',
+          choices: [
+            { value: 'on', label: '켜기' },
+            { value: 'off', label: '끄기' },
+          ],
+          defaultValue: 'on',
         },
       ],
     },

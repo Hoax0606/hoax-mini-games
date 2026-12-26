@@ -9,13 +9,16 @@
  */
 
 import { t } from '../../core/i18n';
-import { FIELD_W, FIELD_H, PLAYER_W, PLAYER_H, PLAYER_Y, fallerY, type Faller } from './rules';
+import { FIELD_W, FIELD_H, PLAYER_W, PLAYER_H, PLAYER_Y, fallerY, BOMB_WARN_S, STAR_SIZE, type Faller } from './rules';
 import type { StandingEntry } from './netSync';
+import { isTall } from '../_shared/canvasFit';
 
 const CANVAS_W = 800;
 const CANVAS_H = 480;
 const PANEL_X = FIELD_W;             // 560
 const PANEL_W = CANVAS_W - FIELD_W;  // 240
+/** 폰 세로: 순위표를 필드 아래로 내린다. 10명이 한 줄씩 들어가는 높이 */
+const TALL_PANEL_H = 300;
 
 const FONT = `'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif`;
 const COLORS = {
@@ -43,10 +46,19 @@ const POO_PATH = new Path2D(
 );
 // 패스 몸통 bbox ≈ x[2,31] y[4.6,31] → 중심(16.5,17.8), 높이 ~26.4
 
+/** 나에게 오는 왕똥 하나. warnT 부터 경고가 뜬다 */
+export interface BombView {
+  from: string;   // 보낸 사람 닉네임
+  warnT: number;
+  faller: Faller;
+}
+
 export interface RenderState {
   phase: 'playing' | 'dead';
   t: number;                 // 경과 초 (낙하물 위치용)
   fallers: Faller[];
+  stars: Faller[];           // 아직 안 먹은 ⭐
+  bombs: BombView[];
   playerX: number;
   facing: -1 | 1;
   dashing: boolean;
@@ -91,9 +103,12 @@ export class DodgeRenderer {
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    const scale = Math.min(rect.width / CANVAS_W, rect.height / CANVAS_H);
-    const offX = (rect.width - CANVAS_W * scale) / 2;
-    const offY = (rect.height - CANVAS_H * scale) / 2;
+    const tall = isTall(rect);
+    const w = tall ? FIELD_W : CANVAS_W;
+    const h = tall ? FIELD_H + TALL_PANEL_H : CANVAS_H;
+    const scale = Math.min(rect.width / w, rect.height / h);
+    const offX = (rect.width - w * scale) / 2;
+    const offY = (rect.height - h * scale) / 2;
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, offX * dpr, offY * dpr);
@@ -101,7 +116,12 @@ export class DodgeRenderer {
     if (s.connecting) { this.drawConnecting(); return; }
 
     this.drawField(s);
-    this.drawPanel(s);
+    if (tall) {
+      ctx.translate(-PANEL_X, FIELD_H);
+      this.drawPanel(s, FIELD_W, TALL_PANEL_H);
+    } else {
+      this.drawPanel(s, PANEL_W, CANVAS_H);
+    }
   }
 
   private drawConnecting(): void {
@@ -129,12 +149,26 @@ export class DodgeRenderer {
     ctx.rect(0, 0, FIELD_W, FIELD_H);
     ctx.clip();
 
+    // 띠는 똥보다 먼저 그린다. 위에 덮으면 피해야 할 똥이 흐려 보인다
+    const bombs = s.bombs.filter((b) => fallerY(b.faller, s.t) <= FIELD_H);
+    for (const b of bombs) this.drawBombZone(b, s.t);
+
     // 낙하물(똥) — 떨어지며 아주 살짝 흔들
     for (const f of s.fallers) {
       const y = fallerY(f, s.t);
       if (y > FIELD_H || y + f.size < 0) continue;
       const rot = Math.sin(s.t * 1.8 + f.x * 0.05) * 0.1;
       this.drawPoop(f.x + f.size / 2, y + f.size / 2, f.size * 1.06, rot);
+    }
+
+    for (const f of s.stars) {
+      const y = fallerY(f, s.t);
+      if (y > FIELD_H || y + f.size < 0) continue;
+      this.drawStar(f.x + f.size / 2, y + f.size / 2);
+    }
+    for (const { faller: f } of bombs) {
+      const y = fallerY(f, s.t);
+      if (y + f.size > 0) this.drawPoop(f.x + f.size / 2, y + f.size / 2, f.size * 1.06, 0);
     }
 
     if (!s.isSpectator) this.drawPlayer(s);
@@ -146,6 +180,7 @@ export class DodgeRenderer {
     ctx.strokeRect(1, 1, FIELD_W - 2, FIELD_H - 2);
 
     if (!s.isSpectator) this.drawHud(s);
+    if (s.phase === 'playing') this.drawBombNotice(s);
 
     // 오버레이
     if (s.isSpectator) this.drawCenterCard('spectate', t('다들 피하는 중'));
@@ -187,6 +222,60 @@ export class DodgeRenderer {
     ctx.fill();
     ctx.restore();
     ctx.restore();
+  }
+
+  // ── ⭐: 똥 사이에서 눈에 띄게 노랑 + 진한 테두리 ──
+  private drawStar(cx: number, cy: number): void {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = (STAR_SIZE / 2) * (i % 2 === 0 ? 1.1 : 0.52);
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffd454';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#c49a1f';
+    ctx.stroke();
+  }
+
+  /** 왕똥이 떨어질 자리. 바닥에 닿을 때까지 남기고, 1초에 걸쳐 차올라 남은 시간을 알려준다 */
+  private drawBombZone({ warnT, faller: f }: BombView, t: number): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = 'rgba(255,177,46,0.16)';
+    ctx.fillRect(f.x, 0, f.size, FIELD_H);
+    const k = Math.min(1, (t - warnT) / BOMB_WARN_S);
+    ctx.fillStyle = 'rgba(255,177,46,0.26)';
+    ctx.fillRect(f.x, FIELD_H * (1 - k), f.size, FIELD_H * k);
+    ctx.strokeStyle = '#d9861a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(f.x, 0); ctx.lineTo(f.x, FIELD_H);
+    ctx.moveTo(f.x + f.size, 0); ctx.lineTo(f.x + f.size, FIELD_H);
+    ctx.stroke();
+  }
+
+  /** 누가 보냈는지. 여러 개면 가장 최근 것만 */
+  private drawBombNotice(s: RenderState): void {
+    const bomb = s.bombs.filter((b) => fallerY(b.faller, s.t) <= FIELD_H).at(-1);
+    if (!bomb) return;
+    const ctx = this.ctx;
+    ctx.font = `800 16px ${FONT}`;
+    const text = t('{0}의 똥폭탄!', this.ellipsize(bomb.from, 150));
+    const w = ctx.measureText(text).width + 28, h = 32;
+    const x = (FIELD_W - w) / 2 + 40, y = 12; // 왼쪽 위 생존시간 · 대시 게이지를 피해 살짝 오른쪽
+    ctx.fillStyle = '#fff4dc';
+    this.roundRect(x, y, w, h, 16); ctx.fill();
+    ctx.strokeStyle = '#d9861a';
+    ctx.lineWidth = 1.5;
+    this.roundRect(x, y, w, h, 16); ctx.stroke();
+    ctx.fillStyle = '#7a4a08';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + h / 2 + 1);
   }
 
   // ── 캐릭터: 민트 공 + 발/팔 + 얼굴(대시 잔상, 아웃=X눈) ──
@@ -366,13 +455,13 @@ export class DodgeRenderer {
   // 우측 패널
   // ============================================
 
-  private drawPanel(s: RenderState): void {
+  private drawPanel(s: RenderState, w: number, h: number): void {
     const ctx = this.ctx;
     ctx.fillStyle = COLORS.panelBg;
-    ctx.fillRect(PANEL_X, 0, PANEL_W, CANVAS_H);
+    ctx.fillRect(PANEL_X, 0, w, h);
     ctx.strokeStyle = COLORS.panelLine;
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(PANEL_X + 0.5, 0); ctx.lineTo(PANEL_X + 0.5, CANVAS_H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(PANEL_X + 0.5, 0); ctx.lineTo(PANEL_X + 0.5, h); ctx.stroke();
 
     const aliveN = s.standings.filter((e) => !e.dead).length;
     // 헤더: 생존 N / 전체
@@ -397,10 +486,10 @@ export class DodgeRenderer {
     });
 
     const y0 = 48;
-    const avail = CANVAS_H - y0 - 12;
+    const avail = h - y0 - 12;
     const rowH = Math.max(22, Math.min(38, avail / Math.max(1, sorted.length)));
     const fs = rowH >= 30 ? 14 : rowH >= 26 ? 13 : 12;
-    const rowX = PANEL_X + 8, rowW = PANEL_W - 16;
+    const rowX = PANEL_X + 8, rowW = w - 16;
 
     sorted.forEach((e, i) => {
       const y = y0 + i * rowH;

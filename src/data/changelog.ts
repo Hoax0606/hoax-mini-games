@@ -41,6 +41,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-26-dodge-star',
+    date: '2026-12-26',
+    kind: 'feature',
+    title: '똥 피하기에 공격 아이템 추가',
+    items: [
+      '⭐을 먹으면 살아 있는 상대 한 명에게 왕똥이 떨어져요',
+      '왕똥이 떨어질 자리는 1초 먼저 보여줘요. 옆으로 비키면 살아요',
+      '방장이 방을 만들 때 끌 수 있어요',
+      '폰을 세로로 들면 똥 피하기 판이 더 크게 보여요',
+    ],
+  },
+  {
     id: '2026-12-26-layout',
     date: '2026-12-26',
     kind: 'fix',

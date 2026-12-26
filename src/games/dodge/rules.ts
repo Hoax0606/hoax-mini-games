@@ -98,22 +98,74 @@ export function createSpawner(seed: number): { fallers: Faller[]; ensure(t: numb
   };
 }
 
+// ── 공격 아이템: ⭐ 을 먹으면 상대에게 왕똥 ──
+export const STAR_SIZE = 28;
+const STAR_FIRST_T = 6;
+const STAR_EVERY = 8;
+const STAR_JITTER = 3; // 간격 6.5 ~ 9.5초
+const STAR_SPEED = 220; // 똥보다 느려야 노리고 먹으러 갈 수 있다
+
+export const BOMB_SIZE = FALLER_SIZE * 3;
+/** 경고가 뜨고 떨어지기까지(초) */
+export const BOMB_WARN_S = 1;
+/** 폭탄이 몰려도 이만큼은 띄운다(초) */
+export const BOMB_GAP_S = 1.5;
+const BOMB_SPEED = 700;
+
 /**
- * 캐릭터(좌상단 playerX, PLAYER_Y)가 시각 t 에 낙하물 중 하나라도 닿았는지.
- * AABB + HIT_PADDING(양쪽 여유)으로 살짝 관대하게.
+ * ⭐ 스트림. 똥과 난수열을 따로 쓴다 — 같이 쓰면 똥 패턴이 바뀌고,
+ * 아이템을 켠 방과 끈 방의 난이도가 달라진다.
  */
+export function createStarSpawner(seed: number): { fallers: Faller[]; ensure(t: number): void } {
+  const rand = mulberry32(seed ^ 0x57a2);
+  const fallers: Faller[] = [];
+  let nextT = STAR_FIRST_T;
+  return {
+    fallers,
+    ensure(t: number): void {
+      while (nextT <= t + 2) {
+        fallers.push({ x: rand() * (FIELD_W - STAR_SIZE), size: STAR_SIZE, spawnT: nextT, speed: STAR_SPEED });
+        nextT += STAR_EVERY + (rand() - 0.5) * STAR_JITTER;
+      }
+    },
+  };
+}
+
+/** 새 폭탄의 경고를 띄울 시각. 앞 폭탄과 너무 붙으면 피할 자리가 없다 */
+export function nextBombWarnT(lastWarnT: number | null, t: number): number {
+  return lastWarnT === null ? t : Math.max(t, lastWarnT + BOMB_GAP_S);
+}
+
+/** 경고가 뜬 순간의 캐릭터 자리를 노리는 왕똥 */
+export function aimBomb(playerX: number, warnT: number): Faller {
+  const x = playerX + PLAYER_W / 2 - BOMB_SIZE / 2;
+  return {
+    x: Math.max(0, Math.min(FIELD_W - BOMB_SIZE, x)),
+    size: BOMB_SIZE, spawnT: warnT + BOMB_WARN_S, speed: BOMB_SPEED,
+  };
+}
+
+/** 폭탄 맞을 사람 — 보낸 사람 말고 살아 있는 사람 중 무작위. 없으면 null */
+export function pickTarget(
+  entries: { peerId: string; dead: boolean }[], from: string, rand: () => number = Math.random,
+): string | null {
+  const alive = entries.filter((e) => !e.dead && e.peerId !== from);
+  return alive[Math.floor(rand() * alive.length)]?.peerId ?? null;
+}
+
+/**
+ * 캐릭터(좌상단 playerX, PLAYER_Y)가 시각 t 에 낙하물에 닿았는지.
+ * AABB + pad(양쪽 여유)로 살짝 관대하게. ⭐ 은 pad 0 으로 불러 스쳐도 먹힌다.
+ */
+export function touches(playerX: number, t: number, f: Faller, pad = HIT_PADDING): boolean {
+  const fy = fallerY(f, t);
+  if (fy > FIELD_H || fy + f.size < 0) return false; // 화면 밖
+  return playerX + pad < f.x + f.size - pad && playerX + PLAYER_W - pad > f.x + pad
+    && PLAYER_Y + pad < fy + f.size - pad && PLAYER_Y + PLAYER_H - pad > fy + pad;
+}
+
 export function isHit(playerX: number, t: number, fallers: Faller[]): boolean {
-  const pad = HIT_PADDING;
-  const pl = playerX + pad, pr = playerX + PLAYER_W - pad;
-  const pt = PLAYER_Y + pad, pb = PLAYER_Y + PLAYER_H - pad;
-  for (const f of fallers) {
-    const fy = fallerY(f, t);
-    if (fy > FIELD_H || fy + f.size < 0) continue; // 화면 밖
-    const fl = f.x + pad, fr = f.x + f.size - pad;
-    const ft = fy + pad, fb = fy + f.size - pad;
-    if (pl < fr && pr > fl && pt < fb && pb > ft) return true;
-  }
-  return false;
+  return fallers.some((f) => touches(playerX, t, f));
 }
 
 /** 낙하 패턴 모드 */
