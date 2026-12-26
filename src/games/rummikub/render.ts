@@ -39,6 +39,14 @@ const HOLD_MS = 220;
 /** 이만큼 움직이면 끌기로 본다 (px). 손떨림으로 끌려가지 않게 */
 const DRAG_SLOP = 5;
 
+/** 폰 세로에서 바닥을 크게 볼 때 한 화면에 들어오는 칸 수 (전체 24칸의 절반) */
+const ZOOM_COLS = 12;
+/** 타일을 끌고 바닥 가장자리 이만큼 안에 들어오면 바닥이 따라 움직인다 (px) */
+const EDGE = 32;
+const EDGE_SPEED = 320; // px/s, 맨 끝에 댔을 때
+/** 이만큼 머물러야 움직이기 시작한다 (ms). 맨 끝 칸에 그냥 놓으려는 손과 구분한다 */
+const EDGE_DWELL_MS = 300;
+
 const PAD = 10;
 const GAP = 7;
 
@@ -83,12 +91,14 @@ export class RummikubRenderer {
   private styleEl: HTMLStyleElement;
 
   private topEl: HTMLDivElement;
+  private boardWrap: HTMLDivElement;
   private boardEl: HTMLDivElement;
   private rackEl: HTMLDivElement;
   private actionEl: HTMLDivElement;
   private noticeEl: HTMLDivElement;
   private ghostEl: HTMLDivElement;
   private dropEl: HTMLDivElement;
+  private zoomEl: HTMLButtonElement;
 
   private last: RkRenderState | null = null;
   private ro: ResizeObserver | null = null;
@@ -113,6 +123,11 @@ export class RummikubRenderer {
   /** 잡은 지점이 묶음 왼쪽 끝에서 얼마나 떨어졌나 (px) */
   private grabDx = 0;
   private grabDy = 0;
+  /** 끌고 있는 손끝. 가만히 대고 있어도 바닥을 밀어야 해서 기억해 둔다 */
+  private dragAt = { x: 0, y: 0 };
+  private lastFrameAt = 0;
+  /** 가장자리에 들어온 시각. 밖이면 null */
+  private edgeSince: number | null = null;
 
   private cw = 36;
   /** 내 판 칸 크기 — 폰 세로에서만 바닥과 다르다 */
@@ -127,6 +142,8 @@ export class RummikubRenderer {
   private rejectUntil = 0;
   private myTurnBefore = false;
   private viewKey = '';
+  /** 바닥 크게 보기 — 폰 세로에서만 쓴다 */
+  private zoomed = false;
 
   constructor(canvas: HTMLCanvasElement, cb: RkCallbacks) {
     this.canvas = canvas;
@@ -141,7 +158,8 @@ export class RummikubRenderer {
     this.root.className = 'rk-screen';
     this.root.innerHTML = `
       <div class="rk-top" id="rk-top"></div>
-      <div class="rk-gridwrap"><div class="rk-grid rk-board" id="rk-board"></div></div>
+      <button class="rk-zoom" id="rk-zoom" hidden></button>
+      <div class="rk-gridwrap" id="rk-boardwrap"><div class="rk-grid rk-board" id="rk-board"></div></div>
       <div class="rk-notice" id="rk-notice"></div>
       <div class="rk-actions" id="rk-actions"></div>
       <div class="rk-gridwrap"><div class="rk-grid rk-rack" id="rk-rack"></div></div>
@@ -155,6 +173,9 @@ export class RummikubRenderer {
     const q = <T extends HTMLElement>(id: string): T => this.root.querySelector<T>('#' + id)!;
     this.topEl = q('rk-top');
     this.boardEl = q('rk-board');
+    this.boardWrap = q('rk-boardwrap');
+    this.zoomEl = q<HTMLButtonElement>('rk-zoom');
+    this.zoomEl.addEventListener('click', () => this.toggleZoom());
     this.rackEl = q('rk-rack');
     this.actionEl = q('rk-actions');
     this.noticeEl = q('rk-notice');
@@ -224,7 +245,9 @@ export class RummikubRenderer {
     const byWidth = w / BOARD_COLS;
     const byHeight = h / (BOARD_ROWS + RACK_WIDE.rows) / TILE_RATIO;
     const tall = this.root.clientHeight > this.root.clientWidth;
-    const cw = tall ? Math.floor(byWidth) : Math.max(16, Math.floor(Math.min(byWidth, byHeight)));
+    const small = Math.floor(byWidth);
+    const zoomed = tall && this.zoomed;
+    const cw = zoomed ? Math.floor(w / ZOOM_COLS) : tall ? small : Math.max(16, Math.floor(Math.min(byWidth, byHeight)));
     if ((this.rackSize === RACK_TALL) !== tall) {
       this.rackSize = tall ? RACK_TALL : RACK_WIDE;
       this.reflowRack();
@@ -234,7 +257,12 @@ export class RummikubRenderer {
     const rcw = tall ? Math.min(Math.floor(w / cols), Math.floor(h * 0.5 / rows / TILE_RATIO)) : cw;
     const rch = Math.round(rcw * TILE_RATIO);
     // 바닥은 폭이 묶여 있으니 남는 높이만큼 타일을 길쭉하게 해서 누르기 쉽게
-    const ch = tall ? Math.min(Math.round(cw * 2.4), Math.floor((h - rch * rows) / BOARD_ROWS)) : Math.round(cw * TILE_RATIO);
+    const ch = tall ? Math.min(Math.round(small * 2.4), Math.floor((h - rch * rows) / BOARD_ROWS)) : Math.round(cw * TILE_RATIO);
+    this.root.classList.toggle('is-tall', tall);
+    const zoomIn = zoomed && !this.boardWrap.classList.contains('is-zoomed');
+    this.boardWrap.classList.toggle('is-zoomed', zoomed);
+    this.zoomEl.hidden = !tall;
+    this.zoomEl.textContent = zoomed ? t('전체 보기') : t('크게 보기');
     this.rcw = rcw;
     this.rch = rch;
     this.cw = cw;
@@ -249,6 +277,33 @@ export class RummikubRenderer {
       + `repeating-linear-gradient(to bottom,var(--rk-line) 0 1px,transparent 1px ${ch}px)`;
     this.boardEl.style.backgroundImage = grid(cw, ch);
     this.rackEl.style.backgroundImage = grid(rcw, rch);
+    // 크게 볼 때는(폰을 돌렸다 와도) 타일이 있는 곳부터. 빈 왼쪽 끝이 뜨면 바닥이 사라진 줄 안다
+    if (zoomIn && this.board.length > 0) {
+      this.boardWrap.scrollLeft = (Math.min(...this.board.map((p) => p.col)) - 1) * cw;
+    }
+  }
+
+  private toggleZoom(): void {
+    this.zoomed = !this.zoomed;
+    this.measure();
+    this.viewKey = '';
+  }
+
+  /** 타일을 끌고 가장자리에 대고 있으면 바닥을 그쪽으로 민다 — 안 보이는 칸에도 놓을 수 있게 */
+  private edgeScroll(): void {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.lastFrameAt) / 1000);
+    this.lastFrameAt = now;
+    const { x, y } = this.dragAt;
+    const r = this.boardWrap.getBoundingClientRect();
+    // 가장자리에 얼마나 깊이 들어갔나 (-1 왼쪽 끝 ~ 1 오른쪽 끝, 0 이면 밖)
+    const push = !this.dragIds || !this.boardWrap.classList.contains('is-zoomed') || y < r.top || y > r.bottom ? 0
+      : clamp((x - r.right + EDGE) / EDGE, 0, 1) - clamp((r.left + EDGE - x) / EDGE, 0, 1);
+    if (push === 0) { this.edgeSince = null; return; }
+    this.edgeSince ??= now;
+    if (now - this.edgeSince < EDGE_DWELL_MS) return;
+    this.boardWrap.scrollLeft += push * EDGE_SPEED * dt;
+    this.moveGhost(x, y); // 바닥이 움직였으니 놓일 칸도 다시 잡는다
   }
 
   // ------------------------------------------------
@@ -256,6 +311,7 @@ export class RummikubRenderer {
   // ------------------------------------------------
 
   render(s: RkRenderState): void {
+    this.edgeScroll();
     const first = this.last === null;
     const prev = this.last;
     this.last = s;
@@ -780,6 +836,7 @@ export class RummikubRenderer {
   }
 
   private moveGhost(x: number, y: number): void {
+    this.dragAt = { x, y };
     this.ghostEl.style.left = `${x - this.grabDx}px`;
     this.ghostEl.style.top = `${y - this.grabDy}px`;
     const cell = this.dropCell(x, y);
@@ -885,7 +942,17 @@ const CSS = `
 
 /* 격자 두 장 — 가운데 정렬만 하고 크기는 JS 가 잰다 */
 .rk-gridwrap{flex:0 0 auto;display:flex;justify-content:center;}
-.rk-grid{position:relative;box-sizing:content-box;border-radius:var(--radius-md);
+.rk-gridwrap.is-zoomed{overflow-x:auto;justify-content:flex-start;
+  touch-action:pan-x;overscroll-behavior-x:contain;}
+.rk-gridwrap.is-zoomed .rk-tile.is-movable{touch-action:none;} /* 내 차례엔 타일을 끌면 타일이 움직인다 */
+.rk-screen.is-tall .rk-top{padding-right:58px;min-height:44px;} /* 오른쪽 위 보기 버튼 자리 */
+.rk-zoom{position:absolute;top:${PAD}px;right:${PAD}px;width:52px;height:44px;padding:0 4px;
+  font:inherit;font-size:12.5px;font-weight:800;line-height:1.2;color:var(--accent);word-break:keep-all;
+  background:var(--bg-card);border:1.5px solid var(--border);border-radius:var(--radius-md);cursor:pointer;}
+.rk-zoom[hidden]{display:none;}
+.game-screen:has(.rk-screen.is-tall) .net-badge{right:70px;} /* 연결 배지가 보기 버튼을 덮지 않게 */
+.rk-zoom:active{background:var(--accent-soft);}
+.rk-grid{flex:none;position:relative;box-sizing:content-box;border-radius:var(--radius-md);
   background-color:var(--bg-inset);background-position:0 0;}
 .rk-board{border:1.5px solid var(--border-soft);}
 .rk-rack{border:1.5px solid var(--border);background-color:var(--bg-card);}
