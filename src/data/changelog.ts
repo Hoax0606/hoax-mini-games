@@ -41,6 +41,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-26-clue',
+    gameId: 'clue',
+    date: '2026-12-26',
+    kind: 'game',
+    title: '클루 추가',
+    items: [
+      '누가, 무엇으로, 어디서 케이크를 훔쳤는지 맞혀요 (3~6인)',
+      '주사위로 복도를 가고, 방에 들어가면 사람과 도구를 골라 추리해요',
+      '추리하면 다음 사람부터 카드를 보여줘요. 메모장은 자동으로 채워져요',
+      '고발은 언제든 할 수 있어요. 틀리면 탈락하지만 카드는 계속 보여줘요',
+    ],
+  },
+  {
     id: '2026-12-26-dodge-star',
     date: '2026-12-26',
     kind: 'feature',

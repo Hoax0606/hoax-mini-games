@@ -43,6 +43,7 @@ import spaceCrewThumbnail from './space-crew/thumbnail.svg';
 import perudoThumbnail from './perudo/thumbnail.svg';
 import popUpPirateThumbnail from './pop-up-pirate/thumbnail.svg';
 import indianPokerThumbnail from './indian-poker/thumbnail.svg';
+import clueThumbnail from './clue/thumbnail.svg';
 
 export const games: GameEntry[] = [
   {
@@ -1487,6 +1488,37 @@ export const games: GameEntry[] = [
     load: async () => {
       const mod = await import('./indian-poker');
       return mod.createIndianPokerGame();
+    },
+  },
+  {
+    meta: {
+      id: 'clue',
+      categories: ['보드게임', '추리', '두뇌'],
+      name: '클루',
+      description: '누가, 무엇으로, 어디서 케이크를 훔쳐 먹었는지 맞혀요. 주사위로 움직이고 카드로 단서를 모아요.',
+      help: {
+        goal: '누가 · 무엇으로 · 어디서인지 세 장을 먼저 맞히면 이겨요.',
+        steps: [
+          '정답 세 장은 아무도 안 보고, 나머지 카드를 나눠 가져요.',
+          '주사위를 굴려 나온 만큼 복도를 가요. 비밀 통로로도 갈 수 있어요.',
+          '방에 들어가면 추리할 수 있어요. 방 이름은 지금 있는 곳으로 정해지고, 사람과 도구를 골라요.',
+          '추리하면 다음 사람부터 차례로 카드를 보여줘요. 한 장만 골라 추리한 사람에게만 보여줘요.',
+          '내 차례에 언제든 고발할 수 있어요. 세 장을 골라 맞으면 이기고, 틀리면 탈락해요. 탈락해도 카드는 계속 보여줘요.',
+        ],
+        tips: [
+          '남들이 보여준 카드와 없다고 넘긴 사람을 메모장에 적어 두세요. 메모장은 자동으로 채워져요.',
+          '차례 60초, 반박 20초예요. 시간을 넘기면 움직이지 않고 넘어가요.',
+          '추리 기록에서 누가 무엇을 보여줬는지 다시 확인해 보세요.',
+        ],
+      },
+      thumbnail: clueThumbnail,
+      minPlayers: 3,
+      maxPlayers: 6,
+      roomOptions: [],
+    },
+    load: async () => {
+      const mod = await import('./clue');
+      return mod.createClueGame();
     },
   },
 ];

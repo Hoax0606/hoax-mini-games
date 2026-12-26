@@ -237,7 +237,7 @@ export interface GameContext {
  */
 export interface GameModule {
   start(ctx: GameContext): void | Promise<void>;
-  onPeerMessage(message: GameMessage): void;
+  onPeerMessage(message: GameMessage, fromPeerId?: string): void;
   destroy(): void;
   setPaused?(paused: boolean): void;
   /**

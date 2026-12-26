@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <defs>
+    <linearGradient id="clbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e3f1ff"/>
+      <stop offset="1" stop-color="#fff8e1"/>
+    </linearGradient>
+    <filter id="cllift" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f4a6b" flood-opacity="0.24"/>
+    </filter>
+  </defs>
+  <rect width="320" height="200" rx="22" fill="url(#clbg)"/>
+
+  <circle cx="30" cy="30" r="3" fill="#bcd9f2"/>
+  <circle cx="290" cy="34" r="2.5" fill="#ffeeb8"/>
+  <circle cx="286" cy="170" r="3" fill="#9cc7ea"/>
+  <path d="M48 160l2.2 4.7 5.1.6-3.8 3.4 1.1 5-4.6-2.6-4.5 2.6 1.1-5-3.9-3.4 5.2-.6z" fill="#ffeeb8"/>
+
+  <g filter="url(#cllift)" font-family="Pretendard, 'Apple SD Gothic Neo', system-ui, sans-serif" font-weight="800" text-anchor="middle">
+    <!-- 뒤집힌 카드 두 장: 아직 모르는 정답 후보 -->
+    <g transform="translate(96 104) rotate(-10)">
+      <rect x="-30" y="-42" width="60" height="84" rx="9" fill="#ffffff" stroke="#9cc7ea" stroke-width="2"/>
+      <text y="14" font-size="40" fill="#2f4a6b">?</text>
+    </g>
+    <g transform="translate(224 104) rotate(10)">
+      <rect x="-30" y="-42" width="60" height="84" rx="9" fill="#ffffff" stroke="#9cc7ea" stroke-width="2"/>
+      <text y="14" font-size="40" fill="#2f4a6b">?</text>
+    </g>
+    <!-- 가운데 돋보기: 단서를 찾는다 -->
+    <g transform="translate(160 84)">
+      <circle r="34" fill="#3fb3a2" stroke="#2a9488" stroke-width="2"/>
+      <circle r="24" stroke="#c5e8e1" stroke-width="3"/>
+      <path d="M22 22 L40 40" stroke="#2a9488" stroke-width="10" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

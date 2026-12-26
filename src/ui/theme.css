@@ -4377,7 +4377,7 @@ input {
 @media (pointer: fine) and (min-width: 1600px) and (min-height: 850px) { :root { --game-zoom: 1.3; } }
 @media (pointer: fine) and (min-width: 1850px) and (min-height: 930px) { :root { --game-zoom: 1.5; } }
 @media (pointer: fine) and (min-width: 2400px) and (min-height: 1250px) { :root { --game-zoom: 2; } }
-.game-canvas-wrap > :is(.dv-screen, .tm-screen, .sc-screen, .kr-screen, .cd-screen, .cn-screen, .kd-screen, .sb-screen, .av-root, .ww-root) {
+.game-canvas-wrap > :is(.dv-screen, .tm-screen, .sc-screen, .kr-screen, .cd-screen, .cn-screen, .kd-screen, .sb-screen, .av-root, .ww-root, .cl-root) {
   zoom: var(--game-zoom, 1);
 }
 

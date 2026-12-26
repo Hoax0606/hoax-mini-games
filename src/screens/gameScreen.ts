@@ -580,7 +580,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
    *  (게스트 hello 가 호스트 모듈 로드/시작 전에 도착하면 조용히 버려져 게스트가 멈추던 문제 방지) */
   let gameStarted = false;
   let startCalled = false;
-  const pendingPayloads: Parameters<GameModule['onPeerMessage']>[0][] = [];
+  const pendingPayloads: { payload: GameMessage; from: string }[] = [];
   /** 인게임 메뉴 모달 cleanup (window keydown 리스너 해제) */
   let cleanupMenu: (() => void) | null = null;
   let netBadgeTimer: number | null = null;
@@ -833,8 +833,8 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           return;
         }
         // target이 없거나 나(호스트)를 향한 경우 → 로컬 소비 (start 전이면 버퍼링 후 flush)
-        if (gameStarted && gameModule) gameModule.onPeerMessage(msg.payload);
-        else pendingPayloads.push(msg.payload);
+        if (gameStarted && gameModule) gameModule.onPeerMessage(msg.payload, fromPeerId);
+        else pendingPayloads.push({ payload: msg.payload, from: fromPeerId });
         // target 없으면 다른 게스트들에게도 broadcast (송신자 제외)
         if (!msg.target) {
           for (const pid of host.listGuestPeerIds()) {
@@ -1076,7 +1076,7 @@ export function createGameScreenAsHostScreen(args: GameScreenAsHostArgs): Screen
           await gameModule.start(ctx);
           // start 전에 도착해 버퍼된 메시지(예: 게스트 hello) 순서대로 전달
           gameStarted = true;
-          for (const p of pendingPayloads) gameModule.onPeerMessage(p);
+          for (const p of pendingPayloads) gameModule.onPeerMessage(p.payload, p.from);
           pendingPayloads.length = 0;
           recomputePause();
           for (const id of leftBeforeStart.splice(0)) host.onGuestDisconnected?.(id);
@@ -1136,7 +1136,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
   /** 모듈 start() 완료 여부 + 그 전 도착 game_msg 버퍼 (초기 sync/turn 유실로 멈춤 방지) */
   let gameStarted = false;
   let startCalled = false;
-  const pendingPayloads: Parameters<GameModule['onPeerMessage']>[0][] = [];
+  const pendingPayloads: { payload: GameMessage; from?: string }[] = [];
   let cleanupMenu: (() => void) | null = null;
   let netBadgeTimer: number | null = null;
   let cleanupChat: (() => void) | null = null;
@@ -1362,8 +1362,9 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           paintSpectatorInfo(el, gm.payload?.lines ?? []);
           return;
         }
-        if (gameStarted && gameModule) gameModule.onPeerMessage(msg.payload);
-        else pendingPayloads.push(msg.payload); // start 전 도착분 버퍼
+        // 보낸 사람은 방장이 중계할 때 붙여 준다 (방장이 보낸 것은 방장 id). 게임이 방장 것만 믿게 넘긴다
+        if (gameStarted && gameModule) gameModule.onPeerMessage(msg.payload, msg.from);
+        else pendingPayloads.push({ payload: msg.payload, from: msg.from }); // start 전 도착분 버퍼
       };
 
       // 이모지 반응 버튼 (게임 중) — 게스트는 호스트에게만 송신
@@ -1488,7 +1489,7 @@ export function createGameScreenAsGuestScreen(args: GameScreenAsGuestArgs): Scre
           startCalled = true;
           await gameModule.start(ctx);
           gameStarted = true;
-          for (const p of pendingPayloads) gameModule.onPeerMessage(p);
+          for (const p of pendingPayloads) gameModule.onPeerMessage(p.payload, p.from);
           pendingPayloads.length = 0;
           recomputePause();
           for (const id of leftBeforeStart.splice(0)) gameModule.onPeerLeft?.(id);

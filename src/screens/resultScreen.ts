@@ -13,6 +13,7 @@ import { unpublishRoom } from '../core/roomDirectory';
 import { showReconnectOverlay, hideReconnectOverlay } from '../ui/reconnectOverlay';
 import { icon } from '../ui/icons';
 import { t } from '../core/i18n';
+import { cardName } from '../games/clue/cards';
 
 /**
  * 결과 화면 (호스트/게스트 factory 2종)
@@ -503,6 +504,62 @@ interface ReflexRankEntry {
   rank: number;
   avgMs: number;       // -1 = 전부 실격
   foulCount: number;
+}
+
+interface ClueResultPlayer { peerId: string; nickname: string; suspect: number; out: 'wrong' | 'left' | null; }
+
+function parseClueSummary(summary: Record<string, unknown>): {
+  myPeerId: string; winnerId: string | null; answer: number[]; players: ClueResultPlayer[];
+} | null {
+  if (summary['gameId'] !== 'clue') return null;
+  const { myPeerId, winnerId, answer, players: raw } = summary;
+  if (typeof myPeerId !== 'string' || !Array.isArray(answer) || !Array.isArray(raw)) return null;
+  const players = (raw as Partial<ClueResultPlayer>[])
+    .filter((p) => typeof p.peerId === 'string' && typeof p.nickname === 'string' && typeof p.suspect === 'number')
+    .map((p) => ({ peerId: p.peerId!, nickname: p.nickname!, suspect: p.suspect!, out: p.out ?? null }));
+  return { myPeerId, winnerId: typeof winnerId === 'string' ? winnerId : null, answer: answer as number[], players };
+}
+
+function buildClueResultHTML(args: {
+  myWinner: 'me' | 'opponent' | null;
+  winnerNickname: string | null;
+  answer: number[];
+  players: ClueResultPlayer[];
+  myPeerId: string;
+  isHost: boolean;
+  isSpectator: boolean;
+}): string {
+  const { myWinner, winnerNickname, answer, players, myPeerId, isHost, isSpectator } = args;
+  const { emoji, title, titleClass } = isSpectator
+    ? { emoji: icon('medal', { size: 58, hue: '#ffb12e' }), title: t('클루 종료'), titleClass: 'result-title-draw' }
+    : winnerVisuals(myWinner);
+  // 정답 세 장은 글자로만 보인다. 전용 스타일을 전역 CSS 에 더하지 않으려고 기존 줄 클래스를 쓴다
+  const answerHTML = answer.map((card) => escapeHtml(cardName(card))).join(' · ');
+  const rowsHTML = players.map((p) => {
+    const isMe = p.peerId === myPeerId;
+    const state = p.out === 'left' ? t('나감') : p.out === 'wrong' ? t('고발 실패') : t('남음');
+    return `
+      <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
+        <span class="result-tetris-rank-name">${escapeHtml(p.nickname)}</span>
+        <span class="result-apple-rank-score">${escapeHtml(state)}</span>
+        ${isMe ? meTag() : ''}
+      </div>`;
+  }).join('');
+  return `
+    <div class="result-card result-card-tetris">
+      <div class="result-emoji">${emoji}</div>
+      <div class="result-title ${titleClass}">${title}</div>
+      ${winnerNickname ? `<div class="result-subtitle">${escapeHtml(winnerNickname)} ${t('승리')}</div>` : ''}
+      <div class="result-tetris-rankings">
+        <div class="result-tetris-rankings-title">${t('정답')}</div>
+        <div class="result-tetris-rank-row"><span class="result-tetris-rank-name">${answerHTML}</span></div>
+      </div>
+      <div class="result-tetris-rankings">
+        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('참가자')}</div>
+        ${rowsHTML}
+      </div>
+      <div class="result-actions">${buildActionsHTML(isHost)}</div>
+    </div>`;
 }
 
 function parseReflexSummary(summary: Record<string, unknown>): {
@@ -2677,6 +2734,7 @@ function buildResultCardHTML(
       const davinci = parseDavinciSummary(result.summary);
       const perudo = parsePerudoSummary(result.summary);
       const indianPoker = parseIndianPokerSummary(result.summary);
+      const clue = parseClueSummary(result.summary);
       const popUpPirate = parsePopUpPirateSummary(result.summary);
       const rummikub = parseRummikubSummary(result.summary);
       const codenames = parseCodenamesSummary(result.summary);
@@ -2728,6 +2786,14 @@ function buildResultCardHTML(
           rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
           myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : perudo.myPeerId,
           isHost: ctx.isHost, isSpectator: ctx.isSpectator,
+        });
+      } else if (clue) {
+        const winnerNickname = clue.players.find((p) => p.peerId === clue.winnerId)?.nickname ?? null;
+        const isSpec = !ctx.isHost && (!clue.players.some((p) => p.peerId === ctx.myPeerIdForResult));
+        return buildClueResultHTML({
+          myWinner: result.winner, winnerNickname, answer: clue.answer, players: clue.players,
+          myPeerId: isSpec ? ctx.myPeerIdForResult : clue.myPeerId,
+          isHost: ctx.isHost, isSpectator: isSpec,
         });
       } else if (indianPoker) {
         return buildIndianPokerResultHTML({
