@@ -795,7 +795,7 @@ export function handOverAndLeave(host: HostSession, roomState: RoomState, go: ()
  *  - 내가 후계자면 내 peer 를 호스트로 승격시켜 대기실(호스트) 진입,
  *  - 아니면 후계자 peerId 로 재연결 → 대기실(게스트) 진입.
  * 진행 중이던 게임은 중단하고 전원 대기실로 모인다. 후계자도 없으면 onFallback(메뉴 등).
- * ⚠️ 멀티 클라 실테스트 필요(현재 미검증).
+ * 한 PC 의 브라우저 여러 개로는 확인했다. 실제 인터넷 연결에서는 아직이다.
  */
 export function attemptHostMigration(
   guest: GuestSession,

@@ -14,14 +14,8 @@ npm install
 npm start        # → :9000/hoaxmg 에서 대기
 ```
 
-로컬 테스트 시 클라이언트가 이 서버를 보게 하려면 프로젝트 루트에 `.env` 파일:
-
-```
-VITE_PEER_HOST=localhost
-```
-
-그리고 `src/core/netConfig.ts` 의 port/secure 를 로컬용으로 임시 조정하거나,
-그냥 배포 후 실제 주소로만 테스트해도 된다. (로컬은 secure=false, port=9000 필요)
+서버를 켠 채로 다른 터미널에서 프로젝트 루트의 `npm run dev:test` 를 실행한다.
+`.env.test` 가 `VITE_PEER_HOST=localhost` 를 넣어주고, localhost 면 포트 9000 / 평문이 자동으로 잡힌다.
 
 ---
 
