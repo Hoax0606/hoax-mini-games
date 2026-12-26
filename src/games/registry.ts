@@ -42,6 +42,7 @@ import davinciCodeThumbnail from './davinci-code/thumbnail.svg';
 import spaceCrewThumbnail from './space-crew/thumbnail.svg';
 import perudoThumbnail from './perudo/thumbnail.svg';
 import popUpPirateThumbnail from './pop-up-pirate/thumbnail.svg';
+import indianPokerThumbnail from './indian-poker/thumbnail.svg';
 
 export const games: GameEntry[] = [
   {
@@ -1428,6 +1429,52 @@ export const games: GameEntry[] = [
     load: async () => {
       const mod = await import('./pop-up-pirate');
       return mod.createPopUpPirate();
+    },
+  },
+  {
+    meta: {
+      id: 'indian-poker',
+      categories: ['보드게임', '추리'],
+      name: '인디언 포커',
+      description: '내 카드만 나한테 안 보여요. 남들 카드와 눈치를 보고 칩을 걸어요. 정해진 판이 끝났을 때 칩이 가장 많으면 승리!',
+      help: {
+        goal: '정해진 판이 끝났을 때 칩이 가장 많으면 이겨요.',
+        steps: [
+          '칩 30개로 시작하고, 판마다 1개씩 내요.',
+          '1부터 10까지 중 카드를 한 장씩 받아요. 남의 카드는 다 보이고 내 카드만 안 보여요.',
+          '차례가 오면 콜, 레이즈, 다이 중 하나를 골라요.',
+          '콜은 지금까지 걸린 만큼 맞춰 내요. 이미 맞췄으면 더 안 내요.',
+          '레이즈는 맞춘 다음 1~3개를 더 걸어요. 한 판에 모두 합쳐 3번까지예요.',
+          '다이는 이번 판을 포기해요. 낸 칩은 못 돌려받아요.',
+          '남은 사람이 모두 맞추면 카드를 공개하고, 가장 높은 카드가 판돈을 다 가져가요.',
+        ],
+        tips: [
+          '10을 들고 다이하면 5개를 더 내요.',
+          '같은 숫자로 비기면 나눠 갖고, 남는 칩은 다음 판으로 넘어가요.',
+          '칩이 0개보다 적어져도 계속해요.',
+          '20초가 지나면 낼 칩이 없을 땐 콜, 있을 땐 다이로 넘어가요.',
+        ],
+      },
+      thumbnail: indianPokerThumbnail,
+      minPlayers: 2,
+      maxPlayers: 6,
+      roomOptions: [
+        {
+          key: 'rounds',
+          label: '판 수',
+          type: 'select',
+          choices: [
+            { value: '5', label: '짧게 · 5판' },
+            { value: '10', label: '보통 · 10판' },
+            { value: '15', label: '길게 · 15판' },
+          ],
+          defaultValue: '10',
+        },
+      ],
+    },
+    load: async () => {
+      const mod = await import('./indian-poker');
+      return mod.createIndianPokerGame();
     },
   },
 ];

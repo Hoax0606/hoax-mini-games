@@ -2419,6 +2419,73 @@ function buildPerudoResultHTML(args: {
 
 
 // ============================================
+// 인디언 포커 전용 결과 HTML
+// ============================================
+
+interface IndianPokerRankEntry { peerId: string; nickname: string; rank: number; chips: number; left: boolean; }
+
+function parseIndianPokerSummary(summary: Record<string, unknown>): {
+  myPeerId: string; rank: number; totalPlayers: number; rankings: IndianPokerRankEntry[];
+} | null {
+  if (summary['gameId'] !== 'indian-poker') return null;
+  const { myPeerId, rank, totalPlayers, rankings: raw } = summary;
+  if (typeof myPeerId !== 'string' || typeof rank !== 'number' || typeof totalPlayers !== 'number') return null;
+  const rankings = Array.isArray(raw)
+    ? (raw as Partial<IndianPokerRankEntry>[])
+        .filter((r) => typeof r.peerId === 'string' && typeof r.nickname === 'string'
+          && typeof r.rank === 'number' && typeof r.chips === 'number')
+        .map((r) => ({ peerId: r.peerId!, nickname: r.nickname!, rank: r.rank!, chips: r.chips!, left: r.left === true }))
+    : [];
+  return { myPeerId, rank, totalPlayers, rankings };
+}
+
+function buildIndianPokerResultHTML(args: {
+  myWinner: 'me' | 'opponent' | null;
+  rank: number; totalPlayers: number; rankings: IndianPokerRankEntry[];
+  myPeerId: string; isHost: boolean; isSpectator: boolean;
+}): string {
+  const { myWinner, rank, totalPlayers, rankings, myPeerId, isHost, isSpectator } = args;
+  const { emoji, title, titleClass } = isSpectator
+    ? { emoji: icon('search', { size: 56, hue: '#2a9488' }), title: t('인디언 포커 종료'), titleClass: 'result-title-draw' }
+    : winnerVisuals(myWinner);
+
+  const myBlock = isSpectator ? '' : `
+    <div class="result-tetris-rank">
+      <span class="result-tetris-rank-num">${rank}</span> / ${t('{0}위', totalPlayers)}
+    </div>
+  `;
+  const rowsHTML = rankings.map((r) => {
+    const isMe = r.peerId === myPeerId;
+    // 나간 사람은 칩이 많아도 아래에 온다. 표시가 없으면 순서가 틀려 보인다
+    const chips = r.left ? t('나감 · {0}개', r.chips) : t('{0}개', r.chips);
+    return `
+      <div class="result-tetris-rank-row ${isMe ? 'is-me' : ''}">
+        <span class="result-tetris-rank-badge ${r.rank <= 3 ? `rank-${r.rank}` : ''}">${r.rank}</span>
+        <span class="result-tetris-rank-name">${escapeHtml(r.nickname)}</span>
+        <span class="result-apple-rank-score">${chips}</span>
+        ${isMe ? meTag() : ''}
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="result-card result-card-tetris">
+      <div class="result-emoji">${emoji}</div>
+      <div class="result-title ${titleClass}">${title}</div>
+      ${myBlock}
+      <div class="result-tetris-rankings">
+        <div class="result-tetris-rankings-title">${icon('medal', { size: 18, hue: '#ffb12e' })} ${t('순위 (칩 많은 순)')}</div>
+        ${rowsHTML}
+      </div>
+      <div class="result-actions">
+        ${buildActionsHTML(isHost)}
+      </div>
+    </div>
+  `;
+}
+
+
+// ============================================
 // 통아저씨 전용 결과 HTML
 // ============================================
 
@@ -2609,6 +2676,7 @@ function buildResultCardHTML(
       const onecard = parseOneCardSummary(result.summary);
       const davinci = parseDavinciSummary(result.summary);
       const perudo = parsePerudoSummary(result.summary);
+      const indianPoker = parseIndianPokerSummary(result.summary);
       const popUpPirate = parsePopUpPirateSummary(result.summary);
       const rummikub = parseRummikubSummary(result.summary);
       const codenames = parseCodenamesSummary(result.summary);
@@ -2659,6 +2727,13 @@ function buildResultCardHTML(
           myWinner: result.winner,
           rank: perudo.rank, totalPlayers: perudo.totalPlayers, rankings: perudo.rankings,
           myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : perudo.myPeerId,
+          isHost: ctx.isHost, isSpectator: ctx.isSpectator,
+        });
+      } else if (indianPoker) {
+        return buildIndianPokerResultHTML({
+          myWinner: result.winner,
+          rank: indianPoker.rank, totalPlayers: indianPoker.totalPlayers, rankings: indianPoker.rankings,
+          myPeerId: ctx.isSpectator ? ctx.myPeerIdForResult : indianPoker.myPeerId,
           isHost: ctx.isHost, isSpectator: ctx.isSpectator,
         });
       } else if (popUpPirate) {
@@ -2989,6 +3064,18 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
         }));
       });
 
+      const disableRetry = (): void => {
+        retryBtn.disabled = true;
+        retryBtn.textContent = t('상대가 나갔어요');
+        retryBtn.classList.remove('btn-primary');
+        retryBtn.classList.add('btn-secondary');
+      };
+      // 게임 도중에 나간 사람은 아래 onGuestDisconnected 로 안 온다. 남은 인원이 모자라면 처음부터 막는다
+      // (AlphaTest 는 혼자 화면을 보는 개발용 닉네임이라 뺀다)
+      const seated = roomState.players.filter((p) => p.role !== 'spectator').length;
+      const minPlayers = getGameById(roomState.gameId)?.meta.minPlayers ?? 1;
+      if (seated < minPlayers && hostNick !== 'AlphaTest') disableRetry();
+
       // 일시 끊김 후 유예 안에 재연결 — 현재 상태 재전송(상대가 나간 걸로 처리 안 되게 유지)
       host.onGuestReconnected = () => ({ roomState, phase: 'result' });
 
@@ -3001,10 +3088,7 @@ export function createResultScreenAsHostScreen(args: ResultScreenAsHostArgs): Sc
         // 구경꾼이나 방금 들어온 사람이 나간 건 다음 판과 상관없다
         if (left) host.send({ type: 'player_left', peerId, nickname: left.nickname }); // 방장을 넘길 때 나간 사람을 뽑지 않게
         if (wasLate || left?.role === 'spectator') return;
-        retryBtn.disabled = true;
-        retryBtn.textContent = t('상대가 나갔어요');
-        retryBtn.classList.remove('btn-primary');
-        retryBtn.classList.add('btn-secondary');
+        disableRetry();
       };
 
       // 결과를 보는 동안에도 들어올 수 있다. 예전엔 받는 쪽이 아예 없어서

@@ -41,6 +41,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 /** 최신이 맨 위 */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-12-26-indian-poker',
+    gameId: 'indian-poker',
+    date: '2026-12-26',
+    kind: 'game',
+    title: '인디언 포커 추가',
+    items: [
+      '내 카드만 나한테 안 보여요. 남들 카드와 눈치를 보고 칩을 걸어요 (2~6인)',
+      '차례가 오면 콜, 레이즈, 다이 중 하나를 골라요. 가장 높은 카드가 판돈을 다 가져가요',
+      '10을 들고 다이하면 칩 5개를 더 내요. 낮은 카드인 척 속여보세요',
+      '판 수는 방장이 5판, 10판, 15판 중에 골라요',
+    ],
+  },
+  {
     id: '2026-12-24-leave-fix',
     date: '2026-12-24',
     kind: 'fix',

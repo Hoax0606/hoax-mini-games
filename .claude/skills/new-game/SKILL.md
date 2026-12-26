@@ -44,7 +44,7 @@ argument-hint: "[게임 이름이나 아이디어]"
   - `help` 를 꼭 채운다. 이것만 읽고 한 판을 할 수 있어야 한다. `goal` 한 줄, `steps` 는 한 줄에 한 가지
   - `categories` 최소 1개. 말을 섞으면 안 되는 게임이면 `noChatInGame`
 - [ ] `src/screens/resultScreen.ts` — 순위 · 역할처럼 보여줄 게 있으면 `parseXxxSummary` 와 `buildXxxResultHTML` 을 만들고 분기에 넣는다. `summary.gameId` 로 구분한다. 없으면 기본 2인 점수판이 뜬다
-- [ ] 문구를 `t()` 로 감싸고 `node tools/i18n.mjs sync` → `src/data/i18n/ja.json` 의 새 빈 칸을 채운다
+- [ ] 문구를 `t()` 로 감싸고 `src/data/i18n/ja.json` 에 **이 게임 문구만** 손으로 넣는다. `node tools/i18n.mjs sync` 는 쓰지 않는다 — 단어 게임용 한국어 낱말 1,800여 개까지 빈칸으로 들어간다
 - [ ] `src/data/changelog.ts` — `kind: 'game'` + `gameId`
 - [ ] 효과음은 기존 것부터 쓴다. 새 BGM 은 Henry 가 원할 때만
 
